@@ -1,4 +1,4 @@
-// js/app.js - Lógica principal de interacción, formulario y visualización
+// js/app.js - Lógica principal de integración, formulario y visualización con Pantalla Persistente
 
 document.addEventListener('DOMContentLoaded', () => {
   // Instancia del grabador de 10s
@@ -40,10 +40,49 @@ document.addEventListener('DOMContentLoaded', () => {
   const ticketCountBadge = document.getElementById('ticket-count');
   const toastContainer = document.getElementById('toast-container');
 
+  // Elementos del DOM - Control Flotante PiP
+  const btnOpenFloating = document.getElementById('btn-open-floating-widget');
+  const pipActiveBanner = document.getElementById('pip-active-banner');
+  const btnFocusPip = document.getElementById('btn-focus-pip');
+
   // Estado del clip actual en memoria
   let currentClipBlob = null;
   let currentClipDuration = 0;
   let currentClipSize = 0;
+
+  // Inicializar controlador PiP
+  const pipController = new PipController(recorder, (newTicket) => {
+    showToast(`Ticket rápido ${newTicket.id} guardado desde flotante`, 'success');
+    renderTickets();
+  });
+
+  // Handlers para estado del PiP en la UI principal
+  window.onPipOpened = () => {
+    pipActiveBanner.style.display = 'flex';
+    btnOpenFloating.innerHTML = '<span>🪟</span> Flotante Abierto';
+  };
+
+  window.onPipClosed = () => {
+    pipActiveBanner.style.display = 'none';
+    btnOpenFloating.innerHTML = '<span>🪟</span> Abrir Control Flotante';
+  };
+
+  btnOpenFloating.addEventListener('click', () => {
+    pipController.open();
+  });
+
+  btnFocusPip.addEventListener('click', () => {
+    pipController.open();
+  });
+
+  // Actualizar texto del botón principal si la pantalla ya está vinculada
+  function updateStartButtonLabel() {
+    if (recorder.hasActiveStream()) {
+      btnStartRecord.innerHTML = '<span>⏺️</span> Grabar Clip Directo (10s)';
+    } else {
+      btnStartRecord.innerHTML = '<span>⏺️</span> Grabar Clip (10s)';
+    }
+  }
 
   // --- CONFIGURACIÓN DE EVENTOS DEL GRABADOR ---
 
@@ -74,6 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
       statePreview.style.display = 'none';
       progressBar.style.width = '0%';
       micMeter.style.width = '0%';
+      updateStartButtonLabel();
     } else if (state === 'stopped') {
       recorderContainer.className = 'recorder-box ready';
       stateIdle.style.display = 'none';
@@ -96,7 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sizeMB = (size / (1024 * 1024)).toFixed(2);
     clipSizeBadge.textContent = size > 1024 * 1024 ? `📦 ${sizeMB} MB` : `📦 ${sizeKB} KB`;
 
-    showToast('¡Clip de video grabado con éxito (máx 10s)!', 'success');
+    showToast('¡Clip grabado con éxito (máx 10s)!', 'success');
   };
 
   recorder.onError = (msg) => {
@@ -104,7 +144,12 @@ document.addEventListener('DOMContentLoaded', () => {
     recorder.onStateChange('idle');
   };
 
-  // --- BOTONES DE CONTROL DE GRABACIÓN ---
+  recorder.onStreamDetached = () => {
+    showToast('La pantalla se ha desvinculado', 'info');
+    updateStartButtonLabel();
+  };
+
+  // --- BOTONES DE CONTROL DE GRABACIÓN PRINCIPALES ---
 
   btnStartRecord.addEventListener('click', async () => {
     const withMic = enableMicCheckbox.checked;
@@ -139,7 +184,6 @@ document.addEventListener('DOMContentLoaded', () => {
   btnDeleteClip.addEventListener('click', () => {
     if (confirm('¿Eliminar el clip adjunto?')) {
       cleanCurrentClip();
-      recorder.cancel();
     }
   });
 
@@ -159,10 +203,10 @@ document.addEventListener('DOMContentLoaded', () => {
     currentClipBlob = null;
     currentClipDuration = 0;
     currentClipSize = 0;
-    recorder.cancel();
+    recorder.onStateChange('idle');
   }
 
-  // --- ENVÍO DEL FORMULARIO Y PERSISTENCIA ---
+  // --- ENVÍO DEL FORMULARIO PRINCIPAL Y PERSISTENCIA ---
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -199,7 +243,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await window.ticketStorage.saveTicket(newTicket);
       showToast(`Ticket ${ticketId} registrado con éxito`, 'success');
 
-      // Limpiar formulario y resetear grabador
+      // Limpiar formulario y dejar listo para el siguiente
       form.reset();
       cleanCurrentClip();
 
@@ -223,7 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="empty-state">
             <div class="empty-icon">📭</div>
             <p>No hay tickets registrados todavía.</p>
-            <p style="font-size: 0.8rem; margin-top: 0.25rem;">Crea uno grabando un clip a la izquierda para probar la PoC.</p>
+            <p style="font-size: 0.8rem; margin-top: 0.25rem;">Crea uno grabando un clip o usando el <strong>Control Flotante</strong>.</p>
           </div>
         `;
         return;
@@ -235,7 +279,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = document.createElement('article');
         card.className = 'ticket-card';
 
-        // Categoría Badge
         let catLabel = 'Bug';
         let catClass = 'badge-bug';
         if (t.category === 'feature') {
@@ -246,7 +289,6 @@ document.addEventListener('DOMContentLoaded', () => {
           catClass = 'badge-support';
         }
 
-        // Prioridad Badge
         let prioLabel = 'Normal';
         let prioClass = 'badge-normal';
         if (t.priority === 'urgent') {
@@ -271,7 +313,7 @@ document.addEventListener('DOMContentLoaded', () => {
           videoHtml = `
             <div class="ticket-video-preview">
               <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.35rem; display: flex; justify-content: space-between;">
-                <span>🎬 Clip de pantalla adjunto (${durStr})</span>
+                <span>🎬 Clip de pantalla (${durStr})</span>
                 <a href="${videoUrl}" download="${t.id}-clip.webm" style="color: var(--primary); text-decoration: none;">📥 Descargar</a>
               </div>
               <video src="${videoUrl}" controls playsinline preload="metadata"></video>

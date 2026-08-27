@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ticketator - Grabación de Clips para Tickets (PoC)</title>
-  <meta name="description" content="Módulo funcional para la captura rápida de clips de pantalla con audio de hasta 10 segundos adjuntos a tickets de soporte.">
+  <title>Ticketator - Grabación Rápida de Tickets (PoC)</title>
+  <meta name="description" content="Módulo funcional para la captura rápida de clips de pantalla con audio de hasta 10 segundos con Widget Flotante Always-on-top.">
   
   <!-- Fuente Google Fonts Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,12 +22,17 @@
         <div class="logo-icon">🎬</div>
         <div class="logo-text">
           <h1>Ticketator</h1>
-          <span>PoC Módulo Grabación de Clips (Máx 10s)</span>
+          <span>PoC Grabación Multiticket (Máx 10s)</span>
         </div>
       </div>
-      <div class="header-badge">
-        <span class="dot"></span>
-        <span>Modo Local (Light)</span>
+      <div class="header-actions">
+        <button type="button" id="btn-open-floating-widget" class="btn btn-pip-trigger" title="Abre una mini-ventana flotante que se queda visible sobre cualquier otra pestaña o programa">
+          <span>🪟</span> Abrir Control Flotante
+        </button>
+        <div class="header-badge">
+          <span class="dot"></span>
+          <span>Modo Claro</span>
+        </div>
       </div>
     </div>
   </header>
@@ -41,10 +46,20 @@
         <h2 id="form-title" class="card-title">
           <span>📝</span> Nuevo Ticket con Evidencia
         </h2>
-        <span style="font-size: 0.8rem; color: var(--text-secondary);">Campos requeridos *</span>
+        <span style="font-size: 0.8rem; color: var(--text-secondary);">Máximo 10s por clip</span>
       </div>
       
       <div class="card-body">
+        
+        <div id="pip-active-banner" class="floating-active-banner" style="display: none;">
+          <div>
+            <strong>🪟 Control Flotante Activo:</strong> Puedes estar en cualquier otra pestaña y grabar tickets consecutivos con la ventanita fija.
+          </div>
+          <button type="button" id="btn-focus-pip" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+            Ver Flotante
+          </button>
+        </div>
+
         <form id="ticket-form" novalidate>
           
           <div class="form-group">
@@ -98,7 +113,7 @@
               <!-- Estado 1: Inicial (Botón para iniciar) -->
               <div id="state-idle" class="recorder-state-idle">
                 <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
-                  Graba tu pantalla explicando el problema con tu voz. El clip se detendrá automáticamente a los <strong>10 segundos</strong>.
+                  Graba tu pantalla explicando el problema. El clip se detendrá automáticamente a los <strong>10 segundos</strong>.
                 </p>
 
                 <div style="display: flex; justify-content: center; align-items: center; gap: 1rem; margin-bottom: 1rem;">
@@ -205,7 +220,7 @@
           <div class="empty-state">
             <div class="empty-icon">📭</div>
             <p>No hay tickets registrados todavía.</p>
-            <p style="font-size: 0.8rem; margin-top: 0.25rem;">Crea uno grabando un clip a la izquierda para probar la PoC.</p>
+            <p style="font-size: 0.8rem; margin-top: 0.25rem;">Crea uno grabando un clip a la izquierda o con el <strong>Control Flotante</strong>.</p>
           </div>
         </div>
       </div>
@@ -219,6 +234,7 @@
   <!-- Scripts -->
   <script src="js/storage.js"></script>
   <script src="js/recorder.js"></script>
+  <script src="js/pip_controller.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

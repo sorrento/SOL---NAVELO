@@ -1,0 +1,69 @@
+<#
+.SYNOPSIS
+  Script de despliegue simplificado para Ticketator (Frontend + Cloud Functions)
+.DESCRIPTION
+  - Compila el frontend (Vite + React + TS).
+  - Compila el backend (Cloud Functions).
+  - Despliega hosting 'ticketator', reglas y 'ticketator-codebase' usando functions/.env directamente.
+#>
+
+param(
+  [switch]$OnlyHosting,
+  [switch]$OnlyFunctions
+)
+
+$ErrorActionPreference = "Stop"
+
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "🎬 TICKETATOR - DESPLIEGUE A FIREBASE" -ForegroundColor Cyan
+Write-Host "Proyecto: artbpo | Sitio: ticketator" -ForegroundColor Cyan
+Write-Host "========================================" -ForegroundColor Cyan
+
+# 1. Compilar Frontend
+if (-not $OnlyFunctions) {
+  Write-Host "`n📦 Compilando Frontend (Vite + React + TS)..." -ForegroundColor Yellow
+  npm run build
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "❌ Error en la compilación del frontend." -ForegroundColor Red
+    exit 1
+  }
+  Write-Host "✅ Frontend compilado en /dist" -ForegroundColor Green
+}
+
+# 2. Compilar Backend Functions
+if (-not $OnlyHosting) {
+  Write-Host "`n⚙️ Compilando Cloud Functions de Ticketator..." -ForegroundColor Yellow
+  Push-Location functions
+  try {
+    if (-not (Test-Path "node_modules")) {
+      Write-Host "Instalando dependencias de functions..." -ForegroundColor DarkYellow
+      npm install
+    }
+    npm run build
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "❌ Error en la compilación de functions." -ForegroundColor Red
+      exit 1
+    }
+  } finally {
+    Pop-Location
+  }
+  Write-Host "✅ Functions compiladas en functions/lib" -ForegroundColor Green
+}
+
+# 3. Despliegue Aislado a Firebase (Las functions leen automáticamente functions/.env)
+Write-Host "`n🚀 Desplegando en Firebase (artbpo)..." -ForegroundColor Yellow
+
+if ($OnlyHosting) {
+  firebase deploy --only hosting:ticketator --project artbpo
+} elseif ($OnlyFunctions) {
+  firebase deploy --only functions:ticketator-codebase --project artbpo
+} else {
+  firebase deploy --only hosting:ticketator,firestore,storage,functions:ticketator-codebase --project artbpo
+}
+
+if ($LASTEXITCODE -eq 0) {
+  Write-Host "`n🎉 ¡DESPLIEGUE COMPLETADO CON ÉXITO!" -ForegroundColor Green
+  Write-Host "🌐 URL de Producción: https://ticketator.web.app" -ForegroundColor Cyan
+} else {
+  Write-Host "`n❌ Ocurrió un problema durante el despliegue." -ForegroundColor Red
+}

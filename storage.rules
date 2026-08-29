@@ -1,0 +1,8 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /tickets/{ticketId}/{allPaths=**} {
+      allow read, write: if true; // En producción: request.auth != null
+    }
+  }
+}

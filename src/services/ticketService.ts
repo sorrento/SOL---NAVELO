@@ -1,0 +1,351 @@
+import { 
+  collection, 
+  doc, 
+  setDoc, 
+  onSnapshot, 
+  updateDoc, 
+  deleteDoc,
+  addDoc,
+  query, 
+  orderBy,
+  runTransaction 
+} from 'firebase/firestore';
+
+
+import { 
+  ref, 
+  uploadBytes, 
+  getDownloadURL 
+} from 'firebase/storage';
+import { db, storage } from '../config/firebase';
+import { Ticket, TicketComment, TicketStatus } from '../types/ticket';
+
+const LOCAL_STORAGE_KEY = 'ticketator_local_tickets';
+const LOCAL_COMMENTS_KEY = 'ticketator_local_comments';
+
+let isFirebaseOnline = false;
+
+export const checkFirebaseConnection = async (): Promise<boolean> => {
+  try {
+    if (import.meta.env.VITE_FIREBASE_API_KEY) {
+      isFirebaseOnline = true;
+      return true;
+    }
+  } catch (e) {
+    console.warn('Usando almacenamiento local de respaldo');
+  }
+  isFirebaseOnline = false;
+  return false;
+};
+
+export const ticketService = {
+  // 0. Generar ID consecutivo garantizado (TCK-0001, TCK-0002, etc.)
+  async getNextTicketId(): Promise<string> {
+    if (isFirebaseOnline) {
+      try {
+        const counterRef = doc(db, 'system', 'ticket_counter');
+        const nextNumber = await runTransaction(db, async (transaction) => {
+          const counterDoc = await transaction.get(counterRef);
+          let current = 0;
+          if (counterDoc.exists()) {
+            current = counterDoc.data().current || 0;
+          }
+          const next = current + 1;
+          transaction.set(counterRef, { current: next, updatedAt: new Date().toISOString() }, { merge: true });
+          return next;
+        });
+
+        return `TCK-${String(nextNumber).padStart(4, '0')}`;
+      } catch (err) {
+        console.warn('Error en runTransaction contador Firestore, recurriendo a local:', err);
+      }
+    }
+
+    // Fallback local consecutivo
+    const localCounter = parseInt(localStorage.getItem('ticketator_local_counter') || '0', 10) + 1;
+    localStorage.setItem('ticketator_local_counter', localCounter.toString());
+    return `TCK-${String(localCounter).padStart(4, '0')}`;
+  },
+
+  // 1. Subir vídeo a Firebase Storage o local
+
+  async uploadVideo(ticketId: string, videoBlob: Blob): Promise<{ videoUrl: string; storagePath: string }> {
+    if (isFirebaseOnline) {
+      try {
+        const storagePath = `tickets/${ticketId}/evidence_${Date.now()}.webm`;
+        const storageRef = ref(storage, storagePath);
+        const snapshot = await uploadBytes(storageRef, videoBlob, {
+          contentType: videoBlob.type || 'video/webm'
+        });
+        const videoUrl = await getDownloadURL(snapshot.ref);
+        return { videoUrl, storagePath };
+      } catch (err) {
+        console.warn('Fallo subida a Firebase Storage, recurriendo a local:', err);
+      }
+    }
+
+    const localUrl = URL.createObjectURL(videoBlob);
+    return {
+      videoUrl: localUrl,
+      storagePath: `local://tickets/${ticketId}/video.webm`
+    };
+  },
+
+  // 2. Subir archivo adjunto o captura
+  async uploadAttachment(ticketId: string, file: File | Blob, customName?: string): Promise<{ url: string; storagePath: string; type: string; size: number; name: string }> {
+    const fileName = (file as File).name || customName || `attachment_${Date.now()}`;
+    const fileType = file.type || 'application/octet-stream';
+    const fileSize = file.size;
+
+    if (isFirebaseOnline) {
+      try {
+        const storagePath = `tickets/${ticketId}/attachments/${Date.now()}_${fileName.replace(/\s+/g, '_')}`;
+        const storageRef = ref(storage, storagePath);
+        const snapshot = await uploadBytes(storageRef, file, { contentType: fileType });
+        const url = await getDownloadURL(snapshot.ref);
+        return { url, storagePath, type: fileType, size: fileSize, name: fileName };
+      } catch (err) {
+        console.warn('Fallo subida de adjunto a Firebase Storage:', err);
+      }
+    }
+
+    const localUrl = URL.createObjectURL(file);
+    return {
+      url: localUrl,
+      storagePath: `local://tickets/${ticketId}/attachments/${fileName}`,
+      type: fileType,
+      size: fileSize,
+      name: fileName
+    };
+  },
+
+
+  // 3. Subir pista de audio dictada
+  async uploadAudio(ticketId: string, audioBlob: Blob): Promise<{ audioUrl: string; storagePath: string }> {
+    if (isFirebaseOnline) {
+      try {
+        const storagePath = `tickets/${ticketId}/voice_${Date.now()}.webm`;
+        const storageRef = ref(storage, storagePath);
+        const snapshot = await uploadBytes(storageRef, audioBlob, {
+          contentType: audioBlob.type || 'audio/webm'
+        });
+        const audioUrl = await getDownloadURL(snapshot.ref);
+        return { audioUrl, storagePath };
+      } catch (err) {
+        console.warn('Fallo subida de audio a Firebase Storage:', err);
+      }
+    }
+
+    const localUrl = URL.createObjectURL(audioBlob);
+    return {
+      audioUrl: localUrl,
+      storagePath: `local://tickets/${ticketId}/voice.webm`
+    };
+  },
+
+  // 4. Crear Ticket
+  async createTicket(ticket: Ticket): Promise<void> {
+    // Sanitizar objeto: Firestore rechaza campos con valor 'undefined'
+    const sanitizedTicket = JSON.parse(JSON.stringify(ticket));
+
+    if (isFirebaseOnline) {
+      try {
+        const docRef = doc(db, 'tickets', ticket.id);
+        await setDoc(docRef, sanitizedTicket);
+
+        // Disparo directo a la Cloud Function (funciona con emulador HTTP de Node sin Java o en producción)
+        this.triggerGeminiHttpProcessing(ticket.id, sanitizedTicket);
+        return;
+      } catch (e) {
+        console.error('Error en Firestore createTicket:', e);
+        throw e;
+      }
+    }
+
+    // Local Fallback
+    const existing = this.getLocalTickets();
+    const updated = [sanitizedTicket, ...existing];
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
+  // Invocar Cloud Function vía HTTP (compatible con `firebase emulators:start --only functions` sin Java)
+  async triggerGeminiHttpProcessing(ticketId: string, ticketData: any) {
+    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const endpoint = isLocal
+      ? 'http://127.0.0.1:5001/artbpo/us-central1/ticketator_processTicketHttp'
+      : 'https://us-central1-artbpo.cloudfunctions.net/ticketator_processTicketHttp';
+
+    try {
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, ticketData })
+      });
+      console.log('✅ Invocación a Gemini Cloud Function completada');
+    } catch (err) {
+      console.log('ℹ️ La Cloud Function se ejecutará mediante el trigger nativo de Firestore');
+    }
+  },
+
+
+
+  // 5. Suscribirse a Tickets en Tiempo Real
+  subscribeTickets(callback: (tickets: Ticket[]) => void): () => void {
+    if (isFirebaseOnline) {
+      try {
+        const q = query(collection(db, 'tickets'), orderBy('createdAt', 'desc'));
+        return onSnapshot(q, (snapshot) => {
+          const tickets: Ticket[] = [];
+          snapshot.forEach((doc) => {
+            tickets.push(doc.data() as Ticket);
+          });
+          callback(tickets);
+        });
+      } catch (e) {
+        console.warn('Error en suscripción Firestore:', e);
+      }
+    }
+
+    const notifyLocal = () => {
+      callback(this.getLocalTickets());
+    };
+
+    window.addEventListener('ticketator_storage_updated', notifyLocal);
+    window.addEventListener('storage', notifyLocal);
+    notifyLocal();
+
+    return () => {
+      window.removeEventListener('ticketator_storage_updated', notifyLocal);
+      window.removeEventListener('storage', notifyLocal);
+    };
+  },
+
+  // 6. Eliminar Ticket
+  async deleteTicket(ticketId: string): Promise<void> {
+    // 1. Borrar siempre en almacenamiento local
+    const tickets = this.getLocalTickets().filter((t) => t.id !== ticketId);
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    localStorage.removeItem(`${LOCAL_COMMENTS_KEY}_${ticketId}`);
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+
+    // 2. Si Firestore está activo, borrar el documento en la nube
+    if (isFirebaseOnline) {
+      try {
+        const docRef = doc(db, 'tickets', ticketId);
+        await deleteDoc(docRef);
+        console.log(`🗑️ Ticket #${ticketId} eliminado de Firestore`);
+      } catch (e) {
+        console.error('Error eliminando ticket en Firestore:', e);
+      }
+    }
+  },
+
+
+  // 7. Actualizar Estado de Ticket
+
+  async updateTicketStatus(ticketId: string, newStatus: TicketStatus, changedBy: string): Promise<void> {
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        const docRef = doc(db, 'tickets', ticketId);
+        await updateDoc(docRef, {
+          status: newStatus,
+          updatedAt
+        });
+        return;
+      } catch (e) {
+        console.warn('Error Firestore updateStatus:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets();
+    const idx = tickets.findIndex(t => t.id === ticketId);
+    if (idx !== -1) {
+      const oldStatus = tickets[idx].status;
+      tickets[idx].status = newStatus;
+      tickets[idx].updatedAt = updatedAt;
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+
+      await this.addComment({
+        id: `cmt_${Date.now()}`,
+        ticketId,
+        authorId: changedBy,
+        authorName: changedBy === 'dev_1' ? 'Tech Lead' : 'Usuario',
+        authorRole: changedBy === 'dev_1' ? 'dev' : 'user',
+        content: `Cambió el estado del ticket a **${newStatus.toUpperCase()}**`,
+        statusChange: { from: oldStatus, to: newStatus },
+        createdAt: updatedAt
+      });
+
+      window.dispatchEvent(new Event('ticketator_storage_updated'));
+    }
+  },
+
+  // 7. Comentarios
+  async addComment(comment: TicketComment): Promise<void> {
+    if (isFirebaseOnline) {
+      try {
+        const commentsRef = collection(db, 'tickets', comment.ticketId, 'comments');
+        await addDoc(commentsRef, comment);
+        return;
+      } catch (e) {
+        console.warn('Error Firestore addComment:', e);
+      }
+    }
+
+    const comments = this.getLocalComments(comment.ticketId);
+    comments.push(comment);
+    localStorage.setItem(`${LOCAL_COMMENTS_KEY}_${comment.ticketId}`, JSON.stringify(comments));
+    window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId: comment.ticketId } }));
+  },
+
+  subscribeComments(ticketId: string, callback: (comments: TicketComment[]) => void): () => void {
+    if (isFirebaseOnline) {
+      try {
+        const q = query(collection(db, 'tickets', ticketId, 'comments'), orderBy('createdAt', 'asc'));
+        return onSnapshot(q, (snapshot) => {
+          const list: TicketComment[] = [];
+          snapshot.forEach(doc => list.push({ id: doc.id, ...doc.data() } as TicketComment));
+          callback(list);
+        });
+      } catch (e) {
+        console.warn('Error suscribiendo comentarios Firestore:', e);
+      }
+    }
+
+    const handler = (e: any) => {
+      if (!e.detail || e.detail.ticketId === ticketId) {
+        callback(this.getLocalComments(ticketId));
+      }
+    };
+
+    window.addEventListener('ticketator_comment_added', handler);
+    callback(this.getLocalComments(ticketId));
+
+    return () => {
+      window.removeEventListener('ticketator_comment_added', handler);
+    };
+  },
+
+  getLocalTickets(): Ticket[] {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (!raw) return [];
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  },
+
+  getLocalComments(ticketId: string): TicketComment[] {
+    const raw = localStorage.getItem(`${LOCAL_COMMENTS_KEY}_${ticketId}`);
+    if (!raw) return [];
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+};

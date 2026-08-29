@@ -82,11 +82,6 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
                   {renderStatusIcon(ticket.status, 11)}
                   {conf.label}
                 </span>
-                {ticket.aiProcessed && (
-                  <span style={{ fontSize: '0.65rem', fontWeight: 700, color: '#6d28d9', backgroundColor: '#ede9fe', padding: '0.1rem 0.35rem', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                    <Sparkles size={10} /> Gemini 3.5
-                  </span>
-                )}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>

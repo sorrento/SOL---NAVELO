@@ -31,6 +31,7 @@ import { ticketService } from '../../services/ticketService';
 import { emailService } from '../../services/emailService';
 import { CommentSection } from './CommentSection';
 import { TicketComment } from '../../types/ticket';
+import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
@@ -61,7 +62,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
   const { currentUser } = useAuth();
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!ticket) return;
@@ -72,6 +73,11 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
   }, [ticket]);
 
   if (!ticket) return null;
+
+  // Filtrar solo adjuntos que sean imágenes para la galería
+  const imageAttachments: LightboxImage[] = (ticket.attachments || [])
+    .filter((att) => att.type.startsWith('image/'))
+    .map((att) => ({ url: att.url, name: att.name, size: att.size }));
 
   const currentStatusConf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.abierto;
 
@@ -145,11 +151,6 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                   {renderStatusIcon(ticket.status, 13)}
                   {currentStatusConf.label}
                 </span>
-                {ticket.aiProcessed && (
-                  <span style={{ fontSize: '0.7rem', fontWeight: 700, backgroundColor: '#ede9fe', color: '#6d28d9', padding: '0.2rem 0.5rem', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Sparkles size={11} /> Gemini 3.5
-                  </span>
-                )}
               </div>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.25rem' }}>
                 {ticket.title}
@@ -189,66 +190,138 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                   <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     <Paperclip size={13} color="#6366f1" /> Archivos y Capturas ({ticket.attachments.length})
                   </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '0.6rem' }}>
-                    {ticket.attachments.map((att) => (
-                      <div
-                        key={att.id}
-                        style={{
-                          backgroundColor: '#f8fafc',
-                          border: '1px solid var(--border)',
-                          borderRadius: '8px',
-                          padding: '0.45rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          position: 'relative'
-                        }}
-                      >
-                        {att.type.startsWith('image/') ? (
-                          <div 
-                            onClick={() => setPreviewImage(att.url)}
-                            style={{ width: '100%', height: '85px', borderRadius: '6px', overflow: 'hidden', cursor: 'pointer', position: 'relative', marginBottom: '0.35rem' }}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '0.6rem' }}>
+                    {ticket.attachments.map((att) => {
+                      const isImage = att.type.startsWith('image/');
+                      const imgIndex = isImage ? imageAttachments.findIndex(img => img.url === att.url) : -1;
+
+                      if (isImage) {
+                        return (
+                          <div
+                            key={att.id}
+                            onClick={() => {
+                              if (imgIndex !== -1) setActiveImageIndex(imgIndex);
+                            }}
+                            style={{
+                              position: 'relative',
+                              width: '100%',
+                              aspectRatio: '1 / 1',
+                              borderRadius: '8px',
+                              overflow: 'hidden',
+                              cursor: 'pointer',
+                              border: '1px solid var(--border)',
+                              backgroundColor: '#0f172a'
+                            }}
                           >
                             <img
                               src={att.url}
                               alt={att.name}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover',
+                                display: 'block',
+                                transition: 'transform 0.25s ease'
+                              }}
                             />
-                            <div style={{
-                              position: 'absolute',
-                              inset: 0,
-                              backgroundColor: 'rgba(15, 23, 42, 0.3)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              opacity: 0,
-                              transition: 'opacity 0.15s ease'
-                            }}
-                            onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
-                            onMouseLeave={(e) => (e.currentTarget.style.opacity = '0')}
+
+                            {/* Overlay en Hover */}
+                            <div
+                              style={{
+                                position: 'absolute',
+                                inset: 0,
+                                backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                justifyContent: 'space-between',
+                                padding: '0.5rem',
+                                opacity: 0,
+                                transition: 'opacity 0.2s ease',
+                                color: 'white'
+                              }}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.opacity = '1';
+                                const img = e.currentTarget.previousElementSibling as HTMLElement;
+                                if (img) img.style.transform = 'scale(1.05)';
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.opacity = '0';
+                                const img = e.currentTarget.previousElementSibling as HTMLElement;
+                                if (img) img.style.transform = 'scale(1)';
+                              }}
                             >
-                              <ZoomIn size={18} color="white" />
+                              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                <a
+                                  href={att.url}
+                                  download={att.name}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title="Descargar imagen"
+                                  style={{
+                                    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+                                    color: 'white',
+                                    padding: '4px',
+                                    borderRadius: '4px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    transition: 'background-color 0.15s'
+                                  }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.45)')}
+                                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)')}
+                                >
+                                  <Download size={14} />
+                                </a>
+                              </div>
+
+                              <div style={{
+                                fontSize: '0.7rem',
+                                fontWeight: 600,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                textShadow: '0 1px 2px rgba(0,0,0,0.8)'
+                              }}>
+                                {att.name}
+                              </div>
                             </div>
                           </div>
-                        ) : (
-                          <div style={{ width: '100%', height: '85px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9', borderRadius: '6px', marginBottom: '0.35rem' }}>
-                            <FileText size={30} color="#64748b" />
-                          </div>
-                        )}
+                        );
+                      }
 
-                        <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-main)', width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
-                          {att.name}
-                        </span>
-                        <a
-                          href={att.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{ fontSize: '0.65rem', color: 'var(--primary)', textDecoration: 'none', fontWeight: 700, marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '3px' }}
+                      return (
+                        <div
+                          key={att.id}
+                          style={{
+                            backgroundColor: '#f8fafc',
+                            border: '1px solid var(--border)',
+                            borderRadius: '8px',
+                            padding: '0.5rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            aspectRatio: '1 / 1',
+                            position: 'relative'
+                          }}
                         >
-                          <Download size={10} /> Abrir / Descargar
-                        </a>
-                      </div>
-                    ))}
+                          <FileText size={32} color="#64748b" style={{ marginBottom: '0.35rem' }} />
+                          <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-main)', width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                            {att.name}
+                          </span>
+                          <a
+                            href={att.url}
+                            download={att.name}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ fontSize: '0.65rem', color: 'var(--primary)', textDecoration: 'none', fontWeight: 700, marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '3px' }}
+                          >
+                            <Download size={10} /> Descargar
+                          </a>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -361,51 +434,14 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
         </div>
       </div>
 
-      {/* Modal Visor de Imagen Grande (Lightbox) */}
-      {previewImage && (
-        <div 
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.85)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 2000,
-            padding: '2rem'
-          }}
-          onClick={() => setPreviewImage(null)}
-        >
-          <div style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
-            <img 
-              src={previewImage} 
-              alt="Vista previa ampliada" 
-              style={{ maxWidth: '100%', maxHeight: '85vh', objectFit: 'contain', borderRadius: '8px', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)' }} 
-            />
-            <button
-              type="button"
-              onClick={() => setPreviewImage(null)}
-              style={{
-                position: 'absolute',
-                top: '-15px',
-                right: '-15px',
-                backgroundColor: '#ffffff',
-                border: 'none',
-                borderRadius: '50%',
-                width: '32px',
-                height: '32px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.2)'
-              }}
-            >
-              <X size={18} color="#0f172a" />
-            </button>
-          </div>
-        </div>
+      {/* Modal Visor de Imagen Grande (Lightbox) con navegación */}
+      {activeImageIndex !== null && (
+        <ImageLightboxModal
+          images={imageAttachments}
+          currentIndex={activeImageIndex}
+          onClose={() => setActiveImageIndex(null)}
+          onNavigate={(newIdx) => setActiveImageIndex(newIdx)}
+        />
       )}
     </>
   );

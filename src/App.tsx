@@ -92,33 +92,7 @@ export function App() {
         onToggleView={setActiveDevView}
       />
 
-      {/* Banner de Estado Informativo */}
-      <div style={{
-        backgroundColor: isDev ? '#f5f3ff' : '#f0f9ff',
-        borderBottom: `1px solid ${isDev ? '#ddd6fe' : '#bae6fd'}`,
-        padding: '0.5rem 1.5rem',
-        fontSize: '0.8rem',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '0.5rem',
-        color: isDev ? '#5b21b6' : '#0369a1'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontWeight: 700 }}>{isDev ? 'MODO DESARROLLADOR' : 'MODO USUARIO'}</span>
-          <span>•</span>
-          <span>Activo como: <strong>{currentUser.name}</strong> ({currentUser.email})</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', backgroundColor: '#ede9fe', color: '#6d28d9', padding: '0.15rem 0.5rem', borderRadius: '6px', fontWeight: 700 }}>
-            <Sparkles size={13} color="#7c3aed" /> Gemini 3.5 en Cloud Function
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: '#64748b' }}>
-            <Mail size={13} /> Resend Backend
-          </span>
-        </div>
-      </div>
+
 
       {/* AVISO DE ERROR SI EL EMULADOR / BACKEND NO ESTÁ CORRIENDO */}
       {pendingAiTickets.length > 0 && (
@@ -154,9 +128,6 @@ export function App() {
                 <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <Sparkles size={18} color="var(--primary)" /> Nuevo Ticket Inteligente
                 </h2>
-                <span style={{ fontSize: '0.7rem', fontWeight: 700, backgroundColor: '#ede9fe', color: '#6d28d9', padding: '0.15rem 0.4rem', borderRadius: '6px' }}>
-                  Auto-Triaje con IA
-                </span>
               </div>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
                 Abre el control flotante para grabar la pantalla (10s) o pega una captura con nota/dictado.

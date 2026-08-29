@@ -22,7 +22,8 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
       transcription: rawTicket.transcription,
       videoUrl: rawTicket.videoUrl,
       imageUrl: rawTicket.imageUrl,
-      audioUrl: rawTicket.audioUrl
+      audioUrl: rawTicket.audioUrl,
+      attachments: rawTicket.attachments
     });
 
     finalTitle = aiResult.title;

@@ -54,6 +54,8 @@ export interface Ticket {
   videoStoragePath?: string;
   clipDuration?: number;
   clipSize?: number;
+  imageUrl?: string;
+  imageStoragePath?: string;
   
   // Múltiples capturas y archivos adjuntos
   attachments?: TicketAttachment[];

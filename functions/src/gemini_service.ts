@@ -1,4 +1,5 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, Part } from '@google/generative-ai';
+import { buildTriagePrompt } from './prompts';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
 const configuredModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
@@ -11,12 +12,36 @@ export interface AIAnalysisResult {
   priority: 'normal' | 'high' | 'urgent';
 }
 
+/**
+ * Descarga una imagen remota y la convierte en parte inlineData para Gemini
+ */
+async function fetchImagePart(url: string, mimeType: string = 'image/jpeg'): Promise<Part | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const arrayBuffer = await res.arrayBuffer();
+    const base64 = Buffer.from(arrayBuffer).toString('base64');
+    const finalMime = res.headers.get('content-type') || mimeType;
+
+    return {
+      inlineData: {
+        data: base64,
+        mimeType: finalMime.split(';')[0]
+      }
+    };
+  } catch (err) {
+    console.warn(`No se pudo descargar imagen para análisis multimodal (${url}):`, err);
+    return null;
+  }
+}
+
 export async function processTicketWithGemini(params: {
   rawText?: string;
   transcription?: string;
   videoUrl?: string;
   imageUrl?: string;
   audioUrl?: string;
+  attachments?: Array<{ url: string; type?: string }>;
 }): Promise<AIAnalysisResult> {
   // Modelo configurado por variable de entorno con fallback de seguridad
   const modelCandidates = [
@@ -25,7 +50,6 @@ export async function processTicketWithGemini(params: {
     'gemini-2.0-flash',
     'gemini-1.5-flash-latest'
   ].filter((val, idx, arr) => arr.indexOf(val) === idx); // Quitar duplicados
-
 
   if (!apiKey) {
     console.log('⚠️ GEMINI_API_KEY no configurada. Generando datos estructurados.');
@@ -42,36 +66,49 @@ export async function processTicketWithGemini(params: {
     };
   }
 
-  const prompt = `Eres el asistente de IA para triaje técnico de incidencias en Ticketator.
-Analiza la siguiente información aportada por un usuario (puede contener texto dictado, transcripción de voz o notas):
+  // Recolectar URLs de imágenes (máximo 3 imágenes para optimizar latencia y tokens)
+  const imageUrlsToFetch: Array<{ url: string; mimeType: string }> = [];
 
-TEXTO DEL USUARIO / DICTADO:
-"""
-${params.transcription || params.rawText || 'Sin texto explicito, verificar evidencia multimedia.'}
-"""
+  if (params.imageUrl) {
+    imageUrlsToFetch.push({ url: params.imageUrl, mimeType: 'image/jpeg' });
+  }
 
-INFORMACIÓN ADICIONAL:
-- ¿Contiene clip de vídeo/pantalla?: ${params.videoUrl ? 'Sí' : 'No'}
-- ¿Contiene captura de pantalla pegada?: ${params.imageUrl ? 'Sí' : 'No'}
-- ¿Contiene audio grabado?: ${params.audioUrl ? 'Sí' : 'No'}
+  if (params.attachments && params.attachments.length > 0) {
+    for (const att of params.attachments) {
+      if (imageUrlsToFetch.length >= 3) break;
+      if (att.url && (!att.type || att.type.startsWith('image/')) && !imageUrlsToFetch.some(item => item.url === att.url)) {
+        imageUrlsToFetch.push({ url: att.url, mimeType: att.type || 'image/jpeg' });
+      }
+    }
+  }
 
-TAREA:
-Genera un objeto JSON estricto con:
-1. "title": Un título técnico, claro, profesional y sintético (máximo 10 palabras) que resuma la incidencia.
-2. "description": Una descripción detallada, estructurada y profesional en Markdown (pasos a reproducir si se deducen, síntoma observado, impacto).
-3. "transcription": La transcripción limpia y corregida gramaticalmente de lo que dijo o dictó el usuario.
-4. "category": Clasifica exactamente en uno de estos valores: "bug", "feature", "support".
-5. "priority": Clasifica exactamente en uno de estos valores: "normal", "high", "urgent" (usa urgent si bloquea ventas, pagos o producción; high si es un error relevante; normal para el resto).
+  // Descargar partes de imágenes concurrentemente
+  const imageParts: Part[] = [];
+  if (imageUrlsToFetch.length > 0) {
+    console.log(`🖼️ Descargando ${imageUrlsToFetch.length} captura(s) para análisis visual con Gemini...`);
+    const fetched = await Promise.all(
+      imageUrlsToFetch.map(item => fetchImagePart(item.url, item.mimeType))
+    );
+    for (const part of fetched) {
+      if (part) imageParts.push(part);
+    }
+    console.log(`✅ ${imageParts.length} imagen(es) preparadas para Gemini.`);
+  }
 
-Responde ÚNICAMENTE el JSON sin bloques de código markdown ni texto adicional.`;
+  const prompt = buildTriagePrompt({
+    rawText: params.rawText,
+    transcription: params.transcription
+  });
 
   const genAI = new GoogleGenerativeAI(apiKey);
 
   for (const modelName of modelCandidates) {
     try {
-      console.log(`🧠 Intentando inferencia con modelo: ${modelName}...`);
+      console.log(`🧠 Invocando ${modelName} con ${imageParts.length} imágenes...`);
       const model = genAI.getGenerativeModel({ model: modelName });
-      const result = await model.generateContent(prompt);
+      
+      const contents = imageParts.length > 0 ? [prompt, ...imageParts] : prompt;
+      const result = await model.generateContent(contents);
       const response = await result.response;
       const text = response.text() || '';
 

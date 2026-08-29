@@ -1,12 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus } from 'lucide-react';
+import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
 import { Ticket, TicketAttachment } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
 import { RecorderBox } from '../recorder/RecorderBox';
-
-
+import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 
 interface AttachedItem {
   id: string;
@@ -53,6 +52,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   // Estado común
   const [inputText, setInputText] = useState('');
   const [attachments, setAttachments] = useState<AttachedItem[]>([]);
+  const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [voiceAudioBlob, setVoiceAudioBlob] = useState<{ blob: Blob; url: string; duration: number } | null>(null);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
@@ -238,12 +238,39 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     try {
       const ticketId = await ticketService.getNextTicketId();
       const uploadRes = await ticketService.uploadVideo(ticketId, recordedResult.blob);
-      const uploadedAttachments = await uploadAllAttachments(ticketId);
+      let uploadedAttachments = await uploadAllAttachments(ticketId);
+
+      let thumbnailUrl: string | undefined = undefined;
+      let thumbnailStoragePath: string | undefined = undefined;
+
+      // Si se extrajo un frame del vídeo, subirlo y añadirlo a adjuntos / imageUrl
+      if (recordedResult.thumbnailBlob) {
+        try {
+          const thumbRes = await ticketService.uploadAttachment(ticketId, recordedResult.thumbnailBlob, `clip_frame_${Date.now()}.jpg`);
+          thumbnailUrl = thumbRes.url;
+          thumbnailStoragePath = thumbRes.storagePath;
+
+          uploadedAttachments = [
+            {
+              id: `att_frame_${Date.now()}`,
+              name: 'Captura de pantalla (vídeo)',
+              url: thumbRes.url,
+              storagePath: thumbRes.storagePath,
+              type: 'image/jpeg',
+              size: recordedResult.thumbnailBlob.size
+            },
+            ...uploadedAttachments
+          ];
+        } catch (thumbErr) {
+          console.warn('No se pudo subir thumbnail del clip:', thumbErr);
+        }
+      }
 
       const newTicket: Ticket = {
         id: ticketId,
-        title: 'Analizando clip con Gemini...',
-        description: 'Procesando contenido audiovisual con Gemini 3.5-Flash-Lite en backend...',
+        title: 'Analizando clip con IA...',
+        description: recordedResult.transcription || 'Incidencia grabada en vídeo para revisión del equipo.',
+        transcription: recordedResult.transcription,
         category: 'bug',
         priority: 'normal',
         status: 'abierto',
@@ -252,6 +279,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         authorEmail: currentUser.email,
         videoUrl: uploadRes.videoUrl,
         videoStoragePath: uploadRes.storagePath,
+        imageUrl: thumbnailUrl,
+        imageStoragePath: thumbnailStoragePath,
         attachments: uploadedAttachments,
         clipDuration: recordedResult.duration,
         clipSize: recordedResult.size,
@@ -399,68 +428,194 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
       {/* Lista de adjuntos en cuadrícula */}
       {attachments.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '0.5rem', marginTop: '0.25rem' }}>
-          {attachments.map((att) => (
-            <div
-              key={att.id}
-              style={{
-                position: 'relative',
-                backgroundColor: 'white',
-                border: '1px solid var(--border)',
-                borderRadius: '8px',
-                padding: '0.4rem',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-              }}
-            >
-              {att.previewUrl ? (
-                <img
-                  src={att.previewUrl}
-                  alt={att.name}
-                  style={{ width: '100%', height: '70px', objectFit: 'cover', borderRadius: '4px', marginBottom: '0.25rem' }}
-                />
-              ) : (
-                <div style={{ width: '100%', height: '70px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9', borderRadius: '4px', marginBottom: '0.25rem' }}>
-                  <FileText size={28} color="#64748b" />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: '0.5rem', marginTop: '0.25rem' }}>
+          {attachments.map((att) => {
+            const isImage = att.type.startsWith('image/') || !!att.previewUrl;
+            const imgAttachments = attachments
+              .filter(a => a.type.startsWith('image/') || !!a.previewUrl)
+              .map(a => ({ url: a.previewUrl, name: a.name, size: a.size }));
+            const imgIndex = isImage ? imgAttachments.findIndex(a => a.url === att.previewUrl) : -1;
+
+            if (isImage) {
+              return (
+                <div
+                  key={att.id}
+                  onClick={() => {
+                    if (imgIndex !== -1) setActiveImageIndex(imgIndex);
+                  }}
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    aspectRatio: '1 / 1',
+                    borderRadius: '8px',
+                    overflow: 'hidden',
+                    cursor: 'pointer',
+                    border: '1px solid var(--border)',
+                    backgroundColor: '#0f172a'
+                  }}
+                >
+                  <img
+                    src={att.previewUrl}
+                    alt={att.name}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      display: 'block',
+                      transition: 'transform 0.25s ease'
+                    }}
+                  />
+
+                  {/* Botón eliminar siempre accesible */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeAttachment(att.id);
+                    }}
+                    title="Eliminar archivo"
+                    style={{
+                      position: 'absolute',
+                      top: '4px',
+                      right: '4px',
+                      backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '50%',
+                      width: '20px',
+                      height: '20px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      zIndex: 3,
+                      fontSize: '11px',
+                      lineHeight: 1
+                    }}
+                  >
+                    ✕
+                  </button>
+
+                  {/* Overlay en Hover */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      padding: '0.4rem',
+                      opacity: 0,
+                      transition: 'opacity 0.2s ease',
+                      color: 'white',
+                      zIndex: 2
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.opacity = '1';
+                      const img = e.currentTarget.previousElementSibling?.previousElementSibling as HTMLElement;
+                      if (img) img.style.transform = 'scale(1.05)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.opacity = '0';
+                      const img = e.currentTarget.previousElementSibling?.previousElementSibling as HTMLElement;
+                      if (img) img.style.transform = 'scale(1)';
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                      <a
+                        href={att.previewUrl}
+                        download={att.name}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title="Descargar imagen"
+                        style={{
+                          backgroundColor: 'rgba(255, 255, 255, 0.25)',
+                          color: 'white',
+                          padding: '3px',
+                          borderRadius: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          transition: 'background-color 0.15s'
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.45)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)')}
+                      >
+                        <Download size={12} />
+                      </a>
+                    </div>
+
+                    <div style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 600,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      textShadow: '0 1px 2px rgba(0,0,0,0.8)'
+                    }}>
+                      {att.name}
+                    </div>
+                  </div>
                 </div>
-              )}
+              );
+            }
 
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-main)', fontWeight: 600, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
-                {att.name}
-              </span>
-              <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
-                {(att.size / 1024).toFixed(0)} KB
-              </span>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  removeAttachment(att.id);
-                }}
-                title="Eliminar archivo"
+            return (
+              <div
+                key={att.id}
                 style={{
-                  position: 'absolute',
-                  top: '2px',
-                  right: '2px',
-                  backgroundColor: 'rgba(239, 68, 68, 0.9)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '50%',
-                  width: '20px',
-                  height: '20px',
+                  position: 'relative',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid var(--border)',
+                  borderRadius: '8px',
+                  padding: '0.4rem',
                   display: 'flex',
+                  flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: 'pointer'
+                  aspectRatio: '1 / 1',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
                 }}
               >
-                ✕
-              </button>
-            </div>
-          ))}
+                <FileText size={26} color="#64748b" style={{ marginBottom: '0.2rem' }} />
+                <span style={{ fontSize: '0.65rem', color: 'var(--text-main)', fontWeight: 600, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                  {att.name}
+                </span>
+                <span style={{ fontSize: '0.6rem', color: '#94a3b8' }}>
+                  {(att.size / 1024).toFixed(0)} KB
+                </span>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeAttachment(att.id);
+                  }}
+                  title="Eliminar archivo"
+                  style={{
+                    position: 'absolute',
+                    top: '3px',
+                    right: '3px',
+                    backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '50%',
+                    width: '18px',
+                    height: '18px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    fontSize: '10px'
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -677,6 +832,19 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             {submitting ? 'Procesando con Gemini 3.5...' : `Crear Ticket Inteligente (${attachments.length} adjuntos)`}
           </button>
         </form>
+      )}
+
+      {/* Modal Visor de Imagen Grande (Lightbox) con navegación y teclado */}
+      {activeImageIndex !== null && (
+        <ImageLightboxModal
+          images={attachments
+            .filter((a) => a.type.startsWith('image/') || !!a.previewUrl)
+            .map((a) => ({ url: a.previewUrl, name: a.name, size: a.size }))
+          }
+          currentIndex={activeImageIndex}
+          onClose={() => setActiveImageIndex(null)}
+          onNavigate={(newIdx) => setActiveImageIndex(newIdx)}
+        />
       )}
     </div>
   );

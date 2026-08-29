@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { extractKeyFrameFromVideo } from '../utils/videoFrameExtractor';
 
 export type RecorderState = 'idle' | 'recording' | 'paused' | 'stopped';
 
@@ -7,6 +8,9 @@ export interface RecorderResult {
   duration: number;
   size: number;
   url: string;
+  transcription?: string;
+  thumbnailBlob?: Blob;
+  thumbnailUrl?: string;
 }
 
 const MAX_DURATION_MS = 10000; // 10 segundos
@@ -23,6 +27,9 @@ export function useScreenRecorder() {
   const combinedStreamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  const speechRecognitionRef = useRef<any>(null);
+  const speechTranscriptRef = useRef<string>('');
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -136,6 +143,35 @@ export function useScreenRecorder() {
             combinedAudioTracks.push(micTrack);
             startVolumeMeter(micStream);
           }
+
+          // Iniciar reconocimiento de voz en paralelo
+          const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+          speechTranscriptRef.current = '';
+          if (SpeechRecognition) {
+            try {
+              const recognition = new SpeechRecognition();
+              recognition.continuous = true;
+              recognition.interimResults = true;
+              recognition.lang = 'es-ES';
+
+              recognition.onresult = (event: any) => {
+                let current = '';
+                for (let i = 0; i < event.results.length; i++) {
+                  current += event.results[i][0].transcript + ' ';
+                }
+                speechTranscriptRef.current = current.trim();
+              };
+
+              recognition.onerror = (e: any) => {
+                console.warn('SpeechRecognition error durante grabación:', e);
+              };
+
+              recognition.start();
+              speechRecognitionRef.current = recognition;
+            } catch (recErr) {
+              console.warn('No se pudo inicializar SpeechRecognition en paralelo:', recErr);
+            }
+          }
         } catch (e) {
           console.warn('Micrófono denegado o no disponible:', e);
         }
@@ -166,8 +202,15 @@ export function useScreenRecorder() {
         }
       };
 
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         stopVolumeMeter();
+        if (speechRecognitionRef.current) {
+          try {
+            speechRecognitionRef.current.stop();
+          } catch (_) {}
+          speechRecognitionRef.current = null;
+        }
+
         if (micStreamRef.current) {
           micStreamRef.current.getTracks().forEach(t => t.stop());
           micStreamRef.current = null;
@@ -175,11 +218,19 @@ export function useScreenRecorder() {
 
         const fullBlob = new Blob(chunksRef.current, { type: mimeType });
         const finalDuration = (Date.now() - startTimeRef.current) / 1000;
+        const videoUrl = URL.createObjectURL(fullBlob);
+
+        // Extraer frame clave del vídeo (al segundo ~2.5 o mitad del clip)
+        const frameData = await extractKeyFrameFromVideo(fullBlob, 2.5);
+
         const result: RecorderResult = {
           blob: fullBlob,
           duration: Math.min(10, finalDuration),
           size: fullBlob.size,
-          url: URL.createObjectURL(fullBlob)
+          url: videoUrl,
+          transcription: speechTranscriptRef.current.trim() || undefined,
+          thumbnailBlob: frameData?.blob,
+          thumbnailUrl: frameData?.previewUrl
         };
 
         setRecordedResult(result);

@@ -8,7 +8,9 @@ interface RecorderBoxProps {
   progress: number;
   volume: number;
   hasStream: boolean;
+  streamTrackLabel?: string;
   recordedResult: RecorderResult | null;
+  onSelectScreen?: () => Promise<boolean>;
   onStartRecord: (withMic: boolean) => void;
   onStopRecord: () => void;
   onResetRecord: () => void;
@@ -22,7 +24,9 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
   progress,
   volume,
   hasStream,
+  streamTrackLabel,
   recordedResult,
+  onSelectScreen,
   onStartRecord,
   onStopRecord,
   onResetRecord,
@@ -44,32 +48,90 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
       {/* Estado Idle */}
       {state === 'idle' && (
         <div style={{ textAlign: 'center' }}>
-          <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '50%', backgroundColor: '#e0f2fe', color: 'var(--primary)', marginBottom: '0.75rem' }}>
+          <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '50%', backgroundColor: hasStream ? '#ecfdf5' : '#e0f2fe', color: hasStream ? '#059669' : 'var(--primary)', marginBottom: '0.75rem' }}>
             <Video size={28} />
           </div>
           <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-            {hasStream ? '🟢 Pantalla vinculada lista' : 'Grabación con Control Flotante (10s)'}
+            {hasStream ? '🟢 Pantalla lista para capturar' : 'Grabación con Control Flotante (10s)'}
           </h4>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-            Abre la mini-ventana que se queda fija sobre cualquier programa o pestaña para grabar la pantalla.
+          {hasStream && streamTrackLabel && (
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#ecfdf5',
+              border: '1px solid #a7f3d0',
+              color: '#065f46',
+              padding: '0.25rem 0.65rem',
+              borderRadius: '20px',
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              marginBottom: '0.75rem',
+              maxWidth: '90%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}>
+              🖥️ {streamTrackLabel}
+            </div>
+          )}
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+            {hasStream 
+              ? 'Pestaña vinculada. Abre la mini-ventana que se queda fija sobre ella para grabar en el momento exacto.'
+              : 'Paso 1: Selecciona la pestaña donde ocurre la incidencia para vincularla.'}
           </p>
 
-          <button
-            type="button"
-            className="btn btn-pip"
-            onClick={onOpenPip}
-            style={{
-              padding: '0.75rem 1.5rem',
-              fontSize: '0.95rem',
-              fontWeight: 800,
-              width: '100%',
-              maxWidth: '320px',
-              margin: '0 auto',
-              boxShadow: '0 4px 12px rgba(124, 58, 237, 0.25)'
-            }}
-          >
-            <span>🪟</span> {isPipOpen ? 'Control Flotante Abierto' : 'Abrir Control Flotante'}
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: '320px', margin: '0 auto' }}>
+            {!hasStream ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onSelectScreen}
+                style={{
+                  padding: '0.75rem 1.25rem',
+                  fontSize: '0.95rem',
+                  fontWeight: 800,
+                  width: '100%',
+                  background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
+                  boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)'
+                }}
+              >
+                <span>🖥️</span> Vincular Pantalla y Abrir Flotante
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-pip"
+                  onClick={onOpenPip}
+                  style={{
+                    padding: '0.75rem 1.25rem',
+                    fontSize: '0.95rem',
+                    fontWeight: 800,
+                    width: '100%',
+                    boxShadow: '0 4px 12px rgba(124, 58, 237, 0.25)'
+                  }}
+                >
+                  <span>🪟</span> {isPipOpen ? 'Control Flotante Abierto' : '2️⃣ Abrir Control Flotante'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onSelectScreen}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    padding: '4px'
+                  }}
+                >
+                  Cambiar de pestaña vinculada
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
 

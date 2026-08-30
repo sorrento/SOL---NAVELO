@@ -5,7 +5,7 @@ import { ticketService } from '../../services/ticketService';
 import { emailService } from '../../services/emailService';
 import { useAuth } from '../../context/AuthContext';
 import { Clock, MessageSquare, Play, Video, User } from 'lucide-react';
-import { renderStatusIcon } from '../ticket-detail/TicketDetailModal';
+import { renderStatusIcon } from '../../utils/statusIcons';
 
 
 interface KanbanBoardProps {
@@ -129,10 +129,25 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                               ...dragProvided.draggableProps.style
                             }}
                           >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                              <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--primary)' }}>
-                                #{ticket.id}
-                              </span>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '2px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--primary)' }}>
+                                  #{ticket.id}
+                                </span>
+                                {ticket.companyName && (
+                                  <span style={{
+                                    fontSize: '0.65rem',
+                                    fontWeight: 700,
+                                    color: '#0f766e',
+                                    backgroundColor: '#ccfbf1',
+                                    border: '1px solid #99f6e4',
+                                    padding: '0.05rem 0.35rem',
+                                    borderRadius: '3px'
+                                  }}>
+                                    🏢 {ticket.companyName}
+                                  </span>
+                                )}
+                              </div>
                               <span style={{
                                 fontSize: '0.65rem',
                                 fontWeight: 700,

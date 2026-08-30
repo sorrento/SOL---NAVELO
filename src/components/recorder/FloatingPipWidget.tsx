@@ -14,6 +14,8 @@ interface FloatingPipWidgetProps {
   volume: number;
   recordedResult: RecorderResult | null;
   hasStream: boolean;
+  streamTrackLabel?: string;
+  onSelectScreen?: () => Promise<boolean>;
   onStartRecord: () => void;
   onStopRecord: () => void;
   onResetRecord: () => void;
@@ -28,6 +30,8 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
   volume,
   recordedResult,
   hasStream,
+  streamTrackLabel,
+  onSelectScreen,
   onStartRecord,
   onStopRecord,
   onResetRecord,
@@ -82,36 +86,76 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
           color: '#94a3b8',
           display: 'flex',
           alignItems: 'center',
-          gap: '0.35rem'
+          gap: '0.35rem',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap'
         }}>
           {hasStream ? <CheckCircle2 size={12} color="#16a34a" /> : <Video size={12} color="#64748b" />}
-          <span>{hasStream ? 'Pantalla lista para capturar (10s max)' : 'Grabará pantalla con audio'}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {hasStream && streamTrackLabel ? `🖥️ ${streamTrackLabel}` : hasStream ? 'Pantalla lista para capturar (10s max)' : 'Grabará pantalla con audio'}
+          </span>
         </div>
 
       {/* Contenido según estado */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '8px 0' }}>
         {recorderState === 'idle' && (
           <div style={{ textAlign: 'center' }}>
-            <button
-              onClick={onStartRecord}
-              style={{
-                width: '100%',
-                padding: '10px',
-                backgroundColor: '#ef4444',
-                color: 'white',
-                border: 'none',
-                borderRadius: '6px',
-                fontWeight: 'bold',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                fontSize: '13px'
-              }}
-            >
-              <Play size={16} fill="white" /> Grabar Clip (10s)
-            </button>
+            {!hasStream ? (
+              <div>
+                <button
+                  onClick={onSelectScreen}
+                  style={{
+                    width: '100%',
+                    padding: '11px',
+                    backgroundColor: '#0284c7',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    fontSize: '13px',
+                    boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)'
+                  }}
+                >
+                  <Video size={16} /> 1️⃣ Seleccionar Pantalla
+                </button>
+                <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '6px' }}>
+                  Elige la pestaña donde ocurre el error
+                </div>
+              </div>
+            ) : (
+              <div>
+                <button
+                  onClick={onStartRecord}
+                  style={{
+                    width: '100%',
+                    padding: '11px',
+                    backgroundColor: '#ef4444',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    fontSize: '13px',
+                    boxShadow: '0 4px 12px rgba(239, 68, 68, 0.35)'
+                  }}
+                >
+                  <Play size={15} fill="white" /> 2️⃣ Empezar Grabación (10s)
+                </button>
+                <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '6px' }}>
+                  Pulsa cuando estés en el punto exacto del error
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -181,23 +225,27 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
               disabled={saving}
               style={{
                 width: '100%',
-                padding: '9px',
+                padding: '10px',
                 background: 'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
                 color: 'white',
                 border: 'none',
-                borderRadius: '6px',
-                fontWeight: 'bold',
-                cursor: saving ? 'wait' : 'pointer',
-                fontSize: '12px',
+                borderRadius: '8px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                fontSize: '13px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '5px'
+                gap: '6px',
+                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)'
               }}
             >
-              <Sparkles size={14} />
-              {saving ? 'Enviando a Gemini...' : '🚀 Crear Ticket con IA'}
+              <Sparkles size={15} />
+              🚀 Guardar y Grabar Otro
             </button>
+            <div style={{ fontSize: '10px', color: '#94a3b8', textAlign: 'center' }}>
+              Se procesa en segundo plano para no interrumpirte
+            </div>
           </div>
         )}
       </div>

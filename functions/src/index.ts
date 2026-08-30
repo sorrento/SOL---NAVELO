@@ -15,15 +15,35 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
   let finalCategory = rawTicket.category;
   let finalPriority = rawTicket.priority;
   let finalTranscription = rawTicket.transcription;
+  let finalCompanyName = rawTicket.companyName;
 
   try {
+    // Obtener catálogo conocido de empresas/apps de Firestore
+    let knownCompanies: string[] = ['ArtBPO', 'Ticketator', 'CRM Comercial', 'Portal Clientes', 'Facturación'];
+    try {
+      const compSnap = await db.collection('companies').get();
+      if (!compSnap.empty) {
+        const fromDb: string[] = [];
+        compSnap.forEach(doc => {
+          const d = doc.data();
+          if (d.name) fromDb.push(d.name);
+        });
+        if (fromDb.length > 0) {
+          knownCompanies = Array.from(new Set([...knownCompanies, ...fromDb]));
+        }
+      }
+    } catch (errComp) {
+      console.warn('No se pudo cargar empresas de Firestore:', errComp);
+    }
+
     const aiResult = await processTicketWithGemini({
       rawText: rawTicket.rawInputText || rawTicket.description,
       transcription: rawTicket.transcription,
       videoUrl: rawTicket.videoUrl,
       imageUrl: rawTicket.imageUrl,
       audioUrl: rawTicket.audioUrl,
-      attachments: rawTicket.attachments
+      attachments: rawTicket.attachments,
+      knownCompanies
     });
 
     finalTitle = aiResult.title;
@@ -31,6 +51,18 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
     finalCategory = aiResult.category;
     finalPriority = aiResult.priority;
     finalTranscription = aiResult.transcription;
+    if (aiResult.companyName && !finalCompanyName) {
+      finalCompanyName = aiResult.companyName;
+      // Auto-registrar la empresa en el catálogo de Firestore si es nueva
+      try {
+        const cleanId = finalCompanyName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        await db.collection('companies').doc(cleanId).set({
+          id: cleanId,
+          name: finalCompanyName,
+          createdAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (_) {}
+    }
 
     // Actualizar el documento en Firestore (base de datos 'ticketator')
     await db.collection('tickets').doc(ticketId).update({
@@ -39,12 +71,13 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
       category: finalCategory,
       priority: finalPriority,
       transcription: finalTranscription,
+      companyName: finalCompanyName || null,
       aiProcessed: true,
       aiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       updatedAt: new Date().toISOString()
     });
 
-    console.log(`✨ [Ticketator] Ticket #${ticketId} enriquecido con IA: "${finalTitle}" [${finalPriority}]`);
+    console.log(`✨ [Ticketator] Ticket #${ticketId} enriquecido con IA: "${finalTitle}" [${finalPriority}] (Empresa: ${finalCompanyName || 'N/A'})`);
   } catch (e) {
     console.warn('[Ticketator] Fallo al procesar con IA:', e);
   }
@@ -77,9 +110,10 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
   return { finalTitle, finalDescription, finalCategory, finalPriority };
 }
 
-// 1. Trigger Firestore en la Nube (Producción)
+// 1. Trigger Firestore en la Nube (Producción - Base de datos 'ticketator')
 export const ticketator_onTicketCreated = functions
   .firestore
+  .database('ticketator')
   .document('tickets/{ticketId}')
   .onCreate(async (snap, context) => {
     const rawTicket = snap.data();
@@ -88,7 +122,7 @@ export const ticketator_onTicketCreated = functions
     await processTicketAndEnrich(ticketId, rawTicket);
   });
 
-// 2. Endpoint HTTPS invocable (ideal para desarrollo local sin Java ni emuladores)
+// 2. Endpoint HTTPS invocable
 export const ticketator_processTicketHttp = functions.https.onRequest(async (req, res) => {
   // Habilitar CORS
   res.set('Access-Control-Allow-Origin', '*');
@@ -119,6 +153,7 @@ export const ticketator_processTicketHttp = functions.https.onRequest(async (req
 // Trigger 2: Cuando se actualiza el estado de un ticket
 export const ticketator_onTicketUpdated = functions
   .firestore
+  .database('ticketator')
   .document('tickets/{ticketId}')
   .onUpdate(async (change, context) => {
     const before = change.before.data();
@@ -146,6 +181,7 @@ export const ticketator_onTicketUpdated = functions
 // Trigger 3: Cuando se añade un comentario
 export const ticketator_onCommentCreated = functions
   .firestore
+  .database('ticketator')
   .document('tickets/{ticketId}/comments/{commentId}')
   .onCreate(async (snap, context) => {
     const comment = snap.data();

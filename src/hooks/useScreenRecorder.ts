@@ -21,6 +21,7 @@ export function useScreenRecorder() {
   const [volume, setVolume] = useState<number>(0);
   const [recordedResult, setRecordedResult] = useState<RecorderResult | null>(null);
   const [hasStream, setHasStream] = useState<boolean>(false);
+  const [streamTrackLabel, setStreamTrackLabel] = useState<string>('');
 
   const displayStreamRef = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -45,14 +46,15 @@ export function useScreenRecorder() {
     }
 
     try {
-      // Estándar Chromium / Edge para restringir únicamente a pestañas de navegador
+      // Estándar Chromium / Edge para redirigir a la pestaña compartida
       const displayMediaOptions: any = {
         video: {
           displaySurface: 'browser',
           frameRate: { ideal: 30, max: 60 }
         },
         audio: true,
-        // Forzar pestaña por defecto y excluir ventanas y monitor completo
+        // Forzar cambio inmediato de foco a la pestaña elegida
+        selfBrowserSurface: 'exclude',
         preferCurrentTab: false,
         surfaceSwitching: 'include',
         systemAudio: 'exclude',
@@ -60,13 +62,22 @@ export function useScreenRecorder() {
       };
 
       const stream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions);
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        let label = videoTrack.label || 'Pestaña vinculada';
+        // Si el navegador devuelve un URI interno de MediaStream de Edge/Chrome (ej: web-contents-media-stream://...)
+        if (label.startsWith('web-contents-media-stream:') || label.startsWith('screen:') || label.startsWith('window:')) {
+          label = 'Pestaña seleccionada del navegador';
+        }
+        setStreamTrackLabel(label);
+      }
 
       // Si el usuario detiene la pantalla desde el aviso del navegador
-      stream.getVideoTracks()[0].onended = () => {
+      videoTrack.onended = () => {
         displayStreamRef.current = null;
         setHasStream(false);
+        setStreamTrackLabel('');
       };
-
 
       displayStreamRef.current = stream;
       setHasStream(true);
@@ -74,6 +85,15 @@ export function useScreenRecorder() {
     } catch (err) {
       console.error('Error al capturar pantalla:', err);
       throw err;
+    }
+  };
+
+  const selectScreen = async (): Promise<boolean> => {
+    try {
+      await ensureDisplayStream();
+      return true;
+    } catch (e) {
+      return false;
     }
   };
 
@@ -296,6 +316,8 @@ export function useScreenRecorder() {
     volume,
     recordedResult,
     hasStream,
+    streamTrackLabel,
+    selectScreen,
     startRecording,
     stopRecording,
     resetRecording

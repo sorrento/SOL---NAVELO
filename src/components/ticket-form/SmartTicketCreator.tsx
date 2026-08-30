@@ -22,7 +22,9 @@ interface SmartTicketCreatorProps {
   progress: number;
   volume: number;
   hasStream: boolean;
+  streamTrackLabel?: string;
   recordedResult: RecorderResult | null;
+  onSelectScreen?: () => Promise<boolean>;
   onStartRecord: (withMic: boolean) => void;
   onStopRecord: () => void;
   onResetRecord: () => void;
@@ -37,7 +39,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   progress,
   volume,
   hasStream,
+  streamTrackLabel,
   recordedResult,
+  onSelectScreen,
   onStartRecord,
   onStopRecord,
   onResetRecord,
@@ -329,7 +333,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       const newTicket: Ticket = {
         id: ticketId,
         title: 'Analizando nota con Gemini...',
-        description: 'Procesando texto, capturas y voz con Gemini 3.5-Flash-Lite en backend...',
+        description: 'Procesando texto, capturas y voz con Gemini en backend...',
         rawInputText: inputText.trim(),
         transcription: inputText.trim(),
         category: 'bug',
@@ -679,7 +683,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             progress={progress}
             volume={volume}
             hasStream={hasStream}
+            streamTrackLabel={streamTrackLabel}
             recordedResult={recordedResult}
+            onSelectScreen={onSelectScreen}
             onStartRecord={onStartRecord}
             onStopRecord={onStopRecord}
             onResetRecord={onResetRecord}

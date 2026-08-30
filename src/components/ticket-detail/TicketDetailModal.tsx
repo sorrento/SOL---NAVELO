@@ -32,40 +32,29 @@ import { emailService } from '../../services/emailService';
 import { CommentSection } from './CommentSection';
 import { TicketComment } from '../../types/ticket';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
+import { renderStatusIcon } from '../../utils/statusIcons';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
   onClose: () => void;
 }
 
-// Función auxiliar para renderizar el icono plano de estado
-export const renderStatusIcon = (status: TicketStatus, size: number = 14) => {
-  switch (status) {
-    case 'abierto':
-      return <Inbox size={size} />;
-    case 'en_revision':
-      return <Search size={size} />;
-    case 'requiere_info':
-      return <HelpCircle size={size} />;
-    case 'validar_usuario':
-      return <UserCheck size={size} />;
-    case 'resuelto':
-      return <CheckCircle2 size={size} />;
-    case 'cerrado':
-      return <Archive size={size} />;
-    default:
-      return <Inbox size={size} />;
-  }
-};
-
 export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, onClose }) => {
   const { currentUser } = useAuth();
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
+  const [isEditingCompany, setIsEditingCompany] = useState(false);
+  const [companyInput, setCompanyInput] = useState('');
+  const [companiesList, setCompaniesList] = useState<string[]>([]);
+
+  useEffect(() => {
+    ticketService.getCompanies().then(setCompaniesList);
+  }, []);
 
   useEffect(() => {
     if (!ticket) return;
+    setCompanyInput(ticket.companyName || '');
     const unsub = ticketService.subscribeComments(ticket.id, (list) => {
       setComments(list);
     });
@@ -80,6 +69,14 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
     .map((att) => ({ url: att.url, name: att.name, size: att.size }));
 
   const currentStatusConf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.abierto;
+
+  const handleSaveCompany = async (nameToSave: string) => {
+    if (!ticket) return;
+    const finalName = nameToSave.trim();
+    await ticketService.updateTicketCompany(ticket.id, finalName);
+    setIsEditingCompany(false);
+    ticketService.getCompanies().then(setCompaniesList);
+  };
 
   const handleStatusChange = async (newStatus: TicketStatus) => {
     if (newStatus === ticket.status) return;
@@ -104,16 +101,16 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
           alignItems: 'center',
           justifyContent: 'center',
           zIndex: 1000,
-          padding: '1rem'
+          padding: '1.5rem'
         }} 
         onClick={onClose}
       >
         <div 
           style={{
-            backgroundColor: 'white',
-            borderRadius: '14px',
-            maxWidth: '940px',
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
             width: '100%',
+            maxWidth: '1050px',
             maxHeight: '90vh',
             display: 'flex',
             flexDirection: 'column',
@@ -151,6 +148,109 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                   {renderStatusIcon(ticket.status, 13)}
                   {currentStatusConf.label}
                 </span>
+
+                {/* Badge / Selector de Empresa / App */}
+                {isEditingCompany ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <select
+                      autoFocus
+                      value={companyInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__NEW__') {
+                          const custom = window.prompt('Introduce el nombre de la nueva Empresa / App:');
+                          if (custom && custom.trim()) {
+                            handleSaveCompany(custom.trim());
+                          }
+                        } else {
+                          handleSaveCompany(val);
+                        }
+                      }}
+                      style={{
+                        padding: '0.2rem 0.5rem',
+                        fontSize: '0.75rem',
+                        border: '1.5px solid var(--primary)',
+                        borderRadius: '6px',
+                        backgroundColor: '#fff',
+                        color: 'var(--text-main)',
+                        fontWeight: 600,
+                        outline: 'none',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <option value="">-- Sin asignar (Seleccionar Empresa/App) --</option>
+                      {companiesList.map((c) => (
+                        <option key={c} value={c}>🏢 {c}</option>
+                      ))}
+                      <option value="__NEW__">➕ Escribir nueva Empresa/App...</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingCompany(false)}
+                      style={{
+                        backgroundColor: '#f1f5f9',
+                        color: '#64748b',
+                        border: 'none',
+                        borderRadius: '4px',
+                        padding: '0.2rem 0.45rem',
+                        fontSize: '0.7rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                ) : ticket.companyName ? (
+                  <span
+                    onClick={() => {
+                      if (currentUser.role === 'dev') {
+                        setCompanyInput(ticket.companyName || '');
+                        setIsEditingCompany(true);
+                      }
+                    }}
+                    title={currentUser.role === 'dev' ? 'Haz clic para cambiar la empresa/app' : undefined}
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: '#0f766e',
+                      backgroundColor: '#ccfbf1',
+                      border: '1px solid #99f6e4',
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '6px',
+                      cursor: currentUser.role === 'dev' ? 'pointer' : 'default',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                  >
+                    🏢 {ticket.companyName} {currentUser.role === 'dev' && <span style={{ fontSize: '0.65rem', opacity: 0.7 }}>✏️</span>}
+                  </span>
+                ) : (
+                  currentUser.role === 'dev' ? (
+                    <span
+                      onClick={() => {
+                        setCompanyInput('');
+                        setIsEditingCompany(true);
+                      }}
+                      title="Haz clic para asignar la empresa/app desde la lista"
+                      style={{
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        color: '#b45309',
+                        backgroundColor: '#fef3c7',
+                        border: '1px dashed #f59e0b',
+                        padding: '0.2rem 0.55rem',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      ⚠️ Asignar Empresa/App ▾
+                    </span>
+                  ) : null
+                )}
               </div>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.25rem' }}>
                 {ticket.title}

@@ -36,9 +36,14 @@ Plataforma moderna y ágil de reporte y gestión de tickets técnicos con **grab
    - Editor con soporte completo de Markdown (**negrita**, `código`, listas, citas) y pestaña de **Vista Previa**.
    - Registro automático en el timeline ante cualquier cambio de estado.
 
-6. **📧 Notificaciones por Email (Resend) & Cloud Functions**:
+6. **🏢 Detección Automática de Empresa/App por IA & Gestión por Dev**:
+   - Detección 100% automática tras enviar el ticket (análisis multimodal con Gemini del vídeo, texto o capturas).
+   - El usuario reporta con **Zero Manual Input** sin tener que clasificar la app manualmente.
+   - Si la IA no la detecta o se requiere reclasificar, el **Desarrollador** puede asignarla o cambiarla directamente desde un menú desplegable en el detalle del ticket.
+
+7. **📧 Notificaciones por Email (Resend) & Cloud Functions**:
    - Despacho automático de emails ante creación de ticket, actualización de estado y comentarios.
-   - **Gemini Ready**: Módulo backend (`functions/src/gemini_service.ts`) preparado para análisis inteligente y auto-resúmenes con Google Gen AI.
+   - **Gemini Ready**: Módulo backend (`functions/src/gemini_service.ts`) preparado para análisis inteligente, auto-resúmenes y catalogación con Google Gen AI.
 
 ---
 
@@ -112,50 +117,44 @@ Hemos incluido un script PowerShell [`deploy.ps1`](./deploy.ps1) que compila el 
 
 ---
 
-## 💻 Desarrollo Local (Frontend + Cloud Functions con IA)
+## 💻 Desarrollo Local y Flujo con la Nube
 
-Puedes ejecutar el proyecto en local de dos formas:
+Para desarrollar no necesitas instalar Java ni correr emuladores locales (`firebase emulators`). El proyecto está diseñado para que tu entorno local trabaje directamente contra los servicios en la nube de forma segura y aislada.
 
-### Opción A: Solo Frontend (Modo Rápido con Fallback)
-```bash
-# Iniciar frontend en http://localhost:5173
-npm run dev
-```
-
----
-
-### Opción B: Frontend + Emulador de Cloud Functions (Resend & Gemini en Local)
-
-Para probar los triggers de Firestore, el procesamiento automático con **Gemini 3.5** y el envío de emails con **Resend** en tu máquina:
-
-#### 1. Preparar dependencias y variables de backend
-Asegúrate de tener instalado el archivo `functions/.env` con tus claves:
-```env
-RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxx
-GEMINI_API_KEY=AIzaSyxxxxxxxxxxxxxxxxxx
-```
-
-#### 2. Terminal 1: Iniciar Emulador de Firebase (Functions + Firestore)
-```bash
-# Para que las functions capturen los eventos de Firestore en local:
-firebase emulators:start --only functions,firestore --project artbpo
-```
-*Las funciones se levantarán y se conectarán al emulador de Firestore.*
-
-
-#### 3. Terminal 2: Iniciar Servidor Frontend Vite
+### 1. Iniciar el Frontend
 ```bash
 # En la raíz de SOL - TICKETATOR
 npm run dev
 ```
+Tu aplicación estará disponible en `http://localhost:5173`.
+
+### 2. ¿Cómo interactúa en local con Firebase y las Cloud Functions?
+1. **Frontend Local ➡️ Firestore en la Nube:**  
+   Cuando creas un ticket o un comentario desde `localhost`, se guarda directamente en la base de datos `ticketator` del proyecto `artbpo`.
+2. **Triggers y Procesamiento con IA (Gemini):**  
+   Al insertarse el documento en Firestore, la Cloud Function desplegada (`ticketator_onTicketCreated`) se ejecuta automáticamente en Google Cloud, transcribe/procesa el ticket con Gemini y actualiza el título y la descripción enriquecida.
+3. **Sincronización en Tiempo Real:**  
+   Gracias a `onSnapshot` de Firestore, tu navegador en local recibe de inmediato los cambios y verás el ticket enriquecido por la IA en tiempo real en tu pantalla.
+4. **Notificaciones por Email:**  
+   Las Cloud Functions envían automáticamente las alertas vía Resend al destinatario correspondiente.
 
 ---
 
-## 🛠️ Script de Despliegue a Producción
+### 🔄 Actualizar Backend / Cloud Functions
+Si modificas el código dentro de `functions/src/` y deseas actualizar las funciones en la nube:
+```powershell
+# Despliega únicamente las funciones de Ticketator de forma 100% aislada
+.\deploy.ps1 -OnlyFunctions
+```
 
-Para desplegar tanto el frontend como las Cloud Functions aisladas a `artbpo`:
+---
+
+## 🛠️ Despliegue a Producción
+
+Para desplegar tanto el frontend (Hosting) como las Cloud Functions aisladas a `artbpo`:
 
 ```powershell
 .\deploy.ps1
 ```
+
 

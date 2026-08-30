@@ -8,6 +8,7 @@ export interface AIAnalysisResult {
   title: string;
   description: string;
   transcription?: string;
+  companyName?: string;
   category: 'bug' | 'feature' | 'support';
   priority: 'normal' | 'high' | 'urgent';
 }
@@ -42,6 +43,7 @@ export async function processTicketWithGemini(params: {
   imageUrl?: string;
   audioUrl?: string;
   attachments?: Array<{ url: string; type?: string }>;
+  knownCompanies?: string[];
 }): Promise<AIAnalysisResult> {
   // Modelo configurado por variable de entorno con fallback de seguridad
   const modelCandidates = [
@@ -97,7 +99,8 @@ export async function processTicketWithGemini(params: {
 
   const prompt = buildTriagePrompt({
     rawText: params.rawText,
-    transcription: params.transcription
+    transcription: params.transcription,
+    knownCompanies: params.knownCompanies
   });
 
   const genAI = new GoogleGenerativeAI(apiKey);
@@ -115,11 +118,16 @@ export async function processTicketWithGemini(params: {
       const cleanedJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
       const parsed = JSON.parse(cleanedJson);
 
-      console.log(`✅ Éxito con ${modelName}: "${parsed.title}" [${parsed.priority}]`);
+      const deducedCompany = parsed.companyName && parsed.companyName !== 'Desconocido' && parsed.companyName !== 'null'
+        ? parsed.companyName.trim()
+        : undefined;
+
+      console.log(`✅ Éxito con ${modelName}: "${parsed.title}" [${parsed.priority}] (Empresa: ${deducedCompany || 'No detectada'})`);
       return {
         title: parsed.title || 'Incidencia reportada',
         description: parsed.description || params.rawText || 'Sin descripción adicional.',
         transcription: parsed.transcription || params.transcription || params.rawText || '',
+        companyName: deducedCompany,
         category: ['bug', 'feature', 'support'].includes(parsed.category) ? parsed.category : 'bug',
         priority: ['normal', 'high', 'urgent'].includes(parsed.priority) ? parsed.priority : 'normal'
       };

@@ -32,6 +32,12 @@ export interface TicketComment {
   createdAt: string;
 }
 
+export interface CompanyItem {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
 export interface Ticket {
   id: string;
   title: string;
@@ -39,6 +45,9 @@ export interface Ticket {
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
+  
+  // Empresa / Producto / App
+  companyName?: string;
   
   // Autor
   authorId: string;

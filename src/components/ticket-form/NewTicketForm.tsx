@@ -32,7 +32,7 @@ export const NewTicketForm: React.FC<NewTicketFormProps> = ({
     }
 
     setSubmitting(true);
-    const ticketId = `TCK-${Math.floor(100000 + Math.random() * 900000)}`;
+    const ticketId = await ticketService.getNextTicketId();
 
     try {
       let videoUrl: string | undefined = undefined;

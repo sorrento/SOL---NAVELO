@@ -6,6 +6,7 @@ import {
   updateDoc, 
   deleteDoc,
   addDoc,
+  getDocs,
   query, 
   orderBy,
   runTransaction 
@@ -169,12 +170,9 @@ export const ticketService = {
     window.dispatchEvent(new Event('ticketator_storage_updated'));
   },
 
-  // Invocar Cloud Function vía HTTP (compatible con `firebase emulators:start --only functions` sin Java)
+  // Invocar Cloud Function vía HTTP en la nube
   async triggerGeminiHttpProcessing(ticketId: string, ticketData: any) {
-    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    const endpoint = isLocal
-      ? 'http://127.0.0.1:5001/artbpo/us-central1/ticketator_processTicketHttp'
-      : 'https://us-central1-artbpo.cloudfunctions.net/ticketator_processTicketHttp';
+    const endpoint = 'https://us-central1-artbpo.cloudfunctions.net/ticketator_processTicketHttp';
 
     try {
       await fetch(endpoint, {
@@ -327,6 +325,88 @@ export const ticketService = {
     return () => {
       window.removeEventListener('ticketator_comment_added', handler);
     };
+  },
+
+  // 8. Inventario de Empresas / Apps
+  async getCompanies(): Promise<string[]> {
+    const defaultCompanies = ['ArtBPO', 'Ticketator', 'CRM Comercial', 'Portal Clientes', 'Facturación'];
+    if (isFirebaseOnline) {
+      try {
+        const q = query(collection(db, 'companies'), orderBy('name', 'asc'));
+        const snapshot = await getDocs(q);
+        const list: string[] = [];
+        snapshot.forEach(doc => {
+          const data = doc.data();
+          if (data.name) list.push(data.name);
+        });
+        if (list.length > 0) {
+          return Array.from(new Set([...defaultCompanies, ...list]));
+        }
+      } catch (e) {
+        console.warn('Error obteniendo empresas de Firestore:', e);
+      }
+    }
+
+    const local = localStorage.getItem('ticketator_companies');
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        return Array.from(new Set([...defaultCompanies, ...parsed]));
+      } catch {}
+    }
+    return defaultCompanies;
+  },
+
+  async addCompany(name: string): Promise<void> {
+    const cleanName = name.trim();
+    if (!cleanName) return;
+
+    if (isFirebaseOnline) {
+      try {
+        const companyDocId = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        await setDoc(doc(db, 'companies', companyDocId), {
+          id: companyDocId,
+          name: cleanName,
+          createdAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (e) {
+        console.warn('Error guardando empresa en Firestore:', e);
+      }
+    }
+
+    const companies = await this.getCompanies();
+    if (!companies.includes(cleanName)) {
+      companies.push(cleanName);
+      localStorage.setItem('ticketator_companies', JSON.stringify(companies));
+    }
+  },
+
+  async updateTicketCompany(ticketId: string, companyName: string): Promise<void> {
+    const clean = companyName.trim();
+    if (clean) {
+      await this.addCompany(clean);
+    }
+
+    const updatedAt = new Date().toISOString();
+    if (isFirebaseOnline) {
+      try {
+        await updateDoc(doc(db, 'tickets', ticketId), {
+          companyName: clean || null,
+          updatedAt
+        });
+      } catch (e) {
+        console.warn('Error actualizando empresa en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        return { ...t, companyName: clean || undefined, updatedAt };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
   },
 
   getLocalTickets(): Ticket[] {

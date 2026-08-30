@@ -43,38 +43,54 @@ export function App() {
   };
 
   const handleQuickSaveFromPip = async () => {
-    const ticketId = `TCK-${Math.floor(100000 + Math.random() * 900000)}`;
-    let videoUrl: string | undefined;
-    let videoStoragePath: string | undefined;
+    if (!recorder.recordedResult?.blob) return;
+    
+    // Capturamos el snapshot del blob y datos del resultado antes de resetear
+    const resultToSave = { ...recorder.recordedResult };
+    const ticketId = await ticketService.getNextTicketId();
 
-    if (recorder.recordedResult?.blob) {
-      const uploadRes = await ticketService.uploadVideo(ticketId, recorder.recordedResult.blob);
-      videoUrl = uploadRes.videoUrl;
-      videoStoragePath = uploadRes.storagePath;
-    }
+    showToast(`🚀 Ticket #${ticketId} enviado a segundo plano`);
 
-    const newTicket: Ticket = {
-      id: ticketId,
-      title: 'Clip de pantalla en análisis...',
-      description: 'Procesando contenido audiovisual con Gemini 3.5...',
-      category: 'bug',
-      priority: 'normal',
-      status: 'abierto',
-      authorId: currentUser.id,
-      authorName: currentUser.name,
-      authorEmail: currentUser.email,
-      videoUrl,
-      videoStoragePath,
-      clipDuration: recorder.recordedResult?.duration,
-      clipSize: recorder.recordedResult?.size,
-      creationMethod: 'screen_recording',
-      commentCount: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
+    // Procesamiento en background asíncrono para no bloquear la ventana flotante
+    (async () => {
+      try {
+        let videoUrl: string | undefined;
+        let videoStoragePath: string | undefined;
 
-    await ticketService.createTicket(newTicket);
-    showToast(`Ticket #${ticketId} enviado y procesándose con IA`);
+        if (resultToSave.blob) {
+          const uploadRes = await ticketService.uploadVideo(ticketId, resultToSave.blob);
+          videoUrl = uploadRes.videoUrl;
+          videoStoragePath = uploadRes.storagePath;
+        }
+
+        const newTicket: Ticket = {
+          id: ticketId,
+          title: 'Clip de pantalla en análisis...',
+          description: resultToSave.transcription || 'Procesando contenido audiovisual con Gemini...',
+          transcription: resultToSave.transcription,
+          category: 'bug',
+          priority: 'normal',
+          status: 'abierto',
+          authorId: currentUser.id,
+          authorName: currentUser.name,
+          authorEmail: currentUser.email,
+          videoUrl,
+          videoStoragePath,
+          imageUrl: resultToSave.thumbnailUrl,
+          clipDuration: resultToSave.duration,
+          clipSize: resultToSave.size,
+          creationMethod: 'screen_recording',
+          aiProcessed: false,
+          commentCount: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+
+        await ticketService.createTicket(newTicket);
+      } catch (bgErr) {
+        console.error('Error guardando ticket en background:', bgErr);
+      }
+    })();
   };
 
   const visibleTickets = isDev
@@ -93,30 +109,6 @@ export function App() {
       />
 
 
-
-      {/* AVISO DE ERROR SI EL EMULADOR / BACKEND NO ESTÁ CORRIENDO */}
-      {pendingAiTickets.length > 0 && (
-        <div style={{
-          backgroundColor: '#fef2f2',
-          borderBottom: '2px solid #ef4444',
-          padding: '0.75rem 1.5rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          color: '#991b1b',
-          fontSize: '0.85rem'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <AlertTriangle size={18} color="#ef4444" />
-            <div>
-              <strong>Hay {pendingAiTickets.length} ticket(s) esperando procesamiento por la Cloud Function de Gemini.</strong>
-              <div style={{ fontSize: '0.75rem', color: '#b91c1c', marginTop: '2px' }}>
-                Si estás en local, recuerda encender el emulador con: <code style={{ backgroundColor: '#fee2e2', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold' }}>firebase emulators:start --only functions --project artbpo</code>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Contenido */}
       <main style={{ maxWidth: '1600px', width: '100%', margin: '0 auto', padding: '1.5rem', flex: 1 }}>
@@ -139,7 +131,15 @@ export function App() {
                 progress={recorder.progress}
                 volume={recorder.volume}
                 hasStream={recorder.hasStream}
+                streamTrackLabel={recorder.streamTrackLabel}
                 recordedResult={recorder.recordedResult}
+                onSelectScreen={async () => {
+                  const ok = await recorder.selectScreen();
+                  if (ok && !pip.isOpen) {
+                    pip.openPip(380, 300);
+                  }
+                  return ok;
+                }}
                 onStartRecord={(withMic) => recorder.startRecording(withMic)}
                 onStopRecord={recorder.stopRecording}
                 onResetRecord={recorder.resetRecording}
@@ -219,6 +219,8 @@ export function App() {
           volume={recorder.volume}
           recordedResult={recorder.recordedResult}
           hasStream={recorder.hasStream}
+          streamTrackLabel={recorder.streamTrackLabel}
+          onSelectScreen={recorder.selectScreen}
           onStartRecord={() => recorder.startRecording(true)}
           onStopRecord={recorder.stopRecording}
           onResetRecord={recorder.resetRecording}

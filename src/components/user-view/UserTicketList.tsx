@@ -2,7 +2,7 @@ import React from 'react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
 import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
-import { renderStatusIcon } from '../ticket-detail/TicketDetailModal';
+import { renderStatusIcon } from '../../utils/statusIcons';
 
 interface UserTicketListProps {
   tickets: Ticket[];
@@ -82,6 +82,23 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
                   {renderStatusIcon(ticket.status, 11)}
                   {conf.label}
                 </span>
+
+                {ticket.companyName && (
+                  <span style={{
+                    fontSize: '0.65rem',
+                    fontWeight: 700,
+                    color: '#0f766e',
+                    backgroundColor: '#ccfbf1',
+                    border: '1px solid #99f6e4',
+                    padding: '0.1rem 0.4rem',
+                    borderRadius: '4px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '2px'
+                  }}>
+                    🏢 {ticket.companyName}
+                  </span>
+                )}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
@@ -112,13 +129,40 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
               </div>
             </div>
 
-            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
-              {ticket.title}
-            </h4>
+            <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
+              {/* Miniatura si hay captura o frame de vídeo */}
+              {(() => {
+                const firstImg = ticket.imageUrl || ticket.attachments?.find(a => a.type.startsWith('image/'))?.url;
+                if (!firstImg) return null;
+                return (
+                  <div style={{
+                    width: '64px',
+                    height: '64px',
+                    borderRadius: '6px',
+                    overflow: 'hidden',
+                    flexShrink: 0,
+                    border: '1px solid var(--border)',
+                    backgroundColor: '#0f172a'
+                  }}>
+                    <img
+                      src={firstImg}
+                      alt="Captura ticket"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  </div>
+                );
+              })()}
 
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.6rem', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-              {ticket.description}
-            </p>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
+                  {ticket.title}
+                </h4>
+
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                  {ticket.transcription || ticket.rawInputText || ticket.description}
+                </p>
+              </div>
+            </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', borderTop: '1px solid #f8fafc', paddingTop: '0.4rem' }}>
               <span>Prioridad: <strong>{ticket.priority.toUpperCase()}</strong></span>
@@ -134,9 +178,6 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
                     <Paperclip size={13} /> {ticket.attachments.length} adjunto(s)
                   </span>
                 )}
-                <span style={{ color: 'var(--primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                  Ver Detalles <ArrowRight size={12} />
-                </span>
               </div>
             </div>
           </div>

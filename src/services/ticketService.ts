@@ -110,6 +110,25 @@ export const ticketService = {
       }
     }
 
+    // Fallback: si es imagen y menor a 2MB, convertir a Data URL permanente para evitar ERR_FILE_NOT_FOUND al recargar
+    if (fileType.startsWith('image/') && fileSize < 2 * 1024 * 1024) {
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        return {
+          url: dataUrl,
+          storagePath: `local://tickets/${ticketId}/attachments/${fileName}`,
+          type: fileType,
+          size: fileSize,
+          name: fileName
+        };
+      } catch (_) {}
+    }
+
     const localUrl = URL.createObjectURL(file);
     return {
       url: localUrl,

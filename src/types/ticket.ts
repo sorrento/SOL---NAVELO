@@ -46,19 +46,19 @@ export interface Ticket {
   priority: TicketPriority;
   status: TicketStatus;
   
-  // Empresa / Producto / App
+  // Company / Product / App
   companyName?: string;
   
-  // Autor
+  // Author
   authorId: string;
   authorName: string;
   authorEmail: string;
   
-  // Asignado
+  // Assigned
   assignedDevId?: string;
   assignedDevName?: string;
   
-  // Multimedia principal
+  // Main multimedia
   videoUrl?: string;
   videoStoragePath?: string;
   clipDuration?: number;
@@ -66,22 +66,22 @@ export interface Ticket {
   imageUrl?: string;
   imageStoragePath?: string;
   
-  // Múltiples capturas y archivos adjuntos
+  // Attachments
   attachments?: TicketAttachment[];
   
-  // Audio dictado
+  // Audio dictation
   audioUrl?: string;
   audioStoragePath?: string;
   audioDuration?: number;
   
-  // Inteligencia Artificial & Transcripción
+  // AI & Transcription
   transcription?: string;
   rawInputText?: string;
   creationMethod?: 'screen_recording' | 'note_image_voice';
   aiProcessed?: boolean;
   aiModel?: string;
   
-  // Metadatos
+  // Metadata
   commentCount?: number;
   createdAt: string;
   updatedAt: string;
@@ -95,42 +95,42 @@ export const STATUS_CONFIG: Record<TicketStatus, {
   iconName: 'inbox' | 'search' | 'helpCircle' | 'userCheck' | 'checkCircle' | 'archive';
 }> = {
   abierto: {
-    label: 'Abierto',
+    label: 'Open',
     color: '#0284c7',
     bg: '#f0f9ff',
     border: '#bae6fd',
     iconName: 'inbox'
   },
   en_revision: {
-    label: 'En Revisión',
+    label: 'In Review',
     color: '#d97706',
     bg: '#fffbeb',
     border: '#fde68a',
     iconName: 'search'
   },
   requiere_info: {
-    label: 'Requiere Info',
+    label: 'Needs Info',
     color: '#dc2626',
     bg: '#fef2f2',
     border: '#fecaca',
     iconName: 'helpCircle'
   },
   validar_usuario: {
-    label: 'Validar Usuario',
+    label: 'User Validation',
     color: '#16a34a',
     bg: '#f0fdf4',
     border: '#bbf7d0',
     iconName: 'userCheck'
   },
   resuelto: {
-    label: 'Resuelto',
+    label: 'Resolved',
     color: '#059669',
     bg: '#ecfdf5',
     border: '#a7f3d0',
     iconName: 'checkCircle'
   },
   cerrado: {
-    label: 'Cerrado',
+    label: 'Closed',
     color: '#475569',
     bg: '#f8fafc',
     border: '#e2e8f0',

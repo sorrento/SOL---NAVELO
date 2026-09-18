@@ -3,6 +3,8 @@ import { useAuth } from './context/AuthContext';
 import { useScreenRecorder } from './hooks/useScreenRecorder';
 import { usePipWidget } from './hooks/usePipWidget';
 import { Header } from './components/header/Header';
+import { LoginView } from './components/auth/LoginView';
+import { PendingApprovalView } from './components/auth/PendingApprovalView';
 import { FloatingPipWidget } from './components/recorder/FloatingPipWidget';
 import { SmartTicketCreator } from './components/ticket-form/SmartTicketCreator';
 import { UserTicketList } from './components/user-view/UserTicketList';
@@ -10,13 +12,10 @@ import { KanbanBoard } from './components/dev-kanban/KanbanBoard';
 import { TicketDetailModal } from './components/ticket-detail/TicketDetailModal';
 import { Ticket } from './types/ticket';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
-import { Mail, Sparkles, AlertTriangle, Inbox, Layers } from 'lucide-react';
-
-
-
+import { Sparkles, Inbox } from 'lucide-react';
 
 export function App() {
-  const { currentUser, isDev } = useAuth();
+  const { currentUser, isDev, isApproved, loading } = useAuth();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [activeDevView, setActiveDevView] = useState<'kanban' | 'list'>('kanban');
@@ -49,13 +48,15 @@ export function App() {
     const resultToSave = { ...recorder.recordedResult };
     const ticketId = await ticketService.getNextTicketId();
 
-    showToast(`🚀 Ticket #${ticketId} enviado a segundo plano`);
+    showToast(`🚀 Ticket #${ticketId} dispatched to background`);
 
-    // Procesamiento en background asíncrono para no bloquear la ventana flotante
+    // Background processing
     (async () => {
       try {
         let videoUrl: string | undefined;
         let videoStoragePath: string | undefined;
+        let imageUrl: string | undefined;
+        let imageStoragePath: string | undefined;
 
         if (resultToSave.blob) {
           const uploadRes = await ticketService.uploadVideo(ticketId, resultToSave.blob);
@@ -63,10 +64,24 @@ export function App() {
           videoStoragePath = uploadRes.storagePath;
         }
 
+        if (resultToSave.thumbnailBlob) {
+          try {
+            const thumbRes = await ticketService.uploadAttachment(
+              ticketId, 
+              resultToSave.thumbnailBlob, 
+              `clip_frame_${Date.now()}.jpg`
+            );
+            imageUrl = thumbRes.url;
+            imageStoragePath = thumbRes.storagePath;
+          } catch (thumbErr) {
+            console.warn('Could not upload clip thumbnail in background:', thumbErr);
+          }
+        }
+
         const newTicket: Ticket = {
           id: ticketId,
-          title: 'Clip de pantalla en análisis...',
-          description: resultToSave.transcription || 'Procesando contenido audiovisual con Gemini...',
+          title: 'Analyzing screen clip...',
+          description: resultToSave.transcription || 'Processing audiovisual content with Gemini...',
           transcription: resultToSave.transcription,
           category: 'bug',
           priority: 'normal',
@@ -74,9 +89,11 @@ export function App() {
           authorId: currentUser.id,
           authorName: currentUser.name,
           authorEmail: currentUser.email,
+          companyName: currentUser.companyName || undefined,
           videoUrl,
           videoStoragePath,
-          imageUrl: resultToSave.thumbnailUrl,
+          imageUrl,
+          imageStoragePath,
           clipDuration: resultToSave.duration,
           clipSize: resultToSave.size,
           creationMethod: 'screen_recording',
@@ -88,17 +105,56 @@ export function App() {
 
         await ticketService.createTicket(newTicket);
       } catch (bgErr) {
-        console.error('Error guardando ticket en background:', bgErr);
+        console.error('Error saving ticket in background:', bgErr);
       }
     })();
   };
 
+  // Loading State
+  if (loading) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'var(--bg-main)',
+        flexDirection: 'column',
+        gap: '1rem'
+      }}>
+        <div style={{
+          width: '48px',
+          height: '48px',
+          borderRadius: '50%',
+          border: '3px solid #e2e8f0',
+          borderTopColor: '#0284c7',
+          animation: 'spin 1s linear infinite'
+        }} />
+        <span style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 600 }}>
+          Loading Ticketator...
+        </span>
+        <style>{`
+          @keyframes spin {
+            to { transform: rotate(360deg); }
+          }
+        `}</style>
+      </div>
+    );
+  }
+
+  // If not authenticated -> Login
+  if (!currentUser) {
+    return <LoginView />;
+  }
+
+  // If authenticated but not approved -> Pending view
+  if (!isApproved) {
+    return <PendingApprovalView />;
+  }
+
   const visibleTickets = isDev
     ? tickets
     : tickets.filter((t) => t.authorId === currentUser.id);
-
-  // Tickets pendientes de ser procesados por la Cloud Function
-  const pendingAiTickets = tickets.filter((t) => t.aiProcessed === false);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-main)' }}>
@@ -108,21 +164,19 @@ export function App() {
         onToggleView={setActiveDevView}
       />
 
-
-
-      {/* Contenido */}
+      {/* Main Content */}
       <main style={{ maxWidth: '1600px', width: '100%', margin: '0 auto', padding: '1.5rem', flex: 1 }}>
         {!isDev ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(360px, 490px) 1fr', gap: '1.5rem', alignItems: 'start' }}>
-            {/* Creador de Tickets Inteligente (Zero Manual Input) */}
+            {/* Smart Ticket Creator */}
             <div className="card" style={{ padding: '1.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
                 <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Sparkles size={18} color="var(--primary)" /> Nuevo Ticket Inteligente
+                  <Sparkles size={18} color="var(--primary)" /> Smart Ticket Creator
                 </h2>
               </div>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-                Abre el control flotante para grabar la pantalla (10s) o pega una captura con nota/dictado.
+                Open the floating widget to record your screen (10s) or paste a screenshot with notes/voice.
               </p>
 
               <SmartTicketCreator
@@ -146,17 +200,17 @@ export function App() {
                 onOpenPip={() => pip.openPip(380, 300)}
                 isPipOpen={pip.isOpen}
                 onTicketCreated={(t) => {
-                  showToast(`Ticket #${t.id} creado con éxito y analizado por IA`);
+                  showToast(`Ticket #${t.id} successfully created and analyzed with AI`);
                   recorder.resetRecording();
                 }}
               />
             </div>
 
-            {/* Listado de Mis Tickets */}
+            {/* My Reported Tickets */}
             <div className="card" style={{ padding: '1.5rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
                 <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Inbox size={18} color="var(--primary)" /> Mis Tickets Reportados
+                  <Inbox size={18} color="var(--primary)" /> My Reported Tickets
                 </h2>
                 <span style={{ fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#e2e8f0', padding: '0.2rem 0.5rem', borderRadius: '12px' }}>
                   {visibleTickets.length} tickets
@@ -174,14 +228,14 @@ export function App() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <div>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 800 }}>
-                  Gestión Técnica de Tickets (Dev Team)
+                  Technical Ticket Management (Dev Team)
                 </h2>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Arrastra los tickets entre las columnas para cambiar su estado o haz clic para ver vídeo, captura, audio y comentarios.
+                  Drag tickets across columns to change status, or click to view video, screenshots, audio, and comments.
                 </p>
               </div>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary)' }}>
-                Total: {tickets.length} tickets en sistema
+                Total: {tickets.length} tickets in system
               </div>
             </div>
 
@@ -202,7 +256,7 @@ export function App() {
         )}
       </main>
 
-      {/* Modal de Detalle */}
+      {/* Ticket Detail Modal */}
       <TicketDetailModal
         ticket={selectedTicket}
         onClose={() => setSelectedTicket(null)}
@@ -228,7 +282,7 @@ export function App() {
         />
       )}
 
-      {/* Toast */}
+      {/* Toast Notification */}
       {toastMessage && (
         <div style={{
           position: 'fixed',

@@ -63,7 +63,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
 
   if (!ticket) return null;
 
-  // Filtrar solo adjuntos que sean imágenes para la galería
+  // Filter only image attachments for lightbox
   const imageAttachments: LightboxImage[] = (ticket.attachments || [])
     .filter((att) => att.type.startsWith('image/'))
     .map((att) => ({ url: att.url, name: att.name, size: att.size }));
@@ -119,7 +119,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header del Modal */}
+          {/* Modal Header */}
           <div style={{
             padding: '1.25rem 1.5rem',
             borderBottom: '1px solid var(--border)',
@@ -149,7 +149,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                   {currentStatusConf.label}
                 </span>
 
-                {/* Badge / Selector de Empresa / App */}
+                {/* Company / App Tag & Selector */}
                 {isEditingCompany ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <select
@@ -158,7 +158,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                       onChange={(e) => {
                         const val = e.target.value;
                         if (val === '__NEW__') {
-                          const custom = window.prompt('Introduce el nombre de la nueva Empresa / App:');
+                          const custom = window.prompt('Enter the name of the new Company / App:');
                           if (custom && custom.trim()) {
                             handleSaveCompany(custom.trim());
                           }
@@ -178,11 +178,11 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                         cursor: 'pointer'
                       }}
                     >
-                      <option value="">-- Sin asignar (Seleccionar Empresa/App) --</option>
+                      <option value="">-- Unassigned (Select Company/App) --</option>
                       {companiesList.map((c) => (
                         <option key={c} value={c}>🏢 {c}</option>
                       ))}
-                      <option value="__NEW__">➕ Escribir nueva Empresa/App...</option>
+                      <option value="__NEW__">➕ Add new Company/App...</option>
                     </select>
                     <button
                       type="button"
@@ -197,7 +197,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                         cursor: 'pointer'
                       }}
                     >
-                      Cerrar
+                      Close
                     </button>
                   </div>
                 ) : ticket.companyName ? (
@@ -208,7 +208,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                         setIsEditingCompany(true);
                       }
                     }}
-                    title={currentUser.role === 'dev' ? 'Haz clic para cambiar la empresa/app' : undefined}
+                    title={currentUser.role === 'dev' ? 'Click to change company/app' : undefined}
                     style={{
                       fontSize: '0.75rem',
                       fontWeight: 700,
@@ -232,7 +232,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                         setCompanyInput('');
                         setIsEditingCompany(true);
                       }}
-                      title="Haz clic para asignar la empresa/app desde la lista"
+                      title="Click to assign company/app"
                       style={{
                         fontSize: '0.75rem',
                         fontWeight: 700,
@@ -247,7 +247,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                         gap: '4px'
                       }}
                     >
-                      ⚠️ Asignar Empresa/App ▾
+                      ⚠️ Assign Company/App ▾
                     </span>
                   ) : null
                 )}
@@ -265,16 +265,16 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
             </button>
           </div>
 
-          {/* Cuerpo del Modal */}
+          {/* Modal Body */}
           <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 0.85fr', flex: 1, overflowY: 'auto' }}>
-            {/* Columna Izquierda: Evidencias y Descripción */}
+            {/* Left Column: Evidence & Description */}
             <div style={{ padding: '1.5rem', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               
-              {/* 1. Clip de Pantalla si existe */}
+              {/* 1. Screen Clip */}
               {ticket.videoUrl && (
                 <div>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <Video size={13} color="#0284c7" /> Clip de Pantalla ({ticket.clipDuration?.toFixed(1) || '10'}s)
+                    <Video size={13} color="#0284c7" /> Screen Clip ({ticket.clipDuration?.toFixed(1) || '10'}s)
                   </label>
                   <video
                     src={ticket.videoUrl}
@@ -284,11 +284,11 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                 </div>
               )}
 
-              {/* 2. Múltiples Capturas y Archivos Adjuntos */}
+              {/* 2. Multiple Attachments and Screenshots */}
               {ticket.attachments && ticket.attachments.length > 0 && (
                 <div>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <Paperclip size={13} color="#6366f1" /> Archivos y Capturas ({ticket.attachments.length})
+                    <Paperclip size={13} color="#6366f1" /> Files & Screenshots ({ticket.attachments.length})
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '0.6rem' }}>
                     {ticket.attachments.map((att) => {
@@ -325,7 +325,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                               }}
                             />
 
-                            {/* Overlay en Hover */}
+                            {/* Hover Overlay */}
                             <div
                               style={{
                                 position: 'absolute',
@@ -357,7 +357,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                                   target="_blank"
                                   rel="noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  title="Descargar imagen"
+                                  title="Download image"
                                   style={{
                                     backgroundColor: 'rgba(255, 255, 255, 0.25)',
                                     color: 'white',
@@ -417,7 +417,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                             rel="noreferrer"
                             style={{ fontSize: '0.65rem', color: 'var(--primary)', textDecoration: 'none', fontWeight: 700, marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '3px' }}
                           >
-                            <Download size={10} /> Descargar
+                            <Download size={10} /> Download
                           </a>
                         </div>
                       );
@@ -426,21 +426,21 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                 </div>
               )}
 
-              {/* 3. Audio de Voz Dictado si existe */}
+              {/* 3. Dictated Voice Audio */}
               {ticket.audioUrl && (
                 <div>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <Mic size={13} color="#0284c7" /> Pista de Audio Dictada ({ticket.audioDuration || ''}s)
+                    <Mic size={13} color="#0284c7" /> Dictated Voice Track ({ticket.audioDuration || ''}s)
                   </label>
                   <audio src={ticket.audioUrl} controls style={{ width: '100%', height: '36px' }} />
                 </div>
               )}
 
-              {/* 4. Transcripción de Voz si existe */}
+              {/* 4. Voice Transcription */}
               {ticket.transcription && (
                 <div style={{ backgroundColor: '#f0f9ff', padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid #bae6fd' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: '#0369a1', marginBottom: '0.25rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <Mic size={12} /> Transcripción de Voz
+                    <Mic size={12} /> Voice Transcription
                   </label>
                   <p style={{ fontSize: '0.85rem', color: '#0c4a6e', fontStyle: 'italic', margin: 0 }}>
                     "{ticket.transcription}"
@@ -448,27 +448,27 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                 </div>
               )}
 
-              {/* Metadatos y Autor */}
+              {/* Metadata & Author */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', backgroundColor: '#f8fafc', padding: '0.85rem', borderRadius: '8px', fontSize: '0.8rem', border: '1px solid var(--border)' }}>
                 <div>
-                  <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.75rem' }}>Reportado por:</span>
+                  <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.75rem' }}>Reported by:</span>
                   <strong style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                     <User size={12} color="#64748b" /> {ticket.authorName}
                   </strong>
                   <div style={{ fontSize: '0.75rem', color: '#64748b', marginLeft: '16px' }}>{ticket.authorEmail}</div>
                 </div>
                 <div>
-                  <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.75rem' }}>Prioridad / Categoría:</span>
+                  <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.75rem' }}>Priority / Category:</span>
                   <strong style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                     <Tag size={12} color="#64748b" /> {ticket.priority.toUpperCase()} • {ticket.category.toUpperCase()}
                   </strong>
                 </div>
               </div>
 
-              {/* Descripción / Análisis IA con Markdown Formateado */}
+              {/* Description & AI Analysis */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Descripción del Problema
+                  Issue Description
                 </label>
                 <div 
                   className="markdown-body" 
@@ -487,10 +487,10 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                 </div>
               </div>
 
-              {/* Selector de cambio de estado */}
+              {/* Status Selector */}
               <div style={{ backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  <RefreshCw size={12} /> Cambiar Estado del Ticket
+                  <RefreshCw size={12} /> Change Ticket Status
                 </label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                   {(Object.keys(STATUS_CONFIG) as TicketStatus[]).map((st) => {
@@ -526,7 +526,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
               </div>
             </div>
 
-            {/* Columna Derecha: Comentarios en Markdown */}
+            {/* Right Column: Markdown Comments */}
             <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column' }}>
               <CommentSection ticket={ticket} comments={comments} />
             </div>
@@ -534,7 +534,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
         </div>
       </div>
 
-      {/* Modal Visor de Imagen Grande (Lightbox) con navegación */}
+      {/* Lightbox Modal */}
       {activeImageIndex !== null && (
         <ImageLightboxModal
           images={imageAttachments}

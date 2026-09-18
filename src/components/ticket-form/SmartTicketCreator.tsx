@@ -49,11 +49,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   isPipOpen,
   onTicketCreated
 }) => {
-
   const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'screen' | 'note'>('screen');
 
-  // Estado común
+  // Common state
   const [inputText, setInputText] = useState('');
   const [attachments, setAttachments] = useState<AttachedItem[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
@@ -69,14 +68,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const voiceTimerRef = useRef<number | null>(null);
   const recognitionRef = useRef<any>(null);
 
-  // Soporte para Dictado por Voz en Navegador (Web Speech API sin duplicaciones)
+  // Browser Voice Dictation Support (Web Speech API)
   useEffect(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (SpeechRecognition) {
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.lang = 'es-ES';
+      recognition.lang = 'en-US';
 
       let finalTranscriptAccumulator = '';
 
@@ -103,7 +102,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     }
   }, []);
 
-  // Añadir archivos a la lista de adjuntos
+  // Add files to attachments
   const addFilesToAttachments = (files: FileList | File[]) => {
     const newItems: AttachedItem[] = [];
     for (let i = 0; i < files.length; i++) {
@@ -112,7 +111,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       newItems.push({
         id: `att_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
         file,
-        name: file.name || `Captura_${new Date().toLocaleTimeString().replace(/:/g, '-')}.png`,
+        name: file.name || `Screenshot_${new Date().toLocaleTimeString().replace(/:/g, '-')}.png`,
         type: file.type || 'application/octet-stream',
         size: file.size,
         previewUrl
@@ -121,7 +120,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     setAttachments((prev) => [...prev, ...newItems]);
   };
 
-  // Manejo de eventos de Pegar Captura (Ctrl+V) desde el Portapapeles
+  // Clipboard Paste Support (Ctrl+V)
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
@@ -155,7 +154,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     });
   };
 
-  // Iniciar / Detener grabación de Dictado de Voz
+  // Start / Stop Voice Dictation
   const startVoiceDictation = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -194,8 +193,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         setVoiceSeconds((prev) => prev + 1);
       }, 1000);
     } catch (err) {
-      console.error('Error accediendo al micrófono:', err);
-      alert('No se pudo acceder al micrófono para dictar.');
+      console.error('Error accessing microphone:', err);
+      alert('Could not access microphone for voice dictation.');
     }
   };
 
@@ -217,7 +216,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     setVoiceSeconds(0);
   };
 
-  // Subir todos los adjuntos acumulados
+  // Upload all attachments
   const uploadAllAttachments = async (ticketId: string): Promise<TicketAttachment[]> => {
     const uploaded: TicketAttachment[] = [];
     for (const item of attachments) {
@@ -234,7 +233,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     return uploaded;
   };
 
-  // Enviar ticket desde Grabación de Pantalla (10s)
+  // Submit from Screen Recording (10s)
   const handleSubmitScreenClip = async () => {
     if (!recordedResult) return;
     setSubmitting(true);
@@ -247,7 +246,6 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       let thumbnailUrl: string | undefined = undefined;
       let thumbnailStoragePath: string | undefined = undefined;
 
-      // Si se extrajo un frame del vídeo, subirlo y añadirlo a adjuntos / imageUrl
       if (recordedResult.thumbnailBlob) {
         try {
           const thumbRes = await ticketService.uploadAttachment(ticketId, recordedResult.thumbnailBlob, `clip_frame_${Date.now()}.jpg`);
@@ -257,7 +255,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
           uploadedAttachments = [
             {
               id: `att_frame_${Date.now()}`,
-              name: 'Captura de pantalla (vídeo)',
+              name: 'Screenshot (video frame)',
               url: thumbRes.url,
               storagePath: thumbRes.storagePath,
               type: 'image/jpeg',
@@ -266,14 +264,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             ...uploadedAttachments
           ];
         } catch (thumbErr) {
-          console.warn('No se pudo subir thumbnail del clip:', thumbErr);
+          console.warn('Could not upload clip thumbnail:', thumbErr);
         }
       }
 
       const newTicket: Ticket = {
         id: ticketId,
-        title: 'Analizando clip con IA...',
-        description: recordedResult.transcription || 'Incidencia grabada en vídeo para revisión del equipo.',
+        title: 'Analyzing clip with AI...',
+        description: recordedResult.transcription || 'Screen recording submitted for team review.',
         transcription: recordedResult.transcription,
         category: 'bug',
         priority: 'normal',
@@ -300,18 +298,18 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       onResetRecord();
       setAttachments([]);
     } catch (err) {
-      console.error('Error creando ticket desde clip:', err);
-      alert('Hubo un error al enviar el clip.');
+      console.error('Error creating ticket from clip:', err);
+      alert('An error occurred while submitting the clip.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Enviar ticket desde Nota / Captura / Dictado
+  // Submit from Note / Screenshots / Voice
   const handleSubmitNoteMode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim() && attachments.length === 0 && !voiceAudioBlob) {
-      alert('Por favor dicta algo, escribe una nota o adjunta capturas/archivos para generar el ticket.');
+      alert('Please enter a note, dictate voice, or attach screenshots to create the ticket.');
       return;
     }
 
@@ -332,8 +330,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
       const newTicket: Ticket = {
         id: ticketId,
-        title: 'Analizando nota con Gemini...',
-        description: 'Procesando texto, capturas y voz con Gemini en backend...',
+        title: 'Analyzing note with Gemini...',
+        description: 'Processing text, screenshots, and audio with Gemini in backend...',
         rawInputText: inputText.trim(),
         transcription: inputText.trim(),
         category: 'bug',
@@ -360,17 +358,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       setAttachments([]);
       removeVoiceAudio();
     } catch (err) {
-      console.error('Error creando ticket inteligente:', err);
-      alert('Hubo un error al procesar el ticket.');
+      console.error('Error creating smart ticket:', err);
+      alert('An error occurred while processing the ticket.');
     } finally {
       setSubmitting(false);
     }
   };
 
-
-
-
-  // Componente Dropzone Reutilizable Robusto con Drag & Drop nativo y explorador
+  // Reusable Dropzone
   const renderDropzone = () => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
       <input
@@ -423,14 +418,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 700, fontSize: '0.85rem' }}>
-          <Paperclip size={16} /> Arrastra aquí archivos / capturas o haz clic
+          <Paperclip size={16} /> Drag & drop files / screenshots here or click
         </div>
         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-          Admite múltiples imágenes, pantallazos con <kbd style={{ background: '#e2e8f0', padding: '0.1rem 0.35rem', borderRadius: '4px', fontSize: '0.7rem' }}>Ctrl+V</kbd>, PDFs o logs
+          Supports multiple images, clipboard paste with <kbd style={{ background: '#e2e8f0', padding: '0.1rem 0.35rem', borderRadius: '4px', fontSize: '0.7rem' }}>Ctrl+V</kbd>, PDFs or logs
         </div>
       </div>
 
-      {/* Lista de adjuntos en cuadrícula */}
+      {/* Grid of attachments */}
       {attachments.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: '0.5rem', marginTop: '0.25rem' }}>
           {attachments.map((att) => {
@@ -470,14 +465,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                     }}
                   />
 
-                  {/* Botón eliminar siempre accesible */}
+                  {/* Remove button */}
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       removeAttachment(att.id);
                     }}
-                    title="Eliminar archivo"
+                    title="Remove file"
                     style={{
                       position: 'absolute',
                       top: '4px',
@@ -500,7 +495,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                     ✕
                   </button>
 
-                  {/* Overlay en Hover */}
+                  {/* Hover Overlay */}
                   <div
                     style={{
                       position: 'absolute',
@@ -533,7 +528,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                         target="_blank"
                         rel="noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        title="Descargar imagen"
+                        title="Download image"
                         style={{
                           backgroundColor: 'rgba(255, 255, 255, 0.25)',
                           color: 'white',
@@ -597,7 +592,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                     e.stopPropagation();
                     removeAttachment(att.id);
                   }}
-                  title="Eliminar archivo"
+                  title="Remove file"
                   style={{
                     position: 'absolute',
                     top: '3px',
@@ -627,7 +622,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Selector de pestañas */}
+      {/* Tabs */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '10px' }}>
         <button
           type="button"
@@ -648,7 +643,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             boxShadow: activeTab === 'screen' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
           }}
         >
-          <Video size={16} /> Clip Pantalla (10s)
+          <Video size={16} /> Screen Clip (10s)
         </button>
 
         <button
@@ -670,11 +665,11 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             boxShadow: activeTab === 'note' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
           }}
         >
-          <Image size={16} /> Nota / Capturas / Voz
+          <Image size={16} /> Note / Files / Voice
         </button>
       </div>
 
-      {/* PESTAÑA 1: GRABADOR DE PANTALLA 10S */}
+      {/* TAB 1: SCREEN RECORDER */}
       {activeTab === 'screen' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           <RecorderBox
@@ -693,8 +688,6 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             isPipOpen={isPipOpen}
           />
 
-
-          {/* Zona de adjuntos múltiples complementarios al vídeo */}
           {renderDropzone()}
 
           {recordedResult && (
@@ -713,16 +706,16 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               }}
             >
               <Sparkles size={18} />
-              {submitting ? 'Procesando con Gemini...' : '🚀 Crear Ticket con IA'}
+              {submitting ? 'Processing with Gemini...' : '🚀 Create Ticket with AI'}
             </button>
           )}
         </div>
       )}
 
-      {/* PESTAÑA 2: NOTA + MÚLTIPLES CAPTURAS/ARCHIVOS + DICTADO DE VOZ */}
+      {/* TAB 2: NOTE + SCREENSHOTS + VOICE DICTATION */}
       {activeTab === 'note' && (
         <form onSubmit={handleSubmitNoteMode} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-          {/* Zona de Dictado por Voz */}
+          {/* Voice Dictation Box */}
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -749,24 +742,24 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                   cursor: 'pointer',
                   boxShadow: isRecordingVoice ? '0 0 0 4px rgba(239, 68, 68, 0.2)' : 'none'
                 }}
-                title={isRecordingVoice ? 'Parar dictado' : 'Iniciar dictado por voz'}
+                title={isRecordingVoice ? 'Stop dictation' : 'Start voice dictation'}
               >
                 {isRecordingVoice ? <MicOff size={18} /> : <Mic size={18} />}
               </button>
               <div>
                 <div style={{ fontSize: '0.85rem', fontWeight: 700, color: isRecordingVoice ? '#dc2626' : 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <Mic size={14} color={isRecordingVoice ? '#dc2626' : 'var(--primary)'} />
-                  {isRecordingVoice ? `Escuchando... (${voiceSeconds}s)` : 'Dictar explicación con voz'}
+                  {isRecordingVoice ? `Listening... (${voiceSeconds}s)` : 'Dictate explanation with voice'}
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                  {isRecordingVoice ? 'Habla con claridad, se transcribirá automáticamente' : 'Pulsa el micro para hablar'}
+                  {isRecordingVoice ? 'Speak clearly, it will be automatically transcribed' : 'Click the microphone to speak'}
                 </div>
               </div>
             </div>
 
             {voiceAudioBlob && !isRecordingVoice && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: '#16a34a' }}>
-                <CheckCircle2 size={14} /> Audio listo ({voiceAudioBlob.duration}s)
+                <CheckCircle2 size={14} /> Audio ready ({voiceAudioBlob.duration}s)
                 <button type="button" onClick={removeVoiceAudio} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
                   <Trash2 size={12} />
                 </button>
@@ -774,12 +767,12 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             )}
           </div>
 
-          {/* Área de Texto / Dictado */}
+          {/* Text Area */}
           <div style={{ position: 'relative' }}>
             <textarea
               className="form-textarea"
               rows={3}
-              placeholder="Explica qué sucede o usa el dictado por voz arriba. Gemini inferirá el título, categoría y prioridad..."
+              placeholder="Describe what is happening or use the voice dictation above. Gemini will infer the title, category, and priority..."
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               style={{ width: '100%', resize: 'vertical', minHeight: '80px', paddingRight: '2rem' }}
@@ -789,7 +782,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               <button
                 type="button"
                 onClick={() => setInputText('')}
-                title="Limpiar texto"
+                title="Clear text"
                 style={{
                   position: 'absolute',
                   top: '8px',
@@ -813,10 +806,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             )}
           </div>
 
-          {/* Dropzone Múltiple y Robusta */}
+          {/* Dropzone */}
           {renderDropzone()}
 
-          {/* Botón de Envío Inteligente */}
+          {/* Submit Button */}
           <button
             type="submit"
             className="btn btn-primary"
@@ -835,12 +828,12 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             }}
           >
             <Sparkles size={16} />
-            {submitting ? 'Procesando con Gemini 3.5...' : `Crear Ticket Inteligente (${attachments.length} adjuntos)`}
+            {submitting ? 'Processing with Gemini...' : `Create Smart Ticket (${attachments.length} attachment${attachments.length === 1 ? '' : 's'})`}
           </button>
         </form>
       )}
 
-      {/* Modal Visor de Imagen Grande (Lightbox) con navegación y teclado */}
+      {/* Lightbox Modal */}
       {activeImageIndex !== null && (
         <ImageLightboxModal
           images={attachments

@@ -7,7 +7,6 @@ import { useAuth } from '../../context/AuthContext';
 import { Clock, MessageSquare, Play, Video, User } from 'lucide-react';
 import { renderStatusIcon } from '../../utils/statusIcons';
 
-
 interface KanbanBoardProps {
   tickets: Ticket[];
   onSelectTicket: (ticket: Ticket) => void;
@@ -66,7 +65,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                 minWidth: '240px'
               }}
             >
-              {/* Header de la columna */}
+              {/* Column Header */}
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -91,7 +90,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                 </span>
               </div>
 
-              {/* Área Droppable */}
+              {/* Droppable Area */}
               <Droppable droppableId={statusKey}>
                 {(provided, snapshot) => (
                   <div
@@ -197,4 +196,3 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
     </DragDropContext>
   );
 };
-

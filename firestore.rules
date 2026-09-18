@@ -1,13 +1,24 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Reglas de acceso a tickets
+    // Reglas de acceso a tickets y comentarios
     match /tickets/{ticketId} {
-      allow read, write: if true; // En producción con Firebase Auth: request.auth != null
+      allow read, write: if true;
       
       match /comments/{commentId} {
         allow read, write: if true;
       }
     }
+
+    // Reglas de acceso a la colección de usuarios
+    match /users/{userId} {
+      allow read, write: if true;
+    }
+
+    // Reglas de acceso a catálogo de empresas
+    match /companies/{companyId} {
+      allow read, write: if true;
+    }
   }
 }
+

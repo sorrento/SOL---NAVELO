@@ -1,8 +1,117 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
-import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight } from 'lucide-react';
+import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
+
+const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
+  const [imgError, setImgError] = useState(false);
+
+  // Get first valid image (persisted imageUrl or first image attachment)
+  const rawImg = ticket.imageUrl || ticket.attachments?.find(a => a.type.startsWith('image/'))?.url;
+  const hasValidImg = Boolean(rawImg && !imgError);
+
+  if (hasValidImg && rawImg) {
+    return (
+      <div style={{
+        width: '64px',
+        height: '64px',
+        borderRadius: '8px',
+        overflow: 'hidden',
+        flexShrink: 0,
+        border: '1px solid var(--border)',
+        backgroundColor: '#0f172a',
+        position: 'relative',
+        boxShadow: '0 2px 4px rgba(0,0,0,0.06)'
+      }}>
+        <img
+          src={rawImg}
+          alt={ticket.title}
+          onError={() => setImgError(true)}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+        {ticket.videoUrl && (
+          <div style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.25)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <div style={{
+              width: '20px',
+              height: '20px',
+              borderRadius: '50%',
+              backgroundColor: 'rgba(255, 255, 255, 0.9)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#0284c7'
+            }}>
+              <Play size={10} style={{ marginLeft: '1px' }} />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Video clip fallback
+  if (ticket.videoUrl) {
+    return (
+      <div style={{
+        width: '64px',
+        height: '64px',
+        borderRadius: '8px',
+        overflow: 'hidden',
+        flexShrink: 0,
+        border: '1px solid #bae6fd',
+        background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: 'white',
+        gap: '2px',
+        boxShadow: '0 2px 4px rgba(2, 132, 199, 0.15)'
+      }}>
+        <Video size={20} />
+        <span style={{ fontSize: '0.65rem', fontWeight: 700, opacity: 0.95 }}>
+          {ticket.clipDuration ? `${ticket.clipDuration.toFixed(0)}s` : 'CLIP'}
+        </span>
+      </div>
+    );
+  }
+
+  // Attachments fallback
+  if (ticket.attachments && ticket.attachments.length > 0) {
+    return (
+      <div style={{
+        width: '64px',
+        height: '64px',
+        borderRadius: '8px',
+        overflow: 'hidden',
+        flexShrink: 0,
+        border: '1px solid #e2e8f0',
+        backgroundColor: '#f8fafc',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: '#64748b',
+        gap: '2px'
+      }}>
+        <Paperclip size={18} color="#6366f1" />
+        <span style={{ fontSize: '0.65rem', fontWeight: 600 }}>
+          {ticket.attachments.length} doc{ticket.attachments.length > 1 ? 's' : ''}
+        </span>
+      </div>
+    );
+  }
+
+  return null;
+};
 
 interface UserTicketListProps {
   tickets: Ticket[];
@@ -12,7 +121,7 @@ interface UserTicketListProps {
 export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelectTicket }) => {
   const handleDelete = async (e: React.MouseEvent, ticketId: string) => {
     e.stopPropagation();
-    if (window.confirm(`¿Estás seguro de que deseas eliminar el ticket #${ticketId}?`)) {
+    if (window.confirm(`Are you sure you want to delete ticket #${ticketId}?`)) {
       await ticketService.deleteTicket(ticketId);
     }
   };
@@ -33,10 +142,10 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
           <Inbox size={32} />
         </div>
         <h4 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>
-          No tienes tickets creados aún
+          You have no tickets created yet
         </h4>
         <p style={{ fontSize: '0.8rem' }}>
-          Utiliza el formulario para grabar un clip de pantalla o adjuntar capturas y notas.
+          Use the form to record a screen clip or attach screenshots and notes.
         </p>
       </div>
     );
@@ -108,7 +217,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
                 <button
                   type="button"
                   onClick={(e) => handleDelete(e, ticket.id)}
-                  title="Eliminar ticket"
+                  title="Delete ticket"
                   style={{
                     background: 'none',
                     border: 'none',
@@ -130,28 +239,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
             </div>
 
             <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-              {/* Miniatura si hay captura o frame de vídeo */}
-              {(() => {
-                const firstImg = ticket.imageUrl || ticket.attachments?.find(a => a.type.startsWith('image/'))?.url;
-                if (!firstImg) return null;
-                return (
-                  <div style={{
-                    width: '64px',
-                    height: '64px',
-                    borderRadius: '6px',
-                    overflow: 'hidden',
-                    flexShrink: 0,
-                    border: '1px solid var(--border)',
-                    backgroundColor: '#0f172a'
-                  }}>
-                    <img
-                      src={firstImg}
-                      alt="Captura ticket"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  </div>
-                );
-              })()}
+              <TicketThumbnail ticket={ticket} />
 
               <div style={{ flex: 1, minWidth: 0 }}>
                 <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
@@ -165,7 +253,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', borderTop: '1px solid #f8fafc', paddingTop: '0.4rem' }}>
-              <span>Prioridad: <strong>{ticket.priority.toUpperCase()}</strong></span>
+              <span>Priority: <strong>{ticket.priority.toUpperCase()}</strong></span>
               
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 {ticket.videoUrl && (
@@ -175,7 +263,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
                 )}
                 {ticket.attachments && ticket.attachments.length > 0 && (
                   <span style={{ color: '#6366f1', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                    <Paperclip size={13} /> {ticket.attachments.length} adjunto(s)
+                    <Paperclip size={13} /> {ticket.attachments.length} attachment{ticket.attachments.length > 1 ? 's' : ''}
                   </span>
                 )}
               </div>

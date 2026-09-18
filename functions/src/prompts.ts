@@ -5,42 +5,41 @@ export interface BuildPromptParams {
 }
 
 /**
- * Genera el prompt de triaje para el modelo de IA.
- * Puedes editar libremente las directrices, instrucciones o ejemplos en esta plantilla.
+ * Generates the triage prompt for the AI model.
  */
 export function buildTriagePrompt(params: BuildPromptParams): string {
-  const userText = params.transcription || params.rawText || 'Sin texto explícito. Analiza la evidencia visual de las imágenes adjuntas.';
+  const userText = params.transcription || params.rawText || 'No explicit text provided. Analyze visual evidence in attached images.';
   const companiesList = (params.knownCompanies && params.knownCompanies.length > 0)
     ? params.knownCompanies.join(', ')
-    : 'ArtBPO, Ticketator, CRM Comercial, Portal Clientes, Facturación';
+    : 'One Shipping, ArtBPO, Ticketator, Commercial CRM, Customer Portal, Billing';
 
-  return `Eres el asistente de IA para triaje técnico de incidencias en Ticketator.
-Analiza la información aportada por el usuario (texto / dictado / transcripción) y las capturas de pantalla o imágenes adjuntas si las hay.
+  return `You are an AI assistant for technical ticket triage in Ticketator.
+Analyze the information provided by the user (text / voice dictation / transcription) and any attached screenshots or images.
 
-CATÁLOGO DE EMPRESAS / PRODUCTOS / APPS CONOCIDAS:
+KNOWN COMPANIES / PRODUCTS / APPS CATALOG:
 [${companiesList}]
 
-TEXTO DEL USUARIO / DICTADO / TRANSCRIPCIÓN:
+USER TEXT / DICTATION / TRANSCRIPTION:
 """
 ${userText}
 """
 
-INSTRUCCIONES CLAVE:
-1. IMÁGENES / CAPTURAS: Analízalas con detalle (detecta mensajes de error, alertas, botones, textos de la interfaz, componentes rotos).
-2. DETECCIÓN DE EMPRESA / APP:
-   - Revisa logos, títulos en la barra de navegación, URLs visibles, cabeceras o nombres mencionados en el texto/voz.
-   - Si coincide o se asemeja a una del catálogo conocido, usa ese nombre exacto.
-   - Si no está en el catálogo pero identificas con certeza el nombre del producto/empresa en pantalla o voz, escribe ese nombre.
-   - Si no hay pistas suficientes para deducir la empresa/app con claridad, devuelve null o "Desconocido".
+KEY INSTRUCTIONS:
+1. IMAGES / SCREENSHOTS: Analyze them thoroughly (detect error messages, modal alerts, broken UI elements, console logs).
+2. COMPANY / APP DETECTION:
+   - Check logos, navbar headers, visible URLs, or mentions in voice/text.
+   - If it matches or resembles an entry from the known catalog, use that exact name.
+   - If not in catalog but you can identify the product/company name from the screen with certainty, write that name.
+   - If there is not enough evidence to deduce the company/app, return null or "Unknown".
 
-TAREA:
-Genera un objeto JSON estricto con las siguientes claves:
-1. "title": Un título técnico, claro, profesional y sintético (máximo 10 palabras) que resuma con exactitud la incidencia.
-2. "description": Una descripción detallada, estructurada y profesional en Markdown (pasos a reproducir deducidos, síntoma observado, impacto).
-3. "transcription": La transcripción limpia y corregida gramaticalmente de lo que dijo o dictó el usuario (si hubo voz).
-4. "companyName": Nombre de la empresa o app deducida (string o null si no se deduce).
-5. "category": Clasifica exactamente en uno de estos valores: "bug", "feature", "support".
-6. "priority": Clasifica exactamente en uno de estos valores: "normal", "high", "urgent" (usa urgent si bloquea ventas, pagos o producción; high si es un error relevante; normal para el resto).
+TASK:
+Generate a strict JSON object with the following keys:
+1. "title": A technical, clear, concise, professional title (max 10 words) accurately summarizing the issue in English.
+2. "description": A detailed, structured, professional Markdown description in English (steps to reproduce deduced, observed symptom, impact).
+3. "transcription": The clean, grammatically corrected transcription of what the user dictated (if voice audio was provided).
+4. "companyName": Name of the deduced company or app (string or null).
+5. "category": Classify strictly into one of: "bug", "feature", "support".
+6. "priority": Classify strictly into one of: "normal", "high", "urgent" (use urgent if blocking billing, production, or checkout; high for major issues; normal for general items).
 
-Responde ÚNICAMENTE el JSON sin bloques de código markdown ni texto adicional.`;
+Return ONLY the raw JSON object without markdown code fences or additional commentary.`;
 }

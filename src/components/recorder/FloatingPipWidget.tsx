@@ -62,42 +62,41 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
       justifyContent: 'space-between',
       boxSizing: 'border-box'
     }}>
-      {/* Header flotante */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-          <h4 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 800, color: 'white', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <Video size={14} color="#38bdf8" /> Control Flotante
-          </h4>
-          <span style={{
-            fontSize: '0.65rem',
-            fontWeight: 700,
-            color: recorderState === 'recording' ? '#dc2626' : hasStream ? '#16a34a' : '#64748b'
-          }}>
-            {recorderState === 'recording' ? 'GRABANDO' : hasStream ? 'VINCULADO' : 'LISTO'}
-          </span>
-
-        </div>
-
-        {/* Indicador de Estado */}
-        <div style={{
-          backgroundColor: '#1e293b',
-          borderRadius: '6px',
-          padding: '0.4rem',
-          fontSize: '0.7rem',
-          color: '#94a3b8',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.35rem',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap'
+      {/* Floating Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+        <h4 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 800, color: 'white', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <Video size={14} color="#38bdf8" /> Floating Control
+        </h4>
+        <span style={{
+          fontSize: '0.65rem',
+          fontWeight: 700,
+          color: recorderState === 'recording' ? '#dc2626' : hasStream ? '#16a34a' : '#64748b'
         }}>
-          {hasStream ? <CheckCircle2 size={12} color="#16a34a" /> : <Video size={12} color="#64748b" />}
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {hasStream && streamTrackLabel ? `🖥️ ${streamTrackLabel}` : hasStream ? 'Pantalla lista para capturar (10s max)' : 'Grabará pantalla con audio'}
-          </span>
-        </div>
+          {recorderState === 'recording' ? 'RECORDING' : hasStream ? 'LINKED' : 'READY'}
+        </span>
+      </div>
 
-      {/* Contenido según estado */}
+      {/* Status Indicator */}
+      <div style={{
+        backgroundColor: '#1e293b',
+        borderRadius: '6px',
+        padding: '0.4rem',
+        fontSize: '0.7rem',
+        color: '#94a3b8',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.35rem',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap'
+      }}>
+        {hasStream ? <CheckCircle2 size={12} color="#16a34a" /> : <Video size={12} color="#64748b" />}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {hasStream && streamTrackLabel ? `🖥️ ${streamTrackLabel}` : hasStream ? 'Screen ready to capture (10s max)' : 'Records screen with audio'}
+        </span>
+      </div>
+
+      {/* Content depending on state */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '8px 0' }}>
         {recorderState === 'idle' && (
           <div style={{ textAlign: 'center' }}>
@@ -122,10 +121,10 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
                     boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)'
                   }}
                 >
-                  <Video size={16} /> 1️⃣ Seleccionar Pantalla
+                  <Video size={16} /> 1️⃣ Select Screen
                 </button>
                 <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '6px' }}>
-                  Elige la pestaña donde ocurre el error
+                  Choose the tab/window where the issue happens
                 </div>
               </div>
             ) : (
@@ -149,10 +148,10 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
                     boxShadow: '0 4px 12px rgba(239, 68, 68, 0.35)'
                   }}
                 >
-                  <Play size={15} fill="white" /> 2️⃣ Empezar Grabación (10s)
+                  <Play size={15} fill="white" /> 2️⃣ Start Recording (10s)
                 </button>
                 <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '6px' }}>
-                  Pulsa cuando estés en el punto exacto del error
+                  Click when you are ready to show the error
                 </div>
               </div>
             )}
@@ -164,7 +163,7 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
               <span style={{ fontSize: '12px', color: '#ef4444', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#ef4444', display: 'inline-block' }}></span>
-                GRABANDO
+                RECORDING
               </span>
               <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#f8fafc' }}>
                 {remaining.toFixed(1)}s
@@ -200,7 +199,7 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
                 fontSize: '12px'
               }}
             >
-              <Square size={14} fill="white" /> Parar y Guardar Clip
+              <Square size={14} fill="white" /> Stop & Save Clip
             </button>
           </div>
         )}
@@ -209,14 +208,14 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px', color: '#10b981' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <CheckCircle2 size={12} /> Clip listo ({recordedResult.duration.toFixed(1)}s)
+                <CheckCircle2 size={12} /> Clip ready ({recordedResult.duration.toFixed(1)}s)
               </span>
               <button
                 type="button"
                 onClick={onResetRecord}
                 style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '2px' }}
               >
-                <RotateCcw size={10} /> Repetir
+                <RotateCcw size={10} /> Retake
               </button>
             </div>
 
@@ -241,17 +240,17 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
               }}
             >
               <Sparkles size={15} />
-              🚀 Guardar y Grabar Otro
+              🚀 Save & Record Another
             </button>
             <div style={{ fontSize: '10px', color: '#94a3b8', textAlign: 'center' }}>
-              Se procesa en segundo plano para no interrumpirte
+              Processed in the background so you can keep working
             </div>
           </div>
         )}
       </div>
 
       <div style={{ fontSize: '9px', color: '#64748b', textAlign: 'center' }}>
-        Ventana flotante Always-on-Top activa
+        Always-on-Top floating window active
       </div>
     </div>,
     pipWindow.document.body

@@ -45,14 +45,14 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
       transition: 'all 0.2s ease',
       marginBottom: '1.25rem'
     }}>
-      {/* Estado Idle */}
+      {/* Idle State */}
       {state === 'idle' && (
         <div style={{ textAlign: 'center' }}>
           <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '50%', backgroundColor: hasStream ? '#ecfdf5' : '#e0f2fe', color: hasStream ? '#059669' : 'var(--primary)', marginBottom: '0.75rem' }}>
             <Video size={28} />
           </div>
           <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-            {hasStream ? '🟢 Pantalla lista para capturar' : 'Grabación con Control Flotante (10s)'}
+            {hasStream ? '🟢 Screen ready to capture' : 'Recording with Floating Widget (10s)'}
           </h4>
           {hasStream && streamTrackLabel && (
             <div style={{
@@ -77,8 +77,8 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
           )}
           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
             {hasStream 
-              ? 'Pestaña vinculada. Abre la mini-ventana que se queda fija sobre ella para grabar en el momento exacto.'
-              : 'Paso 1: Selecciona la pestaña donde ocurre la incidencia para vincularla.'}
+              ? 'Tab linked. Open the floating mini-window over it to record at the exact moment.'
+              : 'Step 1: Select the tab/screen where the issue occurs to link it.'}
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: '320px', margin: '0 auto' }}>
@@ -96,7 +96,7 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
                   boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)'
                 }}
               >
-                <span>🖥️</span> Vincular Pantalla y Abrir Flotante
+                <span>🖥️</span> Link Screen & Open Widget
               </button>
             ) : (
               <>
@@ -112,7 +112,7 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
                     boxShadow: '0 4px 12px rgba(124, 58, 237, 0.25)'
                   }}
                 >
-                  <span>🪟</span> {isPipOpen ? 'Control Flotante Abierto' : '2️⃣ Abrir Control Flotante'}
+                  <span>🪟</span> {isPipOpen ? 'Floating Widget Active' : '2️⃣ Open Floating Widget'}
                 </button>
                 <button
                   type="button"
@@ -127,7 +127,7 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
                     padding: '4px'
                   }}
                 >
-                  Cambiar de pestaña vinculada
+                  Change linked tab/screen
                 </button>
               </>
             )}
@@ -135,26 +135,25 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
         </div>
       )}
 
-
-      {/* Estado Recording */}
+      {/* Recording State */}
       {state === 'recording' && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--danger)', fontWeight: 700, fontSize: '0.9rem' }}>
               <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: 'var(--danger)', display: 'inline-block', animation: 'pulse 1s infinite' }}></span>
-              GRABANDO EVIDENCIA
+              RECORDING EVIDENCE
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)' }}>
               {remaining.toFixed(1)}s
             </div>
           </div>
 
-          {/* Barra de progreso */}
+          {/* Progress Bar */}
           <div style={{ width: '100%', height: '8px', backgroundColor: '#e2e8f0', borderRadius: '4px', overflow: 'hidden', marginBottom: '0.75rem' }}>
             <div style={{ width: `${progress}%`, height: '100%', backgroundColor: 'var(--danger)', transition: 'width 0.1s linear' }}></div>
           </div>
 
-          {/* Vúmetro */}
+          {/* Audio VU Meter */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
             <Mic size={14} color="var(--text-muted)" />
             <div style={{ flex: 1, height: '6px', backgroundColor: '#e2e8f0', borderRadius: '3px', overflow: 'hidden' }}>
@@ -168,17 +167,17 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
             onClick={onStopRecord}
             style={{ width: '100%', padding: '0.65rem' }}
           >
-            <Square size={16} fill="white" /> Parar y Guardar Clip
+            <Square size={16} fill="white" /> Stop & Save Clip
           </button>
         </div>
       )}
 
-      {/* Estado Stopped / Preview */}
+      {/* Stopped / Preview State */}
       {state === 'stopped' && recordedResult && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--success)', fontWeight: 700, fontSize: '0.9rem' }}>
-              <CheckCircle2 size={16} /> Clip de evidencia listo ({recordedResult.duration.toFixed(1)}s - {(recordedResult.size / 1024).toFixed(0)} KB)
+              <CheckCircle2 size={16} /> Evidence clip ready ({recordedResult.duration.toFixed(1)}s - {(recordedResult.size / 1024).toFixed(0)} KB)
             </div>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button
@@ -186,9 +185,9 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
                 className="btn btn-secondary"
                 onClick={onResetRecord}
                 style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
-                title="Volver a grabar"
+                title="Record again"
               >
-                <RotateCcw size={12} /> Repetir
+                <RotateCcw size={12} /> Retake
               </button>
             </div>
           </div>

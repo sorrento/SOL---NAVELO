@@ -43,7 +43,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
       setContent('');
       setIsPreview(false);
     } catch (e) {
-      console.error('Error enviando comentario:', e);
+      console.error('Error sending comment:', e);
     } finally {
       setSubmitting(false);
     }
@@ -52,14 +52,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-        <MessageSquare size={14} color="var(--primary)" /> Hilo de Conversación ({comments.length})
+        <MessageSquare size={14} color="var(--primary)" /> Conversation Thread ({comments.length})
       </h3>
 
-      {/* Lista de comentarios */}
+      {/* Comment List */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '320px', overflowY: 'auto', paddingRight: '0.5rem' }}>
         {comments.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem' }}>
-            No hay comentarios aún. Escribe el primero abajo.
+            No comments yet. Write the first one below.
           </div>
         ) : (
           comments.map((cmt) => {
@@ -104,13 +104,12 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '1rem' }}>
                   <span style={{ fontWeight: 700, fontSize: '0.8rem', color: cmt.authorRole === 'dev' ? '#6d28d9' : '#0369a1', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <User size={12} /> {cmt.authorName} {isMe ? '(Tú)' : ''}
+                    <User size={12} /> {cmt.authorName} {isMe ? '(You)' : ''}
                   </span>
                   <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
                     {new Date(cmt.createdAt).toLocaleDateString()} {new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-
 
                 <div className="markdown-body">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -123,13 +122,13 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
         )}
       </div>
 
-      {/* Editor Markdown */}
+      {/* Markdown Editor */}
       <form onSubmit={handleSend} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <button
             type="button"
             onClick={() => setShowMdModal(true)}
-            title="Ver guía de formato Markdown"
+            title="View Markdown format guide"
             style={{
               background: 'none',
               border: '1px solid var(--border)',
@@ -148,7 +147,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           <button
             type="button"
             onClick={() => setIsPreview(!isPreview)}
-            title={isPreview ? "Editar comentario" : "Vista previa"}
+            title={isPreview ? "Edit comment" : "Preview"}
             style={{
               background: isPreview ? '#e0f2fe' : 'none',
               border: '1px solid var(--border)',
@@ -178,14 +177,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             {content.trim() ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
             ) : (
-              <span style={{ color: 'var(--text-muted)' }}>Escribe algo para ver la vista previa...</span>
+              <span style={{ color: 'var(--text-muted)' }}>Write something to see the preview...</span>
             )}
           </div>
         ) : (
           <textarea
             className="form-textarea"
             rows={3}
-            placeholder="Añadir un comentario, instrucciones o detalles de la solución..."
+            placeholder="Add a comment, instructions, or resolution notes..."
             value={content}
             onChange={(e) => setContent(e.target.value)}
           />
@@ -198,11 +197,11 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           style={{ alignSelf: 'flex-end', display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.4rem 1rem' }}
         >
           <Send size={14} />
-          {submitting ? 'Enviando...' : 'Comentar'}
+          {submitting ? 'Sending...' : 'Comment'}
         </button>
       </form>
 
-      {/* Modal Guía Markdown */}
+      {/* Markdown Guide Modal */}
       {showMdModal && (
         <div style={{
           position: 'fixed',
@@ -229,7 +228,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               overflow: 'hidden'
             }}
           >
-            {/* Cabecera */}
+            {/* Header */}
             <div style={{
               display: 'flex',
               alignItems: 'center',
@@ -243,7 +242,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                   MD
                 </span>
                 <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-                  Formatos Markdown Disponibles
+                  Markdown Formatting Guide
                 </h3>
               </div>
               <button
@@ -255,35 +254,35 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               </button>
             </div>
 
-            {/* Contenido / Ejemplos */}
+            {/* Content / Examples */}
             <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.85rem' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>**negrita**</code></div>
-                <div><strong>negrita</strong></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>**bold**</code></div>
+                <div><strong>bold</strong></div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>*cursiva*</code></div>
-                <div><em>cursiva</em></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>*italic*</code></div>
+                <div><em>italic</em></div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>`código`</code></div>
-                <div><code style={{ backgroundColor: '#e2e8f0', padding: '1px 4px', borderRadius: '3px' }}>código</code></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>`code`</code></div>
+                <div><code style={{ backgroundColor: '#e2e8f0', padding: '1px 4px', borderRadius: '3px' }}>code</code></div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>- Elemento de lista</code></div>
-                <div>• Elemento de lista</div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>- List item</code></div>
+                <div>• List item</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>&gt; Cita o nota</code></div>
-                <div style={{ borderLeft: '3px solid #cbd5e1', paddingLeft: '6px', color: '#64748b' }}>Cita o nota</div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>&gt; Quote or note</code></div>
+                <div style={{ borderLeft: '3px solid #cbd5e1', paddingLeft: '6px', color: '#64748b' }}>Quote or note</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>[Enlace](https://...)</code></div>
-                <div><span style={{ color: '#0284c7', textDecoration: 'underline' }}>Enlace</span></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>[Link](https://...)</code></div>
+                <div><span style={{ color: '#0284c7', textDecoration: 'underline' }}>Link</span></div>
               </div>
             </div>
 
-            {/* Pie */}
+            {/* Footer */}
             <div style={{ padding: '0.75rem 1.25rem', backgroundColor: '#f8fafc', borderTop: '1px solid var(--border)', textAlign: 'right' }}>
               <button
                 type="button"
@@ -291,7 +290,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                 onClick={() => setShowMdModal(false)}
                 style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
               >
-                Entendido
+                Got it
               </button>
             </div>
           </div>

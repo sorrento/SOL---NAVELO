@@ -66,7 +66,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
       }}
       onClick={onClose}
     >
-      {/* Barra superior con info y botones */}
+      {/* Top Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -100,7 +100,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
             download={currentImage.name}
             target="_blank"
             rel="noreferrer"
-            title="Descargar imagen"
+            title="Download image"
             style={{
               color: 'white',
               backgroundColor: 'rgba(255,255,255,0.15)',
@@ -116,12 +116,12 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
             onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.3)')}
             onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.15)')}
           >
-            <Download size={14} /> Descargar
+            <Download size={14} /> Download
           </a>
           <button
             type="button"
             onClick={onClose}
-            title="Cerrar (Esc)"
+            title="Close (Esc)"
             style={{
               background: 'rgba(255, 255, 255, 0.15)',
               border: 'none',
@@ -143,7 +143,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
         </div>
       </div>
 
-      {/* Botón Flecha Anterior */}
+      {/* Previous Button */}
       {hasMultiple && (
         <button
           type="button"
@@ -151,7 +151,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
             e.stopPropagation();
             handlePrev();
           }}
-          title="Imagen anterior (←)"
+          title="Previous image (←)"
           style={{
             position: 'absolute',
             left: '1.5rem',
@@ -183,7 +183,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
         </button>
       )}
 
-      {/* Contenedor central de la imagen */}
+      {/* Image container */}
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -210,7 +210,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
         />
       </div>
 
-      {/* Botón Flecha Siguiente */}
+      {/* Next Button */}
       {hasMultiple && (
         <button
           type="button"
@@ -218,7 +218,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
             e.stopPropagation();
             handleNext();
           }}
-          title="Imagen siguiente (→)"
+          title="Next image (→)"
           style={{
             position: 'absolute',
             right: '1.5rem',
@@ -250,7 +250,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
         </button>
       )}
 
-      {/* Miniaturas inferiores si hay varias imágenes */}
+      {/* Bottom thumbnails */}
       {hasMultiple && (
         <div
           onClick={(e) => e.stopPropagation()}

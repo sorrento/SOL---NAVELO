@@ -1,13 +1,32 @@
 export type Role = 'user' | 'dev';
+export type UserStatus = 'pending' | 'approved' | 'rejected';
 
 export interface UserProfile {
-  id: string;
+  id: string; // Firebase UID o ID mock
   name: string;
   email: string;
   role: Role;
+  status: UserStatus;
   avatar: string;
-  department: string;
+  department?: string;
+  companyName?: string;
+  phone?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  approvedAt?: string;
+  approvedBy?: string;
 }
+
+export const DEV_ADMIN_EMAIL = 'brain@npr.cl';
+export const ADMIN_EMAILS = [
+  'brain@npr.cl'
+];
+
+export const isDevAdminEmail = (email?: string | null): boolean => {
+  if (!email) return false;
+  const normalized = email.toLowerCase().trim();
+  return ADMIN_EMAILS.some(admin => admin.toLowerCase().trim() === normalized);
+};
 
 export const MOCK_USERS: UserProfile[] = [
   {
@@ -15,7 +34,9 @@ export const MOCK_USERS: UserProfile[] = [
     name: 'Ana García',
     email: 'ana.garcia@empresa.com',
     role: 'user',
+    status: 'approved',
     avatar: '👩‍💼',
+    companyName: 'Facturación',
     department: 'Finanzas & Facturación'
   },
   {
@@ -23,15 +44,19 @@ export const MOCK_USERS: UserProfile[] = [
     name: 'Carlos Ruiz',
     email: 'carlos.ruiz@empresa.com',
     role: 'user',
+    status: 'approved',
     avatar: '👨‍💻',
+    companyName: 'ArtBPO',
     department: 'Ventas & Operaciones'
   },
   {
     id: 'dev_1',
-    name: 'Tech Lead / Dev',
-    email: 'dev.team@empresa.com',
+    name: 'Dev Admin (brain@npr.cl)',
+    email: 'brain@npr.cl',
     role: 'dev',
+    status: 'approved',
     avatar: '🛠️',
+    companyName: 'Ticketator Core',
     department: 'Ingeniería de Software'
   }
 ];

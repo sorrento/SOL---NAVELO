@@ -19,6 +19,12 @@ Write-Host "🎬 TICKETATOR - DESPLIEGUE A FIREBASE" -ForegroundColor Cyan
 Write-Host "Proyecto: artbpo | Sitio: ticketator" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 
+# Limpiar variable GOOGLE_APPLICATION_CREDENTIALS si apunta a un archivo que ya no existe
+if ($env:GOOGLE_APPLICATION_CREDENTIALS -and -not (Test-Path $env:GOOGLE_APPLICATION_CREDENTIALS)) {
+  Write-Host "⚠️ Limpiando GOOGLE_APPLICATION_CREDENTIALS rota ($env:GOOGLE_APPLICATION_CREDENTIALS)..." -ForegroundColor DarkYellow
+  $env:GOOGLE_APPLICATION_CREDENTIALS = ""
+}
+
 # 1. Compilar Frontend
 if (-not $OnlyFunctions) {
   Write-Host "`n📦 Compilando Frontend (Vite + React + TS)..." -ForegroundColor Yellow

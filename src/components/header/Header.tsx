@@ -1,142 +1,293 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, User } from 'lucide-react';
+import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield } from 'lucide-react';
+import { UserManagementModal } from '../admin/UserManagementModal';
+import { userService } from '../../services/userService';
+import { UserProfile } from '../../types/user';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface HeaderProps {
   activeView: 'kanban' | 'list';
   onToggleView: (view: 'kanban' | 'list') => void;
 }
 
-
 export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView }) => {
+  const {
+    currentUser,
+    isDev,
+    signOut,
+    isMockMode,
+    toggleMockMode,
+    setMockUser,
+    availableMockUsers
+  } = useAuth();
 
-  const { currentUser, setCurrentUser, availableUsers, isDev } = useAuth();
+  const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  // Escuchar usuarios pendientes si es dev
+  useEffect(() => {
+    if (!isDev) return;
+    const unsub = userService.subscribeAllUsers((users) => {
+      const pending = users.filter((u) => u.status === 'pending').length;
+      setPendingCount(pending);
+    });
+    return () => unsub();
+  }, [isDev]);
 
   return (
-    <header style={{
-      backgroundColor: '#ffffff',
-      borderBottom: '1px solid var(--border)',
-      position: 'sticky',
-      top: 0,
-      zIndex: 100,
-      boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.03)'
-    }}>
-      <div style={{
-        maxWidth: '1600px',
-        margin: '0 auto',
-        padding: '0.75rem 1.5rem',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '1rem'
+    <>
+      <header style={{
+        backgroundColor: '#ffffff',
+        borderBottom: '1px solid var(--border)',
+        position: 'sticky',
+        top: 0,
+        zIndex: 100,
+        boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.03)'
       }}>
-        {/* Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={{
-            width: '40px',
-            height: '40px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: '#0284c7',
-            color: 'white',
-            borderRadius: '10px',
-            boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.25)'
-          }}>
-            <TicketIcon size={22} />
+        <div style={{
+          maxWidth: '1600px',
+          margin: '0 auto',
+          padding: '0.75rem 1.5rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}>
+          {/* Logo */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{
+              width: '40px',
+              height: '40px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#0284c7',
+              color: 'white',
+              borderRadius: '10px',
+              boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.25)'
+            }}>
+              <TicketIcon size={22} />
+            </div>
+            <div>
+              <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.025em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                Ticketator
+              </h1>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                AI-Powered Smart Support
+              </span>
+            </div>
           </div>
-          <div>
-            <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.025em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              Ticketator
-            </h1>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-              Soporte Inteligente con IA • Gemini 3.5 & Resend
-            </span>
-          </div>
-        </div>
 
+          {/* Header Actions */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            {/* View Switcher for Dev */}
+            {isDev && (
+              <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => onToggleView('kanban')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    padding: '0.35rem 0.75rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    backgroundColor: activeView === 'kanban' ? 'white' : 'transparent',
+                    color: activeView === 'kanban' ? 'var(--primary)' : 'var(--text-muted)',
+                    boxShadow: activeView === 'kanban' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                  }}
+                >
+                  <LayoutDashboard size={14} /> Kanban Board
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleView('list')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    padding: '0.35rem 0.75rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    backgroundColor: activeView === 'list' ? 'white' : 'transparent',
+                    color: activeView === 'list' ? 'var(--primary)' : 'var(--text-muted)',
+                    boxShadow: activeView === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                  }}
+                >
+                  <Layers size={14} /> Full List
+                </button>
+              </div>
+            )}
 
-        {/* Acciones del Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-          {/* Switch de Vistas si es Dev */}
-          {isDev && (
-            <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px' }}>
+            {/* User Management Button for Dev */}
+            {isDev && (
               <button
                 type="button"
-                onClick={() => onToggleView('kanban')}
+                onClick={() => setIsUserModalOpen(true)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.35rem 0.75rem',
+                  gap: '0.45rem',
+                  padding: '0.45rem 0.85rem',
                   fontSize: '0.8rem',
                   fontWeight: 700,
-                  border: 'none',
-                  borderRadius: '6px',
+                  backgroundColor: pendingCount > 0 ? '#fef3c7' : '#f8fafc',
+                  color: pendingCount > 0 ? '#b45309' : '#334155',
+                  border: pendingCount > 0 ? '1px solid #fde68a' : '1px solid var(--border)',
+                  borderRadius: '8px',
                   cursor: 'pointer',
-                  backgroundColor: activeView === 'kanban' ? 'white' : 'transparent',
-                  color: activeView === 'kanban' ? 'var(--primary)' : 'var(--text-muted)',
-                  boxShadow: activeView === 'kanban' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                  position: 'relative'
                 }}
               >
-                <LayoutDashboard size={14} /> Tablero Kanban
+                <Users size={15} />
+                <span>Users</span>
+                {pendingCount > 0 && (
+                  <span style={{
+                    backgroundColor: '#dc2626',
+                    color: 'white',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    padding: '0.1rem 0.4rem',
+                    borderRadius: '9999px'
+                  }}>
+                    {pendingCount}
+                  </span>
+                )}
               </button>
+            )}
+
+            {/* Current User Profile */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.65rem',
+              backgroundColor: '#f8fafc',
+              padding: '0.3rem 0.75rem',
+              borderRadius: '10px',
+              border: '1px solid var(--border)'
+            }}>
+              <UserAvatar
+                avatar={currentUser?.avatar}
+                name={currentUser?.name || currentUser?.email || ''}
+                size={28}
+              />
+
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    {currentUser?.name || currentUser?.email}
+                  </span>
+                  <span style={{
+                    fontSize: '0.65rem',
+                    fontWeight: 700,
+                    padding: '0.1rem 0.35rem',
+                    borderRadius: '4px',
+                    backgroundColor: isDev ? '#ede9fe' : '#e0f2fe',
+                    color: isDev ? '#6d28d9' : '#0369a1'
+                  }}>
+                    {isDev ? 'DEV' : 'USER'}
+                  </span>
+                </div>
+                {currentUser?.companyName && (
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                    {currentUser.companyName}
+                  </span>
+                )}
+              </div>
+
+              {/* Logout Button */}
               <button
                 type="button"
-                onClick={() => onToggleView('list')}
+                onClick={() => signOut()}
+                title="Sign Out"
                 style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#94a3b8',
+                  cursor: 'pointer',
+                  padding: '0.25rem',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.35rem 0.75rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  border: 'none',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  backgroundColor: activeView === 'list' ? 'white' : 'transparent',
-                  color: activeView === 'list' ? 'var(--primary)' : 'var(--text-muted)',
-                  boxShadow: activeView === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                  marginLeft: '0.25rem'
                 }}
+                onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
+                onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
               >
-                <Layers size={14} /> Lista Completa
+                <LogOut size={16} />
               </button>
             </div>
-          )}
 
-          {/* Selector de Roles y Usuarios Simulado */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#f8fafc', padding: '0.35rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-              Rol Activo:
-            </span>
-            <select
-              value={currentUser.id}
-              onChange={(e) => {
-                const target = availableUsers.find(u => u.id === e.target.value);
-                if (target) setCurrentUser(target);
-              }}
-              style={{
-                border: 'none',
-                backgroundColor: 'transparent',
-                fontSize: '0.85rem',
-                fontWeight: 700,
-                color: isDev ? '#6d28d9' : '#0284c7',
-                cursor: 'pointer',
-                outline: 'none'
-              }}
-            >
-              {availableUsers.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.name} ({user.role === 'dev' ? 'Desarrollador' : 'Usuario'})
-                </option>
-              ))}
-
-            </select>
+            {/* Development Mock Switcher strictly on localhost */}
+            {import.meta.env.DEV && isMockMode && (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '::1')) && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                backgroundColor: '#fffbeb',
+                padding: '0.25rem 0.5rem',
+                borderRadius: '6px',
+                border: '1px dashed #f59e0b'
+              }}>
+                <span style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 700 }}>
+                  [Mock Dev]:
+                </span>
+                <select
+                  value={currentUser?.id}
+                  onChange={(e) => {
+                    const target = availableMockUsers.find((u) => u.id === e.target.value);
+                    if (target) setMockUser(target);
+                  }}
+                  style={{
+                    border: 'none',
+                    backgroundColor: 'transparent',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: '#b45309',
+                    cursor: 'pointer',
+                    outline: 'none'
+                  }}
+                >
+                  {availableMockUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.role})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => toggleMockMode(false)}
+                  title="Exit dev simulation"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#b45309',
+                    cursor: 'pointer',
+                    fontSize: '0.7rem',
+                    fontWeight: 800
+                  }}
+                >
+                  ✕ Real
+                </button>
+              </div>
+            )}
           </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* User Management Modal */}
+      <UserManagementModal
+        isOpen={isUserModalOpen}
+        onClose={() => setIsUserModalOpen(false)}
+      />
+    </>
   );
 };
-

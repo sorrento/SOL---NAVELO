@@ -23,7 +23,8 @@ import {
   Archive,
   RefreshCw,
   Eye,
-  ZoomIn
+  ZoomIn,
+  Trash2
 } from 'lucide-react';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
@@ -40,7 +41,7 @@ interface TicketDetailModalProps {
 }
 
 export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, onClose }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isDev } = useAuth();
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
@@ -257,12 +258,49 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
               </h2>
             </div>
 
-            <button
-              onClick={onClose}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '4px', borderRadius: '6px' }}
-            >
-              <X size={20} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              {isDev && (
+                <button
+                  type="button"
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (window.confirm(`¿Estás seguro de que deseas eliminar permanentemente el ticket #${ticket.id}?`)) {
+                      await ticketService.deleteTicket(ticket.id);
+                      onClose();
+                    }
+                  }}
+                  title="Eliminar ticket"
+                  style={{
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#dc2626',
+                    padding: '0.35rem 0.65rem',
+                    borderRadius: '6px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#fee2e2';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#fef2f2';
+                  }}
+                >
+                  <Trash2 size={13} /> Eliminar
+                </button>
+              )}
+              <button
+                onClick={onClose}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '4px', borderRadius: '6px' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
           </div>
 
           {/* Modal Body */}

@@ -4,7 +4,7 @@ import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
 import { emailService } from '../../services/emailService';
 import { useAuth } from '../../context/AuthContext';
-import { Clock, MessageSquare, Play, Video, User } from 'lucide-react';
+import { Clock, MessageSquare, Play, Video, User, Trash2 } from 'lucide-react';
 import { renderStatusIcon } from '../../utils/statusIcons';
 
 interface KanbanBoardProps {
@@ -22,7 +22,14 @@ const COLUMNS: TicketStatus[] = [
 ];
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicket }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isDev } = useAuth();
+
+  const handleDelete = async (e: React.MouseEvent, ticketId: string) => {
+    e.stopPropagation();
+    if (window.confirm(`¿Estás seguro de que deseas eliminar el ticket #${ticketId}?`)) {
+      await ticketService.deleteTicket(ticketId);
+    }
+  };
 
   const handleDragEnd = async (result: DropResult) => {
     const { destination, source, draggableId } = result;
@@ -147,17 +154,48 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                   </span>
                                 )}
                               </div>
-                              <span style={{
-                                fontSize: '0.65rem',
-                                fontWeight: 700,
-                                padding: '0.1rem 0.35rem',
-                                borderRadius: '4px',
-                                textTransform: 'uppercase',
-                                backgroundColor: ticket.priority === 'urgent' ? '#fee2e2' : ticket.priority === 'high' ? '#ffedd5' : '#f1f5f9',
-                                color: ticket.priority === 'urgent' ? '#dc2626' : ticket.priority === 'high' ? '#c2410c' : '#475569'
-                              }}>
-                                {ticket.priority}
-                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <span style={{
+                                  fontSize: '0.65rem',
+                                  fontWeight: 700,
+                                  padding: '0.1rem 0.35rem',
+                                  borderRadius: '4px',
+                                  textTransform: 'uppercase',
+                                  backgroundColor: ticket.priority === 'urgent' ? '#fee2e2' : ticket.priority === 'high' ? '#ffedd5' : '#f1f5f9',
+                                  color: ticket.priority === 'urgent' ? '#dc2626' : ticket.priority === 'high' ? '#c2410c' : '#475569'
+                                }}>
+                                  {ticket.priority}
+                                </span>
+                                {isDev && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDelete(e, ticket.id)}
+                                    title="Eliminar ticket"
+                                    style={{
+                                      background: 'none',
+                                      border: 'none',
+                                      color: '#94a3b8',
+                                      cursor: 'pointer',
+                                      padding: '2px 4px',
+                                      borderRadius: '4px',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      transition: 'all 0.15s ease'
+                                    }}
+                                    onMouseEnter={(e) => {
+                                      e.currentTarget.style.color = '#ef4444';
+                                      e.currentTarget.style.backgroundColor = '#fee2e2';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                      e.currentTarget.style.color = '#94a3b8';
+                                      e.currentTarget.style.backgroundColor = 'transparent';
+                                    }}
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
                             <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.5rem', lineHeight: '1.3' }}>

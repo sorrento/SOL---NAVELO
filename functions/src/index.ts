@@ -8,6 +8,69 @@ const app = admin.initializeApp();
 // Database connection to 'ticketator' Firestore database
 const db = getFirestore(app, 'ticketator');
 
+// Helper to format status names in English
+function formatStatusName(status?: string): string {
+  if (!status) return 'Unknown';
+  const map: Record<string, string> = {
+    abierto: 'Open',
+    en_revision: 'In Review',
+    requiere_info: 'Needs Info',
+    validar_usuario: 'User Validation',
+    resuelto: 'Resolved',
+    cerrado: 'Closed'
+  };
+  return map[status.toLowerCase()] || status.toUpperCase();
+}
+
+// Helper to format priority in English
+function formatPriorityName(priority?: string): string {
+  if (!priority) return 'Normal';
+  const map: Record<string, string> = {
+    normal: 'Normal',
+    high: 'High',
+    urgent: 'Urgent'
+  };
+  return map[priority.toLowerCase()] || priority.toUpperCase();
+}
+
+// Helper to format category in English
+function formatCategoryName(category?: string): string {
+  if (!category) return 'General';
+  const map: Record<string, string> = {
+    bug: 'Bug',
+    feature: 'Feature Request',
+    support: 'Support'
+  };
+  return map[category.toLowerCase()] || category.toUpperCase();
+}
+
+// Fetch all dev / admin email addresses
+async function getDevEmails(): Promise<string[]> {
+  const devEmails = new Set<string>();
+
+  // Configured default dev admin email
+  const defaultAdmin = process.env.DEV_ADMIN_EMAIL || 'brain@npr.cl';
+  devEmails.add(defaultAdmin.toLowerCase().trim());
+
+  try {
+    const devsSnap = await db.collection('users')
+      .where('role', '==', 'dev')
+      .where('status', '==', 'approved')
+      .get();
+
+    devsSnap.forEach(doc => {
+      const email = doc.data()?.email;
+      if (email && typeof email === 'string' && email.trim()) {
+        devEmails.add(email.toLowerCase().trim());
+      }
+    });
+  } catch (err) {
+    console.warn('Could not load dev users from Firestore:', err);
+  }
+
+  return Array.from(devEmails);
+}
+
 // Common helper to process a ticket with Gemini and send email notifications
 async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
   let finalTitle = rawTicket.title;
@@ -81,27 +144,44 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
     console.warn('[Ticketator] Failed to process with AI:', e);
   }
 
+  // Get dev recipients and author
+  const devEmails = await getDevEmails();
+  const recipients = Array.from(new Set([...devEmails, rawTicket.authorEmail].filter(Boolean)));
+
   // Send email via Resend
   await sendEmailNotification(
-    ['dev.team@empresa.com', rawTicket.authorEmail],
+    recipients,
     `[Ticketator] 📥 New Ticket #${ticketId}: ${finalTitle}`,
     `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-        <h2 style="color: #0284c7; margin-top: 0;">🎬 New Ticket Processed by AI</h2>
-        <p><strong>ID:</strong> #${ticketId}</p>
-        <p><strong>Title:</strong> ${finalTitle}</p>
-        <p><strong>Author:</strong> ${rawTicket.authorName} (${rawTicket.authorEmail})</p>
-        <p><strong>Priority:</strong> <span style="font-weight: bold; color: ${finalPriority === 'urgent' ? '#dc2626' : '#2563eb'}">${finalPriority.toUpperCase()}</span></p>
-        <p><strong>Category:</strong> ${finalCategory.toUpperCase()}</p>
+      <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
+        <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px;">
+          <h2 style="color: #0284c7; margin: 0; font-size: 20px;">🎬 New Ticket Processed by AI</h2>
+        </div>
+        <p style="margin: 6px 0;"><strong>ID:</strong> #${ticketId}</p>
+        <p style="margin: 6px 0;"><strong>Title:</strong> ${finalTitle}</p>
+        <p style="margin: 6px 0;"><strong>Reported By:</strong> ${rawTicket.authorName || 'User'} (${rawTicket.authorEmail})</p>
+        ${finalCompanyName ? `<p style="margin: 6px 0;"><strong>Organization / App:</strong> ${finalCompanyName}</p>` : ''}
+        <p style="margin: 6px 0;"><strong>Priority:</strong> <span style="font-weight: bold; color: ${finalPriority === 'urgent' ? '#dc2626' : finalPriority === 'high' ? '#ea580c' : '#2563eb'}">${formatPriorityName(finalPriority)}</span></p>
+        <p style="margin: 6px 0;"><strong>Category:</strong> ${formatCategoryName(finalCategory)}</p>
         
-        <h4 style="margin-bottom: 5px;">AI-Generated Description:</h4>
-        <div style="background: #f8fafc; padding: 12px; border-left: 4px solid #0284c7; margin: 10px 0;">
+        <h4 style="margin: 16px 0 6px 0; color: #334155;">AI-Generated Summary & Description:</h4>
+        <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #0284c7; border-radius: 4px; margin: 8px 0; line-height: 1.5; color: #1e293b;">
           ${finalDescription}
         </div>
 
-        ${finalTranscription ? `<p><strong>Voice Transcription:</strong> <em>"${finalTranscription}"</em></p>` : ''}
-        ${rawTicket.videoUrl ? `<p><a href="${rawTicket.videoUrl}" style="background: #0284c7; color: white; padding: 8px 16px; border-radius: 4px; text-decoration: none; display: inline-block;">▶️ View Video Clip</a></p>` : ''}
-        ${rawTicket.imageUrl ? `<p><a href="${rawTicket.imageUrl}" style="background: #4f46e5; color: white; padding: 8px 16px; border-radius: 4px; text-decoration: none; display: inline-block;">🖼️ View Screenshot</a></p>` : ''}
+        ${finalTranscription ? `
+          <div style="background: #f0f9ff; padding: 10px 14px; border-left: 4px solid #38bdf8; border-radius: 4px; margin: 12px 0;">
+            <p style="margin: 0; font-size: 13px; color: #0369a1;"><strong>Voice Dictation:</strong> <em>"${finalTranscription}"</em></p>
+          </div>
+        ` : ''}
+
+        <div style="margin-top: 18px;">
+          ${rawTicket.videoUrl ? `<a href="${rawTicket.videoUrl}" style="background: #0284c7; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-right: 8px; margin-bottom: 8px;">▶️ View Screen Clip</a>` : ''}
+          ${rawTicket.imageUrl ? `<a href="${rawTicket.imageUrl}" style="background: #4f46e5; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-bottom: 8px;">🖼️ View Screenshot</a>` : ''}
+        </div>
+
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
       </div>
     `
   );
@@ -148,7 +228,7 @@ export const ticketator_processTicketHttp = functions.https.onRequest(async (req
   }
 });
 
-// Trigger 3: Ticket Status Updated
+// Trigger 3: Ticket Status Updated (Notifies both dev team and author)
 export const ticketator_onTicketUpdated = functions
   .firestore
   .database('ticketator')
@@ -160,23 +240,44 @@ export const ticketator_onTicketUpdated = functions
 
     if (before.status !== after.status) {
       console.log(`🔄 [Ticketator] Ticket #${ticketId} status changed: ${before.status} -> ${after.status}`);
+      
+      const devEmails = await getDevEmails();
+      const recipients = Array.from(new Set([...devEmails, after.authorEmail].filter(Boolean)));
+
       await sendEmailNotification(
-        after.authorEmail,
-        `[Ticketator] 🔄 Ticket #${ticketId} status updated to [${after.status.toUpperCase()}]`,
+        recipients,
+        `[Ticketator] 🔄 Ticket #${ticketId} Status: ${formatStatusName(before.status)} ➔ ${formatStatusName(after.status)}`,
         `
-          <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-            <h3 style="color: #7c3aed; margin-top: 0;">Ticket #${ticketId} Status Update</h3>
-            <p>The ticket <strong>${after.title}</strong> has changed status:</p>
-            <p style="font-size: 1.1rem;">
-              <span style="color: #64748b; text-decoration: line-through;">${before.status}</span> ➡️ <strong style="color: #7c3aed;">${after.status.toUpperCase()}</strong>
-            </p>
+          <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
+            <div style="border-bottom: 2px solid #7c3aed; padding-bottom: 12px; margin-bottom: 16px;">
+              <h2 style="color: #7c3aed; margin: 0; font-size: 20px;">🔄 Ticket #${ticketId} Status Update</h2>
+            </div>
+            <p style="font-size: 15px; margin-bottom: 12px;">The status for ticket <strong>"${after.title}"</strong> has been updated:</p>
+            
+            <div style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 16px 0; text-align: center;">
+              <span style="font-size: 15px; color: #64748b; text-decoration: line-through; margin-right: 12px;">${formatStatusName(before.status)}</span>
+              <span style="font-size: 18px; margin-right: 12px;">➡️</span>
+              <strong style="font-size: 16px; color: #7c3aed; background: #f5f3ff; padding: 6px 14px; border-radius: 6px; border: 1px solid #ddd6fe;">${formatStatusName(after.status)}</strong>
+            </div>
+
+            <p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Author:</strong> ${after.authorName || 'User'} (${after.authorEmail})</p>
+            ${after.companyName ? `<p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Organization / App:</strong> ${after.companyName}</p>` : ''}
+
+            <div style="text-align: center; margin-top: 24px;">
+              <a href="https://ticketator.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
+                View Ticket in Ticketator
+              </a>
+            </div>
+
+            <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+            <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
           </div>
         `
       );
     }
   });
 
-// Trigger 4: Comment Created
+// Trigger 4: Comment Created (Notifies user if dev commented, or dev team if user commented)
 export const ticketator_onCommentCreated = functions
   .firestore
   .database('ticketator')
@@ -189,23 +290,50 @@ export const ticketator_onCommentCreated = functions
     if (!ticketDoc.exists) return;
     const ticket = ticketDoc.data()!;
 
-    const recipient = comment.authorRole === 'dev' ? ticket.authorEmail : 'dev.team@empresa.com';
+    const isDevAuthor = comment.authorRole === 'dev';
+    let recipients: string[] = [];
+
+    if (isDevAuthor) {
+      // Dev commented -> notify ticket author
+      if (ticket.authorEmail) recipients.push(ticket.authorEmail);
+    } else {
+      // User commented -> notify dev team
+      const devEmails = await getDevEmails();
+      recipients.push(...devEmails);
+    }
+
+    if (recipients.length === 0) return;
 
     await sendEmailNotification(
-      recipient,
-      `[Ticketator] 💬 New comment on #${ticketId}`,
+      recipients,
+      `[Ticketator] 💬 New comment on #${ticketId}: ${ticket.title || ''}`,
       `
-        <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-          <h3 style="margin-top: 0;">New comment from ${comment.authorName} (${comment.authorRole.toUpperCase()}):</h3>
-          <div style="background: #f8fafc; padding: 12px; border-left: 3px solid #6366f1;">
+        <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
+          <div style="border-bottom: 2px solid #6366f1; padding-bottom: 12px; margin-bottom: 16px;">
+            <h2 style="color: #4f46e5; margin: 0; font-size: 20px;">💬 New Comment on Ticket #${ticketId}</h2>
+          </div>
+
+          <p style="font-size: 14px; margin: 6px 0;"><strong>Ticket:</strong> ${ticket.title}</p>
+          <p style="font-size: 14px; margin: 6px 0;"><strong>Author:</strong> ${comment.authorName} <span style="font-size: 12px; color: #6366f1; background: #eef2ff; padding: 2px 6px; border-radius: 4px; font-weight: bold;">${isDevAuthor ? 'DEV TEAM' : 'USER'}</span></p>
+
+          <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #6366f1; border-radius: 4px; margin: 16px 0; line-height: 1.5; color: #1e293b;">
             ${comment.content}
           </div>
+
+          <div style="text-align: center; margin-top: 20px;">
+            <a href="https://ticketator.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
+              Reply in Ticketator
+            </a>
+          </div>
+
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+          <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
         </div>
       `
     );
   });
 
-// Trigger 5: User Access Request Created (Notification to brain@npr.cl)
+// Trigger 5: User Access Request Created (Notification to dev/admin team)
 export const ticketator_onUserCreated = functions
   .firestore
   .database('ticketator')
@@ -216,25 +344,37 @@ export const ticketator_onUserCreated = functions
 
     if (user.status === 'pending') {
       console.log(`👤 [Ticketator] New user registration request from: ${user.email}`);
+      const devEmails = await getDevEmails();
 
       await sendEmailNotification(
-        'brain@npr.cl',
+        devEmails,
         `[Ticketator] 👤 New access request: ${user.name} (${user.email})`,
         `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-            <h2 style="color: #0284c7; margin-top: 0;">👤 Access Request to Ticketator</h2>
-            <p>A new user has signed in and requires your authorization to access the platform:</p>
+          <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
+            <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px;">
+              <h2 style="color: #0284c7; margin: 0; font-size: 20px;">👤 New Access Request</h2>
+            </div>
+            <p style="font-size: 14px;">A new user has signed in and requires administrator authorization to access Ticketator:</p>
             
-            <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #0284c7; margin: 15px 0;">
+            <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #0284c7; border-radius: 4px; margin: 16px 0;">
               <p style="margin: 4px 0;"><strong>Name:</strong> ${user.name}</p>
               <p style="margin: 4px 0;"><strong>Email:</strong> ${user.email}</p>
               <p style="margin: 4px 0;"><strong>User ID:</strong> ${userId}</p>
-              <p style="margin: 4px 0;"><strong>Registration Date:</strong> ${new Date().toUTCString()}</p>
+              <p style="margin: 4px 0;"><strong>Date:</strong> ${new Date().toUTCString()}</p>
             </div>
 
-            <p style="color: #64748b; font-size: 0.9rem;">
-              To approve access, assign a company, and grant permissions, please go to <strong>"User Management"</strong> in the Ticketator control panel.
+            <p style="color: #64748b; font-size: 13px;">
+              To approve access, assign an organization, and grant permissions, please go to <strong>"User Management"</strong> in the Ticketator control panel.
             </p>
+
+            <div style="text-align: center; margin-top: 20px;">
+              <a href="https://ticketator.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
+                Manage Users in Ticketator
+              </a>
+            </div>
+
+            <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+            <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
           </div>
         `
       );
@@ -293,3 +433,4 @@ export const ticketator_onUserUpdated = functions
       );
     }
   });
+

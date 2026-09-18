@@ -89,7 +89,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             interimTranscript += transcriptPiece;
           }
         }
-        
+
         const fullText = finalTranscriptAccumulator + (interimTranscript ? ' ' + interimTranscript : '');
         setInputText(fullText.trim());
       };
@@ -183,10 +183,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
-        } catch (e) {}
+        } catch (e) { }
         try {
           recognitionRef.current.start();
-        } catch (e) {}
+        } catch (e) { }
       }
 
       voiceTimerRef.current = window.setInterval(() => {
@@ -206,7 +206,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
@@ -706,7 +706,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               }}
             >
               <Sparkles size={18} />
-              {submitting ? 'Processing with Gemini...' : '🚀 Create Ticket with AI'}
+              {submitting ? 'Processing with AI...' : '🚀 Create Ticket with AI'}
             </button>
           )}
         </div>
@@ -772,7 +772,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             <textarea
               className="form-textarea"
               rows={3}
-              placeholder="Describe what is happening or use the voice dictation above. Gemini will infer the title, category, and priority..."
+              placeholder="Describe what is happening or use the voice dictation above. AI will infer the title, category, and priority..."
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               style={{ width: '100%', resize: 'vertical', minHeight: '80px', paddingRight: '2rem' }}
@@ -828,7 +828,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             }}
           >
             <Sparkles size={16} />
-            {submitting ? 'Processing with Gemini...' : `Create Smart Ticket (${attachments.length} attachment${attachments.length === 1 ? '' : 's'})`}
+            {submitting ? 'Processing with AI...' : `Create Smart Ticket (${attachments.length} attachment${attachments.length === 1 ? '' : 's'})`}
           </button>
         </form>
       )}

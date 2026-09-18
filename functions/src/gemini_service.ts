@@ -54,14 +54,14 @@ export async function processTicketWithGemini(params: {
   ].filter((val, idx, arr) => arr.indexOf(val) === idx); // Quitar duplicados
 
   if (!apiKey) {
-    console.log('⚠️ GEMINI_API_KEY no configurada. Generando datos estructurados.');
+    console.log('⚠️ GEMINI_API_KEY not configured. Generating fallback structured data.');
     const fallbackTitle = params.rawText 
       ? params.rawText.slice(0, 50) + (params.rawText.length > 50 ? '...' : '')
-      : 'Incidencia reportada con evidencia multimedia';
+      : 'Reported issue with multimedia evidence';
 
     return {
       title: fallbackTitle,
-      description: params.rawText || 'Problema reportado con captura/audio adjunto para revisión del equipo de desarrollo.',
+      description: params.rawText || 'Reported issue with screenshot/audio attached for development team review.',
       transcription: params.transcription || params.rawText || '',
       category: 'bug',
       priority: 'normal'
@@ -87,14 +87,14 @@ export async function processTicketWithGemini(params: {
   // Descargar partes de imágenes concurrentemente
   const imageParts: Part[] = [];
   if (imageUrlsToFetch.length > 0) {
-    console.log(`🖼️ Descargando ${imageUrlsToFetch.length} captura(s) para análisis visual con Gemini...`);
+    console.log(`🖼️ Downloading ${imageUrlsToFetch.length} image(s) for visual analysis with Gemini...`);
     const fetched = await Promise.all(
       imageUrlsToFetch.map(item => fetchImagePart(item.url, item.mimeType))
     );
     for (const part of fetched) {
       if (part) imageParts.push(part);
     }
-    console.log(`✅ ${imageParts.length} imagen(es) preparadas para Gemini.`);
+    console.log(`✅ ${imageParts.length} image(s) ready for Gemini.`);
   }
 
   const prompt = buildTriagePrompt({
@@ -107,7 +107,7 @@ export async function processTicketWithGemini(params: {
 
   for (const modelName of modelCandidates) {
     try {
-      console.log(`🧠 Invocando ${modelName} con ${imageParts.length} imágenes...`);
+      console.log(`🧠 Invoking ${modelName} with ${imageParts.length} images...`);
       const model = genAI.getGenerativeModel({ model: modelName });
       
       const contents = imageParts.length > 0 ? [prompt, ...imageParts] : prompt;
@@ -122,23 +122,23 @@ export async function processTicketWithGemini(params: {
         ? parsed.companyName.trim()
         : undefined;
 
-      console.log(`✅ Éxito con ${modelName}: "${parsed.title}" [${parsed.priority}] (Empresa: ${deducedCompany || 'No detectada'})`);
+      console.log(`✅ Success with ${modelName}: "${parsed.title}" [${parsed.priority}] (Company: ${deducedCompany || 'Not detected'})`);
       return {
-        title: parsed.title || 'Incidencia reportada',
-        description: parsed.description || params.rawText || 'Sin descripción adicional.',
+        title: parsed.title || 'Reported Issue',
+        description: parsed.description || params.rawText || 'No additional description provided.',
         transcription: parsed.transcription || params.transcription || params.rawText || '',
         companyName: deducedCompany,
         category: ['bug', 'feature', 'support'].includes(parsed.category) ? parsed.category : 'bug',
         priority: ['normal', 'high', 'urgent'].includes(parsed.priority) ? parsed.priority : 'normal'
       };
     } catch (err: any) {
-      console.warn(`⚠️ Falló con ${modelName} (${err?.message || err}). Probando siguiente candidato...`);
+      console.warn(`⚠️ Failed with ${modelName} (${err?.message || err}). Trying next candidate...`);
     }
   }
 
   return {
-    title: params.rawText ? params.rawText.slice(0, 60) : 'Incidencia técnica reportada',
-    description: params.rawText || 'Error procesado con fallback.',
+    title: params.rawText ? params.rawText.slice(0, 60) : 'Reported Technical Issue',
+    description: params.rawText || 'Issue processed with fallback.',
     transcription: params.transcription || params.rawText || '',
     category: 'bug',
     priority: 'normal'

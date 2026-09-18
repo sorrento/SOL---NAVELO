@@ -190,14 +190,14 @@ export function App() {
                 onSelectScreen={async () => {
                   const ok = await recorder.selectScreen();
                   if (ok && !pip.isOpen) {
-                    pip.openPip(380, 300);
+                    pip.openPip(380, 320);
                   }
                   return ok;
                 }}
                 onStartRecord={(withMic) => recorder.startRecording(withMic)}
                 onStopRecord={recorder.stopRecording}
                 onResetRecord={recorder.resetRecording}
-                onOpenPip={() => pip.openPip(380, 300)}
+                onOpenPip={() => pip.openPip(380, 320)}
                 isPipOpen={pip.isOpen}
                 onTicketCreated={(t) => {
                   showToast(`Ticket #${t.id} successfully created and analyzed with AI`);
@@ -279,6 +279,7 @@ export function App() {
           onStopRecord={recorder.stopRecording}
           onResetRecord={recorder.resetRecording}
           onQuickSave={handleQuickSaveFromPip}
+          onClosePip={pip.closePip}
         />
       )}
 

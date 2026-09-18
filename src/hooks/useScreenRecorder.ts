@@ -64,10 +64,10 @@ export function useScreenRecorder() {
       const stream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions);
       const videoTrack = stream.getVideoTracks()[0];
       if (videoTrack) {
-        let label = videoTrack.label || 'Pestaña vinculada';
-        // Si el navegador devuelve un URI interno de MediaStream de Edge/Chrome (ej: web-contents-media-stream://...)
+        let label = videoTrack.label || 'Linked tab';
+        // If the browser returns an internal MediaStream URI from Edge/Chrome (e.g., web-contents-media-stream://...)
         if (label.startsWith('web-contents-media-stream:') || label.startsWith('screen:') || label.startsWith('window:')) {
-          label = 'Pestaña seleccionada del navegador';
+          label = 'Selected browser tab';
         }
         setStreamTrackLabel(label);
       }

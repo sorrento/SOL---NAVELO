@@ -20,6 +20,7 @@ interface FloatingPipWidgetProps {
   onStopRecord: () => void;
   onResetRecord: () => void;
   onQuickSave: () => Promise<void>;
+  onClosePip?: () => void;
 }
 
 export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
@@ -35,18 +36,34 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
   onStartRecord,
   onStopRecord,
   onResetRecord,
-  onQuickSave
+  onQuickSave,
+  onClosePip
 }) => {
   const { currentUser } = useAuth();
-  const [saving, setSaving] = React.useState(false);
+  const [savingAction, setSavingAction] = React.useState<'send' | 'another' | null>(null);
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleSendAndClose = async () => {
+    setSavingAction('send');
+    try {
+      await onQuickSave();
+      onResetRecord();
+      if (onClosePip) {
+        onClosePip();
+      } else {
+        pipWindow.close();
+      }
+    } finally {
+      setSavingAction(null);
+    }
+  };
+
+  const handleSaveAndRecordAnother = async () => {
+    setSavingAction('another');
     try {
       await onQuickSave();
       onResetRecord();
     } finally {
-      setSaving(false);
+      setSavingAction(null);
     }
   };
 
@@ -205,44 +222,74 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
         )}
 
         {recorderState === 'stopped' && recordedResult && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px', color: '#10b981' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <CheckCircle2 size={12} /> Clip ready ({recordedResult.duration.toFixed(1)}s)
+              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
+                <CheckCircle2 size={13} /> Clip ready ({recordedResult.duration.toFixed(1)}s)
               </span>
               <button
                 type="button"
                 onClick={onResetRecord}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '2px' }}
+                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '2px', padding: '2px 4px' }}
               >
                 <RotateCcw size={10} /> Retake
               </button>
             </div>
 
+            {/* Primary Action: Send and Close */}
             <button
-              onClick={handleSave}
-              disabled={saving}
+              onClick={handleSendAndClose}
+              disabled={Boolean(savingAction)}
               style={{
                 width: '100%',
-                padding: '10px',
+                padding: '9px 12px',
                 background: 'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
                 color: 'white',
                 border: 'none',
                 borderRadius: '8px',
                 fontWeight: 800,
-                cursor: 'pointer',
-                fontSize: '13px',
+                cursor: savingAction ? 'not-allowed' : 'pointer',
+                fontSize: '12.5px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)'
+                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)',
+                opacity: savingAction === 'another' ? 0.6 : 1,
+                transition: 'all 0.15s ease'
               }}
             >
-              <Sparkles size={15} />
-              🚀 Save & Record Another
+              <Sparkles size={14} />
+              {savingAction === 'send' ? 'Sending...' : '🚀 Send & Close'}
             </button>
-            <div style={{ fontSize: '10px', color: '#94a3b8', textAlign: 'center' }}>
+
+            {/* Secondary Action: Save and Record Another */}
+            <button
+              onClick={handleSaveAndRecordAnother}
+              disabled={Boolean(savingAction)}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                backgroundColor: '#1e293b',
+                color: '#38bdf8',
+                border: '1px solid #334155',
+                borderRadius: '8px',
+                fontWeight: 700,
+                cursor: savingAction ? 'not-allowed' : 'pointer',
+                fontSize: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                opacity: savingAction === 'send' ? 0.6 : 1,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Video size={13} />
+              {savingAction === 'another' ? 'Saving...' : '✨ Save & Record Another'}
+            </button>
+
+            <div style={{ fontSize: '9.5px', color: '#94a3b8', textAlign: 'center' }}>
               Processed in the background so you can keep working
             </div>
           </div>

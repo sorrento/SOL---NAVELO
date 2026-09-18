@@ -9,9 +9,9 @@ export function usePipWidget() {
     setIsSupported('documentPictureInPicture' in window);
   }, []);
 
-  const openPip = useCallback(async (width = 360, height = 280) => {
+  const openPip = useCallback(async (width = 380, height = 320) => {
     if (!('documentPictureInPicture' in window)) {
-      alert('Tu navegador no soporta Document Picture-in-Picture. Recomendado Google Chrome o Edge actualizado.');
+      alert('Your browser does not support Document Picture-in-Picture. Updated Google Chrome or Edge is recommended.');
       return;
     }
 

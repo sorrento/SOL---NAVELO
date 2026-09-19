@@ -19,6 +19,11 @@ service cloud.firestore {
     match /companies/{companyId} {
       allow read, write: if true;
     }
+
+    // Reglas de acceso a contadores y configuración del sistema
+    match /system/{docId} {
+      allow read, write: if true;
+    }
   }
 }
 

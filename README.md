@@ -72,8 +72,6 @@ VITE_FIREBASE_STORAGE_BUCKET=ticketator
 VITE_FIREBASE_MESSAGING_SENDER_ID=tu_sender_id
 VITE_FIREBASE_APP_ID=tu_app_id
 
-# Opcional para llamadas directas a Resend desde cliente (si no se usan Functions)
-VITE_RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxx
 ```
 
 > **Nota:** Si ejecutas el frontend sin `.env`, la aplicación incluye un mecanismo automático de fallback offline sincronizado en local para que puedas probar la interfaz, el grabador de pantalla y el Kanban inmediatamente.
@@ -90,6 +88,10 @@ firebase functions:secrets:set RESEND_API_KEY
 
 # Configurar API Key de Gemini (opcional)
 firebase functions:secrets:set GEMINI_API_KEY
+
+firebase functions:secrets:get GEMINI_API_KEY
+firebase functions:secrets:access GEMINI_API_KEY
+
 ```
 
 ---

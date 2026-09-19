@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Send, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
 import { Ticket, TicketCategory, TicketPriority } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
@@ -18,6 +19,7 @@ export const NewTicketForm: React.FC<NewTicketFormProps> = ({
   onResetRecord
 }) => {
   const { currentUser } = useAuth();
+  const { toast } = useToast();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<TicketCategory>('bug');
@@ -27,7 +29,7 @@ export const NewTicketForm: React.FC<NewTicketFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) {
-      alert('Por favor completa el título y la descripción del problema.');
+      toast.warning('Por favor completa el título y la descripción del problema.', 'Campos requeridos');
       return;
     }
 
@@ -72,7 +74,7 @@ export const NewTicketForm: React.FC<NewTicketFormProps> = ({
       setDescription('');
     } catch (err) {
       console.error('Error creando ticket:', err);
-      alert('Hubo un problema al crear el ticket.');
+      toast.error('Hubo un problema al crear el ticket.', 'Error');
     } finally {
       setSubmitting(false);
     }

@@ -34,6 +34,8 @@ import { CommentSection } from './CommentSection';
 import { TicketComment } from '../../types/ticket';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 import { renderStatusIcon } from '../../utils/statusIcons';
+import { useConfirm } from '../../context/ConfirmContext';
+import { useToast } from '../../context/ToastContext';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
@@ -42,6 +44,8 @@ interface TicketDetailModalProps {
 
 export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, onClose }) => {
   const { currentUser, isDev } = useAuth();
+  const { confirm } = useConfirm();
+  const { toast } = useToast();
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
@@ -264,9 +268,21 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                   type="button"
                   onClick={async (e) => {
                     e.stopPropagation();
-                    if (window.confirm(`¿Estás seguro de que deseas eliminar permanentemente el ticket #${ticket.id}?`)) {
-                      await ticketService.deleteTicket(ticket.id);
-                      onClose();
+                    const ok = await confirm({
+                      title: 'Delete Ticket',
+                      message: `Are you sure you want to permanently delete ticket #${ticket.id}? This action cannot be undone.`,
+                      confirmText: 'Delete Ticket',
+                      cancelText: 'Cancel',
+                      type: 'danger'
+                    });
+                    if (ok) {
+                      try {
+                        await ticketService.deleteTicket(ticket.id);
+                        toast.success(`Ticket #${ticket.id} deleted successfully`, 'Ticket Deleted');
+                        onClose();
+                      } catch (err) {
+                        toast.error('Could not delete ticket', 'Error');
+                      }
                     }
                   }}
                   title="Eliminar ticket"

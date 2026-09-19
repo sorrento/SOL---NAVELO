@@ -5,6 +5,7 @@ import { UserManagementModal } from '../admin/UserManagementModal';
 import { userService } from '../../services/userService';
 import { UserProfile } from '../../types/user';
 import { UserAvatar } from '../common/UserAvatar';
+import { APP_VERSION, BUILD_TIME } from '../../config/version';
 
 interface HeaderProps {
   activeView: 'kanban' | 'list';
@@ -71,9 +72,27 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView }) => {
               <TicketIcon size={22} />
             </div>
             <div>
-              <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.025em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                Ticketator
-              </h1>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.025em', margin: 0 }}>
+                  Ticketator
+                </h1>
+                <span
+                  title={`Desplegado: ${BUILD_TIME}`}
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    padding: '0.12rem 0.45rem',
+                    borderRadius: '9999px',
+                    backgroundColor: '#e0f2fe',
+                    color: '#0369a1',
+                    border: '1px solid #bae6fd',
+                    letterSpacing: '0.02em',
+                    lineHeight: '1.2'
+                  }}
+                >
+                  v{APP_VERSION}
+                </span>
+              </div>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
                 AI-Powered Smart Support
               </span>

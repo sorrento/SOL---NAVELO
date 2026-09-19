@@ -13,13 +13,14 @@ import { TicketDetailModal } from './components/ticket-detail/TicketDetailModal'
 import { Ticket } from './types/ticket';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
 import { Sparkles, Inbox } from 'lucide-react';
+import { useToast } from './context/ToastContext';
 
 export function App() {
   const { currentUser, isDev, isApproved, loading } = useAuth();
+  const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [activeDevView, setActiveDevView] = useState<'kanban' | 'list'>('kanban');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const recorder = useScreenRecorder();
   const pip = usePipWidget();
@@ -36,11 +37,6 @@ export function App() {
     return () => unsub();
   }, [selectedTicket?.id]);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
-  };
-
   const handleQuickSaveFromPip = async () => {
     if (!recorder.recordedResult?.blob) return;
     
@@ -48,7 +44,7 @@ export function App() {
     const resultToSave = { ...recorder.recordedResult };
     const ticketId = await ticketService.getNextTicketId();
 
-    showToast(`🚀 Ticket #${ticketId} dispatched to background`);
+    toast.ai(`Ticket #${ticketId} dispatched to background`, 'Auto Dispatched');
 
     // Background processing
     (async () => {
@@ -200,7 +196,7 @@ export function App() {
                 onOpenPip={() => pip.openPip(380, 320)}
                 isPipOpen={pip.isOpen}
                 onTicketCreated={(t) => {
-                  showToast(`Ticket #${t.id} successfully created and analyzed with AI`);
+                  toast.success(`Ticket #${t.id} successfully created and analyzed with AI`, 'Ticket Created');
                   recorder.resetRecording();
                 }}
               />
@@ -281,28 +277,6 @@ export function App() {
           onQuickSave={handleQuickSaveFromPip}
           onClosePip={pip.closePip}
         />
-      )}
-
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div style={{
-          position: 'fixed',
-          bottom: '1.5rem',
-          right: '1.5rem',
-          backgroundColor: '#0f172a',
-          color: 'white',
-          padding: '0.75rem 1.25rem',
-          borderRadius: '8px',
-          boxShadow: 'var(--shadow-lg)',
-          fontSize: '0.875rem',
-          fontWeight: 600,
-          zIndex: 9999,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem'
-        }}>
-          <span>✨</span> {toastMessage}
-        </div>
       )}
     </div>
   );

@@ -1,2 +1,2 @@
-
+- que se envíe con ctrl-enter y lo ponga por ahí
 - dirigir a alguien en particular, lista inteligente o frecuente

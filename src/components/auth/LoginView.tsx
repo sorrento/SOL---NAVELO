@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Ticket, Sparkles, ShieldCheck, Video, ShieldAlert, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { APP_VERSION, BUILD_TIME } from '../../config/version';
 
 export const LoginView: React.FC = () => {
   const { signInWithGoogle, signInWithMicrosoft, loading, isMockMode, toggleMockMode } = useAuth();
@@ -237,9 +238,34 @@ export const LoginView: React.FC = () => {
           Access requires whitelist authorization by the administrator (<strong>brain@npr.cl</strong>).
         </p>
 
+        <div style={{
+          marginTop: '1.25rem',
+          textAlign: 'center',
+          fontSize: '0.72rem',
+          color: '#94a3b8',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '6px'
+        }}>
+          <span>Ticketator</span>
+          <span
+            title={`Build: ${BUILD_TIME}`}
+            style={{
+              padding: '0.1rem 0.4rem',
+              backgroundColor: '#f1f5f9',
+              borderRadius: '6px',
+              fontWeight: 600,
+              color: '#64748b'
+            }}
+          >
+            v{APP_VERSION}
+          </span>
+        </div>
+
         {/* Development only simulation switcher (strictly localhost) */}
         {import.meta.env.DEV && isLocalhost && (
-          <div style={{ marginTop: '2rem', paddingTop: '1.25rem', borderTop: '1px dashed #e2e8f0', textAlign: 'center' }}>
+          <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px dashed #e2e8f0', textAlign: 'center' }}>
             <button
               onClick={() => toggleMockMode(true)}
               style={{

@@ -26,15 +26,9 @@ export const auth = getAuth(app);
 
 // Proveedor de Google
 export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({
-  prompt: 'select_account'
-});
 
 // Proveedor de Microsoft (MS)
 export const microsoftProvider = new OAuthProvider('microsoft.com');
-microsoftProvider.setCustomParameters({
-  prompt: 'select_account'
-});
 microsoftProvider.addScope('email');
 microsoftProvider.addScope('openid');
 microsoftProvider.addScope('profile');

@@ -3,6 +3,8 @@ import { Ticket, STATUS_CONFIG } from '../../types/ticket';
 import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
+import { useConfirm } from '../../context/ConfirmContext';
+import { useToast } from '../../context/ToastContext';
 
 const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   const [imgError, setImgError] = useState(false);
@@ -119,10 +121,25 @@ interface UserTicketListProps {
 }
 
 export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelectTicket }) => {
+  const { confirm } = useConfirm();
+  const { toast } = useToast();
+
   const handleDelete = async (e: React.MouseEvent, ticketId: string) => {
     e.stopPropagation();
-    if (window.confirm(`Are you sure you want to delete ticket #${ticketId}?`)) {
-      await ticketService.deleteTicket(ticketId);
+    const ok = await confirm({
+      title: 'Delete Ticket',
+      message: `Are you sure you want to permanently delete ticket #${ticketId}? This action cannot be undone.`,
+      confirmText: 'Delete Ticket',
+      cancelText: 'Cancel',
+      type: 'danger'
+    });
+    if (ok) {
+      try {
+        await ticketService.deleteTicket(ticketId);
+        toast.success(`Ticket #${ticketId} deleted successfully`, 'Ticket Deleted');
+      } catch (err) {
+        toast.error('Could not delete ticket', 'Error');
+      }
     }
   };
 

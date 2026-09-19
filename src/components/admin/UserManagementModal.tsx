@@ -17,6 +17,8 @@ import {
   UserPlus
 } from 'lucide-react';
 import { UserAvatar } from '../common/UserAvatar';
+import { useConfirm } from '../../context/ConfirmContext';
+import { useToast } from '../../context/ToastContext';
 
 interface UserManagementModalProps {
   isOpen: boolean;
@@ -24,6 +26,8 @@ interface UserManagementModalProps {
 }
 
 export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClose }) => {
+  const { confirm } = useConfirm();
+  const { toast } = useToast();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected'>('approved');
   const [searchTerm, setSearchTerm] = useState('');
@@ -126,11 +130,20 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
   };
 
   const handleReject = async (uid: string) => {
-    if (confirm('Are you sure you want to reject or revoke access for this user?')) {
+    const ok = await confirm({
+      title: 'Reject User Access',
+      message: 'Are you sure you want to reject or revoke access for this user?',
+      confirmText: 'Revoke Access',
+      cancelText: 'Cancel',
+      type: 'danger'
+    });
+    if (ok) {
       try {
         await userService.rejectUser(uid);
+        toast.info('User access status updated', 'Access Revoked');
       } catch (err) {
         console.error('Error rejecting user:', err);
+        toast.error('Failed to update user status', 'Error');
       }
     }
   };

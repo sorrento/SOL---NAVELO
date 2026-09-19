@@ -3,6 +3,8 @@ import {
   signInWithPopup,
   signOut as firebaseSignOut,
   onAuthStateChanged,
+  setPersistence,
+  browserLocalPersistence,
   User as FirebaseUser
 } from 'firebase/auth';
 import { auth, googleProvider, microsoftProvider } from '../config/firebase';
@@ -109,6 +111,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithGoogle = async () => {
     try {
       setLoading(true);
+      // Garantizar persistencia local en el almacenamiento del navegador
+      await setPersistence(auth, browserLocalPersistence);
       const res = await signInWithPopup(auth, googleProvider);
       if (res.user) {
         setFirebaseUser(res.user);
@@ -135,6 +139,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithMicrosoft = async () => {
     try {
       setLoading(true);
+      // Garantizar persistencia local en el almacenamiento del navegador
+      await setPersistence(auth, browserLocalPersistence);
       const res = await signInWithPopup(auth, microsoftProvider);
       if (res.user) {
         setFirebaseUser(res.user);

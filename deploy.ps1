@@ -68,7 +68,9 @@ if ($OnlyHosting) {
 }
 
 if ($LASTEXITCODE -eq 0) {
+  $appVersion = "v" + (Get-Content -Raw "package.json" | ConvertFrom-Json).version
   Write-Host "`n🎉 ¡DESPLIEGUE COMPLETADO CON ÉXITO!" -ForegroundColor Green
+  Write-Host "🏷️  Versión Desplegada: $appVersion" -ForegroundColor Magenta
   Write-Host "🌐 URL de Producción: https://ticketator.web.app" -ForegroundColor Cyan
 } else {
   Write-Host "`n❌ Ocurrió un problema durante el despliegue." -ForegroundColor Red

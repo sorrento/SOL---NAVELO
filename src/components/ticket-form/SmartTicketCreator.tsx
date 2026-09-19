@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
 import { Ticket, TicketAttachment } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
@@ -50,6 +51,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   onTicketCreated
 }) => {
   const { currentUser } = useAuth();
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'screen' | 'note'>('screen');
 
   // Common state
@@ -194,7 +196,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       }, 1000);
     } catch (err) {
       console.error('Error accessing microphone:', err);
-      alert('Could not access microphone for voice dictation.');
+      toast.error('Could not access microphone for voice dictation.', 'Microphone Permission');
     }
   };
 
@@ -299,17 +301,17 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       setAttachments([]);
     } catch (err) {
       console.error('Error creating ticket from clip:', err);
-      alert('An error occurred while submitting the clip.');
+      toast.error('An error occurred while submitting the screen clip.', 'Submission Error');
     } finally {
       setSubmitting(false);
     }
   };
 
   // Submit from Note / Screenshots / Voice
-  const handleSubmitNoteMode = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmitNoteMode = async (e?: React.FormEvent | React.KeyboardEvent) => {
+    if (e) e.preventDefault();
     if (!inputText.trim() && attachments.length === 0 && !voiceAudioBlob) {
-      alert('Please enter a note, dictate voice, or attach screenshots to create the ticket.');
+      toast.warning('Please enter a note, dictate voice, or attach screenshots to create the ticket.', 'Empty Note');
       return;
     }
 
@@ -330,7 +332,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
       const newTicket: Ticket = {
         id: ticketId,
-        title: 'Analyzing note with Gemini...',
+        title: 'Analyzing note with AI...',
         description: 'Processing text, screenshots, and audio with Gemini in backend...',
         rawInputText: inputText.trim(),
         transcription: inputText.trim(),
@@ -359,7 +361,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       removeVoiceAudio();
     } catch (err) {
       console.error('Error creating smart ticket:', err);
-      alert('An error occurred while processing the ticket.');
+      toast.error('An error occurred while processing the ticket.', 'Creation Failed');
     } finally {
       setSubmitting(false);
     }
@@ -775,6 +777,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               placeholder="Describe what is happening or use the voice dictation above. AI will infer the title, category, and priority..."
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  if (!submitting && (inputText.trim() || attachments.length > 0 || voiceAudioBlob)) {
+                    handleSubmitNoteMode(e);
+                  }
+                }
+              }}
               style={{ width: '100%', resize: 'vertical', minHeight: '80px', paddingRight: '2rem' }}
             />
 
@@ -804,6 +814,12 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                 <Trash2 size={14} />
               </button>
             )}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-0.35rem', marginBottom: '0.1rem' }}>
+            <span style={{ fontSize: '0.75rem', color: '#94a3b8', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              Press <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '1px 5px', fontSize: '0.7rem', color: '#64748b', fontFamily: 'inherit' }}>Ctrl</kbd> + <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '1px 5px', fontSize: '0.7rem', color: '#64748b', fontFamily: 'inherit' }}>Enter</kbd> to submit
+            </span>
           </div>
 
           {/* Dropzone */}

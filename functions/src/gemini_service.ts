@@ -2,7 +2,7 @@ import { GoogleGenerativeAI, Part } from '@google/generative-ai';
 import { buildTriagePrompt } from './prompts';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
-const configuredModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 export interface AIAnalysisResult {
   title: string;
@@ -45,17 +45,19 @@ export async function processTicketWithGemini(params: {
   attachments?: Array<{ url: string; type?: string }>;
   knownCompanies?: string[];
 }): Promise<AIAnalysisResult> {
-  // Modelo configurado por variable de entorno con fallback de seguridad
+  // Modelos candidatos compatibles con las nuevas claves de Google Generative AI
   const modelCandidates = [
     configuredModel,
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash-latest'
-  ].filter((val, idx, arr) => arr.indexOf(val) === idx); // Quitar duplicados
+    'gemini-3.7-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite'
+  ].filter((val, idx, arr) => arr.indexOf(val) === idx);
 
   if (!apiKey) {
     console.log('⚠️ GEMINI_API_KEY not configured. Generating fallback structured data.');
-    const fallbackTitle = params.rawText 
+    const fallbackTitle = params.rawText
       ? params.rawText.slice(0, 50) + (params.rawText.length > 50 ? '...' : '')
       : 'Reported issue with multimedia evidence';
 
@@ -109,7 +111,7 @@ export async function processTicketWithGemini(params: {
     try {
       console.log(`🧠 Invoking ${modelName} with ${imageParts.length} images...`);
       const model = genAI.getGenerativeModel({ model: modelName });
-      
+
       const contents = imageParts.length > 0 ? [prompt, ...imageParts] : prompt;
       const result = await model.generateContent(contents);
       const response = await result.response;

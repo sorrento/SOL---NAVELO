@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { globalToast } from '../context/ToastContext';
 
 export function usePipWidget() {
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
@@ -11,7 +12,7 @@ export function usePipWidget() {
 
   const openPip = useCallback(async (width = 380, height = 320) => {
     if (!('documentPictureInPicture' in window)) {
-      alert('Your browser does not support Document Picture-in-Picture. Updated Google Chrome or Edge is recommended.');
+      globalToast.warning('Your browser does not support Document Picture-in-Picture. Updated Google Chrome or Edge is recommended.', 'PiP Not Supported');
       return;
     }
 

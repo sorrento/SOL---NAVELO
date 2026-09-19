@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Clock, Mail, LogOut, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { DEV_ADMIN_EMAIL } from '../../types/user';
+import { APP_VERSION, BUILD_TIME } from '../../config/version';
 
 export const PendingApprovalView: React.FC = () => {
   const { currentUser, signOut } = useAuth();
@@ -125,6 +126,31 @@ export const PendingApprovalView: React.FC = () => {
           >
             <LogOut size={16} /> Sign Out
           </button>
+        </div>
+
+        <div style={{
+          marginTop: '1.75rem',
+          textAlign: 'center',
+          fontSize: '0.72rem',
+          color: '#94a3b8',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '6px'
+        }}>
+          <span>Ticketator</span>
+          <span
+            title={`Build: ${BUILD_TIME}`}
+            style={{
+              padding: '0.1rem 0.4rem',
+              backgroundColor: '#f1f5f9',
+              borderRadius: '6px',
+              fontWeight: 600,
+              color: '#64748b'
+            }}
+          >
+            v{APP_VERSION}
+          </span>
         </div>
       </div>
     </div>

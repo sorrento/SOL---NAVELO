@@ -23,8 +23,10 @@ export interface TicketComment {
   ticketId: string;
   authorId: string;
   authorName: string;
+  authorEmail?: string;
   authorRole: 'user' | 'dev';
   content: string; // Markdown
+  attachments?: TicketAttachment[];
   statusChange?: {
     from: TicketStatus;
     to: TicketStatus;
@@ -81,6 +83,15 @@ export interface Ticket {
   aiProcessed?: boolean;
   aiModel?: string;
   
+  // Activity tracking & Actors
+  lastActorRole?: 'user' | 'dev';
+  lastActorName?: string;
+  lastActorEmail?: string;
+  lastActivityAt?: string;
+  lastActivityType?: 'created' | 'comment' | 'status_change';
+  lastUpdatedByEmail?: string;
+  statusChangeCommentId?: string;
+
   // Metadata
   commentCount?: number;
   createdAt: string;

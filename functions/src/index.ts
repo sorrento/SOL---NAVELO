@@ -228,7 +228,7 @@ export const ticketator_processTicketHttp = functions.https.onRequest(async (req
   }
 });
 
-// Trigger 3: Ticket Status Updated (Notifies both dev team and author)
+// Trigger 3: Ticket Status Updated (Notifies dev team and author, excluding the actor)
 export const ticketator_onTicketUpdated = functions
   .firestore
   .database('ticketator')
@@ -241,8 +241,19 @@ export const ticketator_onTicketUpdated = functions
     if (before.status !== after.status) {
       console.log(`🔄 [Ticketator] Ticket #${ticketId} status changed: ${before.status} -> ${after.status}`);
       
+      // Si el cambio de estado viene acompañado de un comentario, el trigger de comentarios enviará el email unificado
+      if (after.statusChangeCommentId) {
+        console.log(`ℹ️ [Ticketator] Status change bundled with comment #${after.statusChangeCommentId}, skipping standalone status email.`);
+        return;
+      }
+
       const devEmails = await getDevEmails();
-      const recipients = Array.from(new Set([...devEmails, after.authorEmail].filter(Boolean)));
+      const actorEmail = (after.lastUpdatedByEmail || after.statusChangedByEmail || '').toLowerCase().trim();
+      const recipients = Array.from(
+        new Set([...devEmails, after.authorEmail].filter(e => Boolean(e) && e.toLowerCase().trim() !== actorEmail))
+      );
+
+      if (recipients.length === 0) return;
 
       await sendEmailNotification(
         recipients,
@@ -260,6 +271,7 @@ export const ticketator_onTicketUpdated = functions
               <strong style="font-size: 16px; color: #7c3aed; background: #f5f3ff; padding: 6px 14px; border-radius: 6px; border: 1px solid #ddd6fe;">${formatStatusName(after.status)}</strong>
             </div>
 
+            <p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Updated by:</strong> ${after.lastActorName || 'Team Member'}</p>
             <p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Author:</strong> ${after.authorName || 'User'} (${after.authorEmail})</p>
             ${after.companyName ? `<p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Organization / App:</strong> ${after.companyName}</p>` : ''}
 
@@ -277,7 +289,7 @@ export const ticketator_onTicketUpdated = functions
     }
   });
 
-// Trigger 4: Comment Created (Notifies user if dev commented, or dev team if user commented)
+// Trigger 4: Comment Created (Notifies user if dev commented, or dev team if user commented; excluding author)
 export const ticketator_onCommentCreated = functions
   .firestore
   .database('ticketator')
@@ -291,34 +303,63 @@ export const ticketator_onCommentCreated = functions
     const ticket = ticketDoc.data()!;
 
     const isDevAuthor = comment.authorRole === 'dev';
-    let recipients: string[] = [];
+    let rawRecipients: string[] = [];
 
     if (isDevAuthor) {
       // Dev commented -> notify ticket author
-      if (ticket.authorEmail) recipients.push(ticket.authorEmail);
+      if (ticket.authorEmail) rawRecipients.push(ticket.authorEmail);
     } else {
       // User commented -> notify dev team
       const devEmails = await getDevEmails();
-      recipients.push(...devEmails);
+      rawRecipients.push(...devEmails);
     }
+
+    const commentActorEmail = (comment.authorEmail || '').toLowerCase().trim();
+    const recipients = Array.from(
+      new Set(rawRecipients.filter(e => Boolean(e) && e.toLowerCase().trim() !== commentActorEmail))
+    );
 
     if (recipients.length === 0) return;
 
+    const hasStatusChange = Boolean(comment.statusChange);
+    const subject = hasStatusChange
+      ? `[Ticketator] 🔄 [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
+      : `[Ticketator] 💬 New comment on #${ticketId}: ${ticket.title || ''}`;
+
     await sendEmailNotification(
       recipients,
-      `[Ticketator] 💬 New comment on #${ticketId}: ${ticket.title || ''}`,
+      subject,
       `
         <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
-          <div style="border-bottom: 2px solid #6366f1; padding-bottom: 12px; margin-bottom: 16px;">
-            <h2 style="color: #4f46e5; margin: 0; font-size: 20px;">💬 New Comment on Ticket #${ticketId}</h2>
+          <div style="border-bottom: 2px solid ${hasStatusChange ? '#7c3aed' : '#6366f1'}; padding-bottom: 12px; margin-bottom: 16px;">
+            <h2 style="color: ${hasStatusChange ? '#7c3aed' : '#4f46e5'}; margin: 0; font-size: 20px;">
+              ${hasStatusChange ? '🔄 Ticket Status Update & Response' : '💬 New Comment on Ticket'} #${ticketId}
+            </h2>
           </div>
 
           <p style="font-size: 14px; margin: 6px 0;"><strong>Ticket:</strong> ${ticket.title}</p>
           <p style="font-size: 14px; margin: 6px 0;"><strong>Author:</strong> ${comment.authorName} <span style="font-size: 12px; color: #6366f1; background: #eef2ff; padding: 2px 6px; border-radius: 4px; font-weight: bold;">${isDevAuthor ? 'DEV TEAM' : 'USER'}</span></p>
 
-          <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #6366f1; border-radius: 4px; margin: 16px 0; line-height: 1.5; color: #1e293b;">
+          ${hasStatusChange ? `
+            <div style="background: #f5f3ff; padding: 12px 16px; border-radius: 8px; border: 1px solid #ddd6fe; margin: 14px 0; text-align: center;">
+              <span style="font-size: 14px; color: #64748b; text-decoration: line-through; margin-right: 10px;">${formatStatusName(comment.statusChange.from)}</span>
+              <span style="font-size: 16px; margin-right: 10px;">➡️</span>
+              <strong style="font-size: 15px; color: #7c3aed; background: #ffffff; padding: 4px 10px; border-radius: 6px; border: 1px solid #c4b5fd;">${formatStatusName(comment.statusChange.to)}</strong>
+            </div>
+          ` : ''}
+
+          <div style="background: #f8fafc; padding: 14px; border-left: 4px solid ${hasStatusChange ? '#7c3aed' : '#6366f1'}; border-radius: 4px; margin: 16px 0; line-height: 1.5; color: #1e293b;">
             ${comment.content}
           </div>
+
+          ${comment.attachments && comment.attachments.length > 0 ? `
+            <div style="margin-top: 12px; font-size: 13px; color: #475569;">
+              <strong>📎 Attached Files (${comment.attachments.length}):</strong>
+              <ul style="margin: 6px 0; padding-left: 20px;">
+                ${comment.attachments.map((a: any) => `<li><a href="${a.url}" target="_blank" style="color: #0284c7; text-decoration: underline;">${a.name}</a></li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
 
           <div style="text-align: center; margin-top: 20px;">
             <a href="https://ticketator.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">

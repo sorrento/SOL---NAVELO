@@ -2,6 +2,8 @@
 
 Plataforma moderna y ágil de reporte y gestión de tickets técnicos con **grabación rápida de clips de pantalla de 10 segundos**, widget flotante **Always-on-Top (Document Picture-in-Picture)**, **tablero Kanban interactivo**, comentarios en **Markdown** y notificaciones por email vía **Resend**.
 
+![alt text](image.png)
+
 ---
 
 ## 🌟 Características Principales

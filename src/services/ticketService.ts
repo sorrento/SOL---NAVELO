@@ -165,8 +165,19 @@ export const ticketService = {
 
   // 4. Crear Ticket
   async createTicket(ticket: Ticket): Promise<void> {
+    const now = new Date().toISOString();
+    const enrichedTicket: Ticket = {
+      ...ticket,
+      lastActorRole: ticket.lastActorRole || 'user',
+      lastActorName: ticket.lastActorName || ticket.authorName,
+      lastActorEmail: ticket.lastActorEmail || ticket.authorEmail,
+      lastActivityAt: ticket.lastActivityAt || ticket.createdAt || now,
+      lastActivityType: ticket.lastActivityType || 'created',
+      lastUpdatedByEmail: ticket.lastUpdatedByEmail || ticket.authorEmail,
+    };
+
     // Sanitizar objeto: Firestore rechaza campos con valor 'undefined'
-    const sanitizedTicket = JSON.parse(JSON.stringify(ticket));
+    const sanitizedTicket = JSON.parse(JSON.stringify(enrichedTicket));
 
     if (isFirebaseOnline) {
       try {
@@ -204,8 +215,6 @@ export const ticketService = {
       console.log('ℹ️ La Cloud Function se ejecutará mediante el trigger nativo de Firestore');
     }
   },
-
-
 
   // 5. Suscribirse a Tickets en Tiempo Real
   subscribeTickets(callback: (tickets: Ticket[]) => void): () => void {
@@ -258,17 +267,29 @@ export const ticketService = {
     }
   },
 
-
   // 7. Actualizar Estado de Ticket
-
-  async updateTicketStatus(ticketId: string, newStatus: TicketStatus, changedBy: string): Promise<void> {
+  async updateTicketStatus(
+    ticketId: string, 
+    newStatus: TicketStatus, 
+    actor: string | { id: string; name: string; email?: string; role: 'user' | 'dev' }
+  ): Promise<void> {
     const updatedAt = new Date().toISOString();
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const actorName = typeof actor === 'string' ? (actor === 'dev_1' ? 'Tech Lead' : 'Usuario') : actor.name;
+    const actorRole = typeof actor === 'string' ? (actor === 'dev_1' ? 'dev' : 'user') : actor.role;
+    const actorEmail = typeof actor === 'string' ? undefined : actor.email;
 
     if (isFirebaseOnline) {
       try {
         const docRef = doc(db, 'tickets', ticketId);
         await updateDoc(docRef, {
           status: newStatus,
+          lastActorRole: actorRole,
+          lastActorName: actorName,
+          lastActorEmail: actorEmail || null,
+          lastActivityAt: updatedAt,
+          lastActivityType: 'status_change',
+          lastUpdatedByEmail: actorEmail || null,
           updatedAt
         });
         return;
@@ -282,15 +303,22 @@ export const ticketService = {
     if (idx !== -1) {
       const oldStatus = tickets[idx].status;
       tickets[idx].status = newStatus;
+      tickets[idx].lastActorRole = actorRole;
+      tickets[idx].lastActorName = actorName;
+      tickets[idx].lastActorEmail = actorEmail;
+      tickets[idx].lastActivityAt = updatedAt;
+      tickets[idx].lastActivityType = 'status_change';
+      tickets[idx].lastUpdatedByEmail = actorEmail;
       tickets[idx].updatedAt = updatedAt;
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
 
       await this.addComment({
         id: `cmt_${Date.now()}`,
         ticketId,
-        authorId: changedBy,
-        authorName: changedBy === 'dev_1' ? 'Tech Lead' : 'Usuario',
-        authorRole: changedBy === 'dev_1' ? 'dev' : 'user',
+        authorId: actorId,
+        authorName: actorName,
+        authorEmail: actorEmail,
+        authorRole: actorRole,
         content: `Cambió el estado del ticket a **${newStatus.toUpperCase()}**`,
         statusChange: { from: oldStatus, to: newStatus },
         createdAt: updatedAt
@@ -300,12 +328,34 @@ export const ticketService = {
     }
   },
 
-  // 7. Comentarios
-  async addComment(comment: TicketComment): Promise<void> {
+  // 8. Comentarios (con soporte opcional de cambio de estado atómico)
+  async addComment(comment: TicketComment, newStatus?: TicketStatus): Promise<void> {
+    const sanitizedComment = JSON.parse(JSON.stringify(comment));
+    const now = comment.createdAt || new Date().toISOString();
+
     if (isFirebaseOnline) {
       try {
         const commentsRef = collection(db, 'tickets', comment.ticketId, 'comments');
-        await addDoc(commentsRef, comment);
+        await addDoc(commentsRef, sanitizedComment);
+
+        // Actualizar datos del ticket principal
+        const ticketRef = doc(db, 'tickets', comment.ticketId);
+        const updateData: any = {
+          lastActorRole: comment.authorRole,
+          lastActorName: comment.authorName,
+          lastActorEmail: comment.authorEmail || null,
+          lastActivityAt: now,
+          lastActivityType: newStatus ? 'status_change' : 'comment',
+          lastUpdatedByEmail: comment.authorEmail || null,
+          updatedAt: now
+        };
+
+        if (newStatus) {
+          updateData.status = newStatus;
+          updateData.statusChangeCommentId = comment.id;
+        }
+
+        await updateDoc(ticketRef, updateData);
         return;
       } catch (e) {
         console.warn('Error Firestore addComment:', e);
@@ -313,8 +363,28 @@ export const ticketService = {
     }
 
     const comments = this.getLocalComments(comment.ticketId);
-    comments.push(comment);
+    comments.push(sanitizedComment);
     localStorage.setItem(`${LOCAL_COMMENTS_KEY}_${comment.ticketId}`, JSON.stringify(comments));
+
+    const tickets = this.getLocalTickets();
+    const tIdx = tickets.findIndex(t => t.id === comment.ticketId);
+    if (tIdx !== -1) {
+      if (newStatus) {
+        tickets[tIdx].status = newStatus;
+        tickets[tIdx].statusChangeCommentId = comment.id;
+      }
+      tickets[tIdx].commentCount = (tickets[tIdx].commentCount || 0) + 1;
+      tickets[tIdx].lastActorRole = comment.authorRole;
+      tickets[tIdx].lastActorName = comment.authorName;
+      tickets[tIdx].lastActorEmail = comment.authorEmail;
+      tickets[tIdx].lastActivityAt = now;
+      tickets[tIdx].lastActivityType = newStatus ? 'status_change' : 'comment';
+      tickets[tIdx].lastUpdatedByEmail = comment.authorEmail;
+      tickets[tIdx].updatedAt = now;
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+      window.dispatchEvent(new Event('ticketator_storage_updated'));
+    }
+
     window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId: comment.ticketId } }));
   },
 

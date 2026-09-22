@@ -1,13 +1,31 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Send, Eye, Edit3, MessageSquare, Code, User, X, HelpCircle } from 'lucide-react';
+import { 
+  Send, 
+  Eye, 
+  Edit3, 
+  MessageSquare, 
+  Code, 
+  User, 
+  X, 
+  Paperclip, 
+  FileText, 
+  Image as ImageIcon, 
+  Download, 
+  ArrowRight,
+  Sparkles,
+  CheckCircle2,
+  ZoomIn
+} from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
-import { TicketComment } from '../../types/ticket';
+import { TicketComment, TicketAttachment, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
 import { emailService } from '../../services/emailService';
 import { Ticket } from '../../types/ticket';
+import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
+import { renderStatusIcon } from '../../utils/statusIcons';
 
 interface CommentSectionProps {
   ticket: Ticket;
@@ -15,80 +33,126 @@ interface CommentSectionProps {
 }
 
 export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isDev } = useAuth();
   const [content, setContent] = useState('');
+  const [selectedStatus, setSelectedStatus] = useState<TicketStatus | 'keep'>('keep');
   const [isPreview, setIsPreview] = useState(false);
   const [showMdModal, setShowMdModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
+  const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!content.trim()) return;
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Handle image paste from clipboard
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (e.clipboardData && e.clipboardData.files.length > 0) {
+      const pastedFiles = Array.from(e.clipboardData.files);
+      setSelectedFiles(prev => [...prev, ...pastedFiles]);
+    }
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const filesArray = Array.from(e.target.files);
+      setSelectedFiles(prev => [...prev, ...filesArray]);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveFile = (index: number) => {
+    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleOpenLightbox = (commentAttachments: TicketAttachment[], clickedIndex: number) => {
+    const images: LightboxImage[] = commentAttachments
+      .filter(a => a.type.startsWith('image/'))
+      .map(a => ({ url: a.url, name: a.name, size: a.size }));
+    
+    setLightboxImages(images);
+    setActiveImageIndex(clickedIndex);
+  };
+
+  const handleSend = async (e?: React.FormEvent | React.KeyboardEvent) => {
+    if (e) e.preventDefault();
+    if (!content.trim() && selectedFiles.length === 0) return;
+    if (submitting) return;
 
     setSubmitting(true);
     try {
+      // 1. Upload any selected attachments
+      const uploadedAttachments: TicketAttachment[] = [];
+      for (const file of selectedFiles) {
+        try {
+          const res = await ticketService.uploadAttachment(ticket.id, file);
+          uploadedAttachments.push({
+            id: `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            name: res.name,
+            url: res.url,
+            storagePath: res.storagePath,
+            type: res.type,
+            size: res.size
+          });
+        } catch (uploadErr) {
+          console.error('Error uploading comment attachment:', uploadErr);
+        }
+      }
+
+      const isStatusChanging = selectedStatus !== 'keep' && selectedStatus !== ticket.status;
+      const targetStatus = isStatusChanging ? (selectedStatus as TicketStatus) : undefined;
+
       const newComment: TicketComment = {
         id: `cmt_${Date.now()}`,
         ticketId: ticket.id,
         authorId: currentUser.id,
         authorName: currentUser.name,
+        authorEmail: currentUser.email,
         authorRole: currentUser.role,
-        content,
+        content: content.trim() || (uploadedAttachments.length > 0 ? '_[Archivos adjuntos]_' : ''),
+        attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
+        statusChange: targetStatus ? { from: ticket.status, to: targetStatus } : undefined,
         createdAt: new Date().toISOString()
       };
 
-      await ticketService.addComment(newComment);
+      // 2. Save comment (and optionally update status atomically)
+      await ticketService.addComment(newComment, targetStatus);
       await emailService.notifyNewComment(ticket, newComment);
 
       setContent('');
+      setSelectedFiles([]);
+      setSelectedStatus('keep');
       setIsPreview(false);
-    } catch (e) {
-      console.error('Error sending comment:', e);
+    } catch (err) {
+      console.error('Error sending comment:', err);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      handleSend(e);
     }
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-        <MessageSquare size={14} color="var(--primary)" /> Conversation Thread ({comments.length})
+        <MessageSquare size={14} color="var(--primary)" /> Hilo de Conversación ({comments.length})
       </h3>
 
       {/* Comment List */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '320px', overflowY: 'auto', paddingRight: '0.5rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '340px', overflowY: 'auto', paddingRight: '0.5rem' }}>
         {comments.length === 0 ? (
-          <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem' }}>
-            No comments yet. Write the first one below.
+          <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1.5rem', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px dashed #e2e8f0' }}>
+            No hay comentarios aún. Escribe el primero a continuación.
           </div>
         ) : (
           comments.map((cmt) => {
             const isMe = cmt.authorId === currentUser.id;
-            const isStatusChange = !!cmt.statusChange;
-
-            if (isStatusChange) {
-              return (
-                <div key={cmt.id} style={{
-                  padding: '0.5rem 0.75rem',
-                  backgroundColor: '#f8fafc',
-                  border: '1px dashed #cbd5e1',
-                  borderRadius: '6px',
-                  fontSize: '0.8rem',
-                  color: '#475569',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem'
-                }}>
-                  <Code size={14} />
-                  <div className="markdown-body">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{cmt.content}</ReactMarkdown>
-                  </div>
-                  <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: '#94a3b8' }}>
-                    {new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
-              );
-            }
+            const hasStatusChange = Boolean(cmt.statusChange);
 
             return (
               <div
@@ -99,72 +163,304 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                   backgroundColor: cmt.authorRole === 'dev' ? '#f5f3ff' : '#f8fafc',
                   border: `1px solid ${cmt.authorRole === 'dev' ? '#ddd6fe' : '#e2e8f0'}`,
                   alignSelf: isMe ? 'flex-end' : 'flex-start',
-                  maxWidth: '90%'
+                  maxWidth: '92%',
+                  width: 'fit-content',
+                  minWidth: '260px'
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '1rem' }}>
+                {/* Header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '1rem', flexWrap: 'wrap' }}>
                   <span style={{ fontWeight: 700, fontSize: '0.8rem', color: cmt.authorRole === 'dev' ? '#6d28d9' : '#0369a1', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <User size={12} /> {cmt.authorName} {isMe ? '(You)' : ''}
+                    <User size={12} /> {cmt.authorName} {isMe ? '(Tú)' : ''}
+                    <span style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 800,
+                      backgroundColor: cmt.authorRole === 'dev' ? '#ede9fe' : '#e0f2fe',
+                      color: cmt.authorRole === 'dev' ? '#5b21b6' : '#0369a1',
+                      padding: '1px 5px',
+                      borderRadius: '3px',
+                      textTransform: 'uppercase'
+                    }}>
+                      {cmt.authorRole === 'dev' ? 'DEV' : 'USUARIO'}
+                    </span>
                   </span>
                   <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
                     {new Date(cmt.createdAt).toLocaleDateString()} {new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
 
-                <div className="markdown-body">
+                {/* Status Change Badge inside comment */}
+                {hasStatusChange && cmt.statusChange && (
+                  <div style={{
+                    margin: '0.35rem 0 0.5rem 0',
+                    padding: '0.35rem 0.6rem',
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #ddd6fe',
+                    borderRadius: '6px',
+                    fontSize: '0.75rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    color: '#475569'
+                  }}>
+                    <span style={{ textDecoration: 'line-through', color: '#94a3b8' }}>
+                      {STATUS_CONFIG[cmt.statusChange.from]?.label || cmt.statusChange.from}
+                    </span>
+                    <ArrowRight size={12} color="#7c3aed" />
+                    <span style={{
+                      fontWeight: 700,
+                      color: STATUS_CONFIG[cmt.statusChange.to]?.color || '#7c3aed',
+                      backgroundColor: STATUS_CONFIG[cmt.statusChange.to]?.bg || '#f5f3ff',
+                      padding: '1px 6px',
+                      borderRadius: '4px',
+                      border: `1px solid ${STATUS_CONFIG[cmt.statusChange.to]?.border || '#ddd6fe'}`,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '3px'
+                    }}>
+                      {renderStatusIcon(cmt.statusChange.to, 11)}
+                      {STATUS_CONFIG[cmt.statusChange.to]?.label || cmt.statusChange.to}
+                    </span>
+                  </div>
+                )}
+
+                {/* Comment Markdown Body */}
+                <div className="markdown-body" style={{ fontSize: '0.85rem', lineHeight: '1.45', wordBreak: 'break-word' }}>
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {cmt.content}
                   </ReactMarkdown>
                 </div>
+
+                {/* Comment Attachments */}
+                {cmt.attachments && cmt.attachments.length > 0 && (
+                  <div style={{ marginTop: '0.6rem', borderTop: '1px solid rgba(0,0,0,0.06)', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Paperclip size={11} /> Adjuntos ({cmt.attachments.length}):
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      {cmt.attachments.map((att, attIdx) => {
+                        const isImage = att.type.startsWith('image/');
+                        if (isImage) {
+                          return (
+                            <div
+                              key={att.id || attIdx}
+                              onClick={() => handleOpenLightbox(cmt.attachments!, attIdx)}
+                              style={{
+                                width: '70px',
+                                height: '70px',
+                                borderRadius: '6px',
+                                overflow: 'hidden',
+                                border: '1px solid #cbd5e1',
+                                position: 'relative',
+                                cursor: 'pointer',
+                                backgroundColor: '#0f172a'
+                              }}
+                              title="Click para ampliar"
+                            >
+                              <img
+                                src={att.url}
+                                alt={att.name}
+                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              />
+                              <div style={{
+                                position: 'absolute',
+                                inset: 0,
+                                backgroundColor: 'rgba(0,0,0,0.25)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                opacity: 0,
+                                transition: 'opacity 0.15s'
+                              }}
+                              onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
+                              onMouseLeave={(e) => (e.currentTarget.style.opacity = '0')}
+                              >
+                                <ZoomIn size={14} color="#ffffff" />
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <a
+                            key={att.id || attIdx}
+                            href={att.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={att.name}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '0.25rem 0.5rem',
+                              backgroundColor: '#ffffff',
+                              border: '1px solid #cbd5e1',
+                              borderRadius: '4px',
+                              fontSize: '0.75rem',
+                              color: '#0284c7',
+                              textDecoration: 'none',
+                              maxWidth: '200px'
+                            }}
+                          >
+                            <FileText size={12} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {att.name}
+                            </span>
+                            <Download size={11} color="#64748b" style={{ flexShrink: 0 }} />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })
         )}
       </div>
 
-      {/* Markdown Editor */}
+      {/* Markdown & Comment Editor */}
       <form onSubmit={handleSend} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <button
-            type="button"
-            onClick={() => setShowMdModal(true)}
-            title="View Markdown format guide"
-            style={{
-              background: 'none',
-              border: '1px solid var(--border)',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: 'var(--text-muted)',
-              padding: '2px 6px',
-              lineHeight: 1,
-              transition: 'all 0.15s ease'
-            }}
-          >
-            md
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsPreview(!isPreview)}
-            title={isPreview ? "Edit comment" : "Preview"}
-            style={{
-              background: isPreview ? '#e0f2fe' : 'none',
-              border: '1px solid var(--border)',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              padding: '4px 6px',
-              color: isPreview ? 'var(--primary)' : 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            {isPreview ? <Edit3 size={14} /> : <Eye size={14} />}
-          </button>
+        {/* Editor Controls Bar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <button
+              type="button"
+              onClick={() => setShowMdModal(true)}
+              title="Ver guía de formato Markdown"
+              style={{
+                background: 'none',
+                border: '1px solid var(--border)',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                color: 'var(--text-muted)',
+                padding: '3px 6px',
+                lineHeight: 1,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              md
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsPreview(!isPreview)}
+              title={isPreview ? "Editar comentario" : "Previsualizar Markdown"}
+              style={{
+                background: isPreview ? '#e0f2fe' : 'none',
+                border: '1px solid var(--border)',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                padding: '4px 6px',
+                color: isPreview ? 'var(--primary)' : 'var(--text-muted)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              {isPreview ? <Edit3 size={13} /> : <Eye size={13} />}
+            </button>
+
+            {/* Attach File Button */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              multiple
+              style={{ display: 'none' }}
+              onChange={handleFileSelect}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Adjuntar archivo o imagen (también puedes pegar con Ctrl+V)"
+              style={{
+                background: selectedFiles.length > 0 ? '#f0fdf4' : 'none',
+                border: selectedFiles.length > 0 ? '1px solid #86efac' : '1px solid var(--border)',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                padding: '3px 7px',
+                color: selectedFiles.length > 0 ? '#16a34a' : 'var(--text-muted)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Paperclip size={13} />
+              <span>Adjuntar{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ''}</span>
+            </button>
+          </div>
+
+          {/* Quick status change dropdown with comment */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+              Cambiar estado a:
+            </span>
+            <select
+              value={selectedStatus}
+              onChange={(e) => setSelectedStatus(e.target.value as TicketStatus | 'keep')}
+              style={{
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                padding: '3px 8px',
+                borderRadius: '6px',
+                border: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '1px solid #7c3aed' : '1px solid var(--border)',
+                backgroundColor: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#f5f3ff' : '#ffffff',
+                color: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#6d28d9' : 'var(--text-main)',
+                cursor: 'pointer',
+                outline: 'none'
+              }}
+            >
+              <option value="keep">Mantener ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
+              <option value="abierto">Abierto (Open)</option>
+              <option value="en_revision">En Revisión (In Review)</option>
+              <option value="requiere_info">Requiere Info (Needs Info)</option>
+              <option value="validar_usuario">Validar Usuario (User Validation)</option>
+              <option value="resuelto">Resuelto (Resolved)</option>
+              <option value="cerrado">Cerrado (Closed)</option>
+            </select>
+          </div>
         </div>
 
+        {/* Selected files preview chips */}
+        {selectedFiles.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', padding: '0.4rem', backgroundColor: '#f8fafc', borderRadius: '6px', border: '1px dashed #cbd5e1' }}>
+            {selectedFiles.map((f, i) => (
+              <span
+                key={i}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  fontSize: '0.7rem',
+                  color: '#334155'
+                }}
+              >
+                {f.type.startsWith('image/') ? <ImageIcon size={11} color="#0284c7" /> : <FileText size={11} color="#64748b" />}
+                <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {f.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveFile(i)}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: '1px', display: 'flex', alignItems: 'center' }}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Textarea or Markdown Preview */}
         {isPreview ? (
           <div style={{
             minHeight: '80px',
@@ -177,29 +473,48 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             {content.trim() ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
             ) : (
-              <span style={{ color: 'var(--text-muted)' }}>Write something to see the preview...</span>
+              <span style={{ color: 'var(--text-muted)' }}>Escribe algo para ver la previsualización...</span>
             )}
           </div>
         ) : (
           <textarea
             className="form-textarea"
             rows={3}
-            placeholder="Add a comment, instructions, or resolution notes..."
+            placeholder="Escribe un comentario, resolución o respuesta... (Puedes pegar capturas con Ctrl+V)"
             value={content}
             onChange={(e) => setContent(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
           />
         )}
 
-        <button
-          type="submit"
-          disabled={!content.trim() || submitting}
-          className="btn btn-primary"
-          style={{ alignSelf: 'flex-end', display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.4rem 1rem' }}
-        >
-          <Send size={14} />
-          {submitting ? 'Sending...' : 'Comment'}
-        </button>
+        {/* Action Footer with Shortcut Tip & Submit Button */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+            Tip: Presiona <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Enter</kbd> para enviar
+          </span>
+
+          <button
+            type="submit"
+            disabled={(!content.trim() && selectedFiles.length === 0) || submitting}
+            className="btn btn-primary"
+            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.4rem 1.1rem' }}
+          >
+            <Send size={14} />
+            {submitting ? 'Enviando...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Enviar y Cambiar Estado' : 'Comentar'}
+          </button>
+        </div>
       </form>
+
+      {/* Lightbox Modal for Comment Images */}
+      {activeImageIndex !== null && lightboxImages.length > 0 && (
+        <ImageLightboxModal
+          images={lightboxImages}
+          currentIndex={activeImageIndex}
+          onNavigate={setActiveImageIndex}
+          onClose={() => setActiveImageIndex(null)}
+        />
+      )}
 
       {/* Markdown Guide Modal */}
       {showMdModal && (
@@ -242,7 +557,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                   MD
                 </span>
                 <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-                  Markdown Formatting Guide
+                  Guía de Formato Markdown
                 </h3>
               </div>
               <button
@@ -257,28 +572,28 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             {/* Content / Examples */}
             <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.85rem' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>**bold**</code></div>
-                <div><strong>bold</strong></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>**negrita**</code></div>
+                <div><strong>negrita</strong></div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>*italic*</code></div>
-                <div><em>italic</em></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>*cursiva*</code></div>
+                <div><em>cursiva</em></div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>`code`</code></div>
-                <div><code style={{ backgroundColor: '#e2e8f0', padding: '1px 4px', borderRadius: '3px' }}>code</code></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>`código`</code></div>
+                <div><code style={{ backgroundColor: '#e2e8f0', padding: '1px 4px', borderRadius: '3px' }}>código</code></div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>- List item</code></div>
-                <div>• List item</div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>- Lista</code></div>
+                <div>• Elemento de lista</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>&gt; Quote or note</code></div>
-                <div style={{ borderLeft: '3px solid #cbd5e1', paddingLeft: '6px', color: '#64748b' }}>Quote or note</div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>&gt; Cita o nota</code></div>
+                <div style={{ borderLeft: '3px solid #cbd5e1', paddingLeft: '6px', color: '#64748b' }}>Cita o nota</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'center' }}>
-                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>[Link](https://...)</code></div>
-                <div><span style={{ color: '#0284c7', textDecoration: 'underline' }}>Link</span></div>
+                <div><code style={{ backgroundColor: '#f1f5f9', padding: '2px 5px', borderRadius: '4px', fontSize: '0.8rem' }}>[Enlace](https://...)</code></div>
+                <div><span style={{ color: '#0284c7', textDecoration: 'underline' }}>Enlace</span></div>
               </div>
             </div>
 
@@ -290,7 +605,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                 onClick={() => setShowMdModal(false)}
                 style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
               >
-                Got it
+                Entendido
               </button>
             </div>
           </div>

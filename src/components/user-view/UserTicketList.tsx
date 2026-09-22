@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
-import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon } from 'lucide-react';
+import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -269,20 +269,52 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', borderTop: '1px solid #f8fafc', paddingTop: '0.4rem' }}>
-              <span>Priority: <strong>{ticket.priority.toUpperCase()}</strong></span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', borderTop: '1px solid #f8fafc', paddingTop: '0.4rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span>Priority: <strong>{ticket.priority.toUpperCase()}</strong></span>
+                {ticket.status !== 'resuelto' && ticket.status !== 'cerrado' && (
+                  ticket.lastActorRole === 'dev' ? (
+                    <span style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 700,
+                      backgroundColor: '#eef2ff',
+                      color: '#4338ca',
+                      border: '1px solid #c7d2fe',
+                      padding: '0.1rem 0.4rem',
+                      borderRadius: '4px'
+                    }}>
+                      💬 Nueva respuesta del equipo
+                    </span>
+                  ) : (
+                    <span style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 600,
+                      backgroundColor: '#fef3c7',
+                      color: '#92400e',
+                      border: '1px solid #fde68a',
+                      padding: '0.1rem 0.4rem',
+                      borderRadius: '4px'
+                    }}>
+                      ⏳ En espera de revisión
+                    </span>
+                  )
+                )}
+              </div>
               
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                {ticket.commentCount ? (
+                  <span style={{ color: '#6366f1', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                    <MessageSquare size={13} /> {ticket.commentCount}
+                  </span>
+                ) : null}
                 {ticket.videoUrl && (
                   <span style={{ color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '3px' }}>
                     <Video size={13} /> Clip ({ticket.clipDuration?.toFixed(1) || '10'}s)
                   </span>
                 )}
-                {ticket.attachments && ticket.attachments.length > 0 && (
-                  <span style={{ color: '#6366f1', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                    <Paperclip size={13} /> {ticket.attachments.length} attachment{ticket.attachments.length > 1 ? 's' : ''}
-                  </span>
-                )}
+                <span style={{ color: 'var(--primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '2px' }}>
+                  View details <ArrowRight size={12} />
+                </span>
               </div>
             </div>
           </div>

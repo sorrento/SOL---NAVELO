@@ -87,7 +87,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
     if (newStatus === ticket.status) return;
     setUpdatingStatus(true);
     try {
-      await ticketService.updateTicketStatus(ticket.id, newStatus, currentUser.id);
+      await ticketService.updateTicketStatus(ticket.id, newStatus, {
+        id: currentUser.id,
+        name: currentUser.name,
+        email: currentUser.email,
+        role: currentUser.role
+      });
       await emailService.notifyStatusChanged(ticket, ticket.status, newStatus, currentUser.name);
     } finally {
       setUpdatingStatus(false);

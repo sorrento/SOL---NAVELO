@@ -1,9 +1,20 @@
 import { Resend } from 'resend';
 
-// Default sender email using domain boletas.npr.cl
-const SENDER_EMAIL = process.env.RESEND_FROM_EMAIL || 'Ticketator <notificaciones@boletas.npr.cl>';
+// Default sender email using verified domain npr.cl
+const SENDER_EMAIL = process.env.RESEND_FROM_EMAIL || 'NPR <notificaciones@npr.cl>';
 
-export async function sendEmailNotification(to: string | string[], subject: string, html: string) {
+export interface SendEmailOptions {
+  from?: string;
+  replyTo?: string | string[];
+  bcc?: string | string[];
+}
+
+export async function sendEmailNotification(
+  to: string | string[],
+  subject: string,
+  html: string,
+  options?: SendEmailOptions
+) {
   const resendApiKey = process.env.RESEND_API_KEY;
   if (!resendApiKey) {
     console.warn('⚠️ [Resend] RESEND_API_KEY not configured. Skipping email dispatch.');
@@ -27,17 +38,32 @@ export async function sendEmailNotification(to: string | string[], subject: stri
 
   try {
     const resend = new Resend(resendApiKey);
-    const data = await resend.emails.send({
-      from: SENDER_EMAIL,
+
+    const emailPayload: any = {
+      from: options?.from || SENDER_EMAIL,
       to: recipients,
       subject,
       html
-    });
+    };
+
+    if (options?.replyTo) {
+      emailPayload.reply_to = options.replyTo;
+    }
+
+    if (options?.bcc) {
+      const bccList = Array.isArray(options.bcc) ? options.bcc : [options.bcc];
+      const validBcc = bccList.filter(Boolean).map(e => e.trim());
+      if (validBcc.length > 0) {
+        emailPayload.bcc = validBcc;
+      }
+    }
+
+    const data = await resend.emails.send(emailPayload);
     
     if (data.error) {
       console.warn('⚠️ [Resend Warning]:', data.error.message);
     } else {
-      console.log(`✅ Email successfully sent via Resend to [${recipients.join(', ')}]:`, data);
+      console.log(`✅ Email successfully sent via Resend to [${recipients.join(', ')}] (Reply-To: ${options?.replyTo || 'None'}, BCC: ${options?.bcc || 'None'}):`, data);
     }
     return data;
   } catch (error) {

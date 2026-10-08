@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield } from 'lucide-react';
+import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail } from 'lucide-react';
 import { UserManagementModal } from '../admin/UserManagementModal';
 import { userService } from '../../services/userService';
 import { UserProfile } from '../../types/user';
 import { UserAvatar } from '../common/UserAvatar';
 import { APP_VERSION, BUILD_TIME } from '../../config/version';
+import { isUserAuthorizedForEmailer } from '../../types/emailer';
 
 interface HeaderProps {
-  activeView: 'kanban' | 'list';
-  onToggleView: (view: 'kanban' | 'list') => void;
+  activeView: 'kanban' | 'list' | 'emailer';
+  onToggleView: (view: 'kanban' | 'list' | 'emailer') => void;
+  onOpenCreateTicket?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView }) => {
+export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpenCreateTicket }) => {
   const {
     currentUser,
     isDev,
@@ -101,50 +103,105 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView }) => {
 
           {/* Header Actions */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-            {/* View Switcher for Dev */}
-            {isDev && (
-              <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px' }}>
-                <button
-                  type="button"
-                  onClick={() => onToggleView('kanban')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    padding: '0.35rem 0.75rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    backgroundColor: activeView === 'kanban' ? 'white' : 'transparent',
-                    color: activeView === 'kanban' ? 'var(--primary)' : 'var(--text-muted)',
-                    boxShadow: activeView === 'kanban' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
-                  }}
-                >
-                  <LayoutDashboard size={14} /> Kanban Board
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleView('list')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    padding: '0.35rem 0.75rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    backgroundColor: activeView === 'list' ? 'white' : 'transparent',
-                    color: activeView === 'list' ? 'var(--primary)' : 'var(--text-muted)',
-                    boxShadow: activeView === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
-                  }}
-                >
-                  <Layers size={14} /> Full List
-                </button>
+            {/* View Switcher for Dev / Authorized Emailer */}
+            {(isDev || isUserAuthorizedForEmailer(currentUser?.email)) && (
+              <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
+                {isDev && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onToggleView('kanban')}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.35rem 0.75rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        border: 'none',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                        backgroundColor: activeView === 'kanban' ? 'white' : 'transparent',
+                        color: activeView === 'kanban' ? 'var(--primary)' : 'var(--text-muted)',
+                        boxShadow: activeView === 'kanban' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                      }}
+                    >
+                      <LayoutDashboard size={14} /> Kanban
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleView('list')}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.35rem 0.75rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        border: 'none',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                        backgroundColor: activeView === 'list' ? 'white' : 'transparent',
+                        color: activeView === 'list' ? 'var(--primary)' : 'var(--text-muted)',
+                        boxShadow: activeView === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                      }}
+                    >
+                      <Layers size={14} /> Listado
+                    </button>
+                  </>
+                )}
+
+                {isUserAuthorizedForEmailer(currentUser?.email) && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleView('emailer')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.35rem 0.75rem',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      border: 'none',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      backgroundColor: activeView === 'emailer' ? '#0284c7' : 'transparent',
+                      color: activeView === 'emailer' ? '#ffffff' : '#0369a1',
+                      boxShadow: activeView === 'emailer' ? '0 1px 3px rgba(2, 132, 199, 0.3)' : 'none'
+                    }}
+                  >
+                    <Mail size={14} /> Reportes NPR
+                  </button>
+                )}
               </div>
+            )}
+
+            {/* New Ticket Button for Dev */}
+            {isDev && onOpenCreateTicket && (
+              <button
+                type="button"
+                onClick={onOpenCreateTicket}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.45rem 0.85rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  backgroundColor: '#0284c7',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#0369a1')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#0284c7')}
+              >
+                <Plus size={15} />
+                <span>Nuevo Ticket</span>
+              </button>
             )}
 
             {/* User Management Button for Dev */}

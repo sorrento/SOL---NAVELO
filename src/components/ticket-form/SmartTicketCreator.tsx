@@ -1,12 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download } from 'lucide-react';
+import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, ChevronDown, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
 import { Ticket, TicketAttachment } from '../../types/ticket';
+import { UserProfile } from '../../types/user';
 import { ticketService } from '../../services/ticketService';
+import { userService } from '../../services/userService';
 import { RecorderBox } from '../recorder/RecorderBox';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface AttachedItem {
   id: string;
@@ -50,9 +53,32 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   isPipOpen,
   onTicketCreated
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isDev } = useAuth();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'screen' | 'note'>('screen');
+
+  // Dev user selection state
+  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [selectedUser, setSelectedUser] = useState<UserProfile | null>(currentUser);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [userSearchTerm, setUserSearchTerm] = useState('');
+
+  // Fetch all users if dev
+  useEffect(() => {
+    if (!isDev) return;
+    const unsub = userService.subscribeAllUsers((users) => {
+      // Filter approved users primarily or all
+      const approved = users.filter((u) => u.status === 'approved');
+      setAllUsers(approved.length > 0 ? approved : users);
+    });
+    return () => unsub();
+  }, [isDev]);
+
+  useEffect(() => {
+    if (currentUser && !selectedUser) {
+      setSelectedUser(currentUser);
+    }
+  }, [currentUser]);
 
   // Common state
   const [inputText, setInputText] = useState('');
@@ -240,6 +266,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     if (!recordedResult) return;
     setSubmitting(true);
 
+    const effectiveAuthor = (isDev && selectedUser) ? selectedUser : currentUser;
+
     try {
       const ticketId = await ticketService.getNextTicketId();
       const uploadRes = await ticketService.uploadVideo(ticketId, recordedResult.blob);
@@ -278,9 +306,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         category: 'bug',
         priority: 'normal',
         status: 'abierto',
-        authorId: currentUser.id,
-        authorName: currentUser.name,
-        authorEmail: currentUser.email,
+        authorId: effectiveAuthor.id,
+        authorName: effectiveAuthor.name,
+        authorEmail: effectiveAuthor.email,
+        companyName: effectiveAuthor.companyName || undefined,
         videoUrl: uploadRes.videoUrl,
         videoStoragePath: uploadRes.storagePath,
         imageUrl: thumbnailUrl,
@@ -317,6 +346,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
     setSubmitting(true);
 
+    const effectiveAuthor = (isDev && selectedUser) ? selectedUser : currentUser;
+
     try {
       const ticketId = await ticketService.getNextTicketId();
       const uploadedAttachments = await uploadAllAttachments(ticketId);
@@ -339,9 +370,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         category: 'bug',
         priority: 'normal',
         status: 'abierto',
-        authorId: currentUser.id,
-        authorName: currentUser.name,
-        authorEmail: currentUser.email,
+        authorId: effectiveAuthor.id,
+        authorName: effectiveAuthor.name,
+        authorEmail: effectiveAuthor.email,
+        companyName: effectiveAuthor.companyName || undefined,
         attachments: uploadedAttachments,
         audioUrl,
         audioStoragePath,
@@ -622,8 +654,196 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     </div>
   );
 
+  const filteredUsers = allUsers.filter((u) => {
+    if (!userSearchTerm.trim()) return true;
+    const term = userSearchTerm.toLowerCase();
+    return (
+      (u.name && u.name.toLowerCase().includes(term)) ||
+      (u.email && u.email.toLowerCase().includes(term)) ||
+      (u.companyName && u.companyName.toLowerCase().includes(term))
+    );
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Dev User Selector */}
+      {isDev && (
+        <div style={{
+          backgroundColor: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: '10px',
+          padding: '0.75rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.5rem',
+          position: 'relative'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <User size={14} color="#0284c7" /> Crear a nombre de (Solicitante):
+            </span>
+            <span style={{ fontSize: '0.7rem', color: '#0369a1', fontWeight: 600, backgroundColor: '#e0f2fe', padding: '2px 6px', borderRadius: '4px' }}>
+              Modo Dev
+            </span>
+          </div>
+
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0.5rem 0.75rem',
+                backgroundColor: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', overflow: 'hidden' }}>
+                <UserAvatar
+                  avatar={selectedUser?.avatar}
+                  name={selectedUser?.name || selectedUser?.email || ''}
+                  size={24}
+                />
+                <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#1e293b', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                    {selectedUser ? (
+                      selectedUser.id === currentUser?.id ? `Yo mismo (${selectedUser.name})` : selectedUser.name
+                    ) : 'Seleccionar usuario...'}
+                  </span>
+                  <span style={{ fontSize: '0.7rem', color: '#64748b', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                    {selectedUser?.companyName || 'Sin empresa'} • {selectedUser?.email}
+                  </span>
+                </div>
+              </div>
+              <ChevronDown size={16} color="#64748b" />
+            </button>
+
+            {userDropdownOpen && (
+              <div style={{
+                position: 'absolute',
+                top: '100%',
+                left: 0,
+                right: 0,
+                marginTop: '4px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+                zIndex: 50,
+                maxHeight: '260px',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden'
+              }}>
+                <div style={{ padding: '0.5rem', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
+                  <input
+                    type="text"
+                    placeholder="Buscar usuario o empresa..."
+                    value={userSearchTerm}
+                    onChange={(e) => setUserSearchTerm(e.target.value)}
+                    autoFocus
+                    style={{
+                      width: '100%',
+                      padding: '0.35rem 0.6rem',
+                      fontSize: '0.8rem',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+
+                <div style={{ overflowY: 'auto', flex: 1, padding: '0.25rem 0' }}>
+                  {/* Opción Dev Actual */}
+                  {currentUser && (
+                    <div
+                      onClick={() => {
+                        setSelectedUser(currentUser);
+                        setUserDropdownOpen(false);
+                      }}
+                      style={{
+                        padding: '0.5rem 0.75rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        cursor: 'pointer',
+                        backgroundColor: selectedUser?.id === currentUser.id ? '#f0f9ff' : 'transparent',
+                        borderBottom: '1px dashed #e2e8f0'
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = selectedUser?.id === currentUser.id ? '#f0f9ff' : 'transparent')}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <UserAvatar avatar={currentUser.avatar} name={currentUser.name} size={22} />
+                        <div>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0369a1' }}>
+                            ⭐ Mi usuario (Dev: {currentUser.name})
+                          </div>
+                          <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
+                            {currentUser.email}
+                          </div>
+                        </div>
+                      </div>
+                      {selectedUser?.id === currentUser.id && <Check size={14} color="#0284c7" />}
+                    </div>
+                  )}
+
+                  {filteredUsers
+                    .filter(u => u.id !== currentUser?.id)
+                    .map((u) => {
+                      const isSelected = selectedUser?.id === u.id;
+                      return (
+                        <div
+                          key={u.id}
+                          onClick={() => {
+                            setSelectedUser(u);
+                            setUserDropdownOpen(false);
+                          }}
+                          style={{
+                            padding: '0.45rem 0.75rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            cursor: 'pointer',
+                            backgroundColor: isSelected ? '#f0f9ff' : 'transparent'
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
+                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = isSelected ? '#f0f9ff' : 'transparent')}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
+                            <UserAvatar avatar={u.avatar} name={u.name} size={22} />
+                            <div style={{ overflow: 'hidden' }}>
+                              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1e293b', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                                {u.name || u.email}
+                              </div>
+                              <div style={{ fontSize: '0.68rem', color: '#64748b', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                                {u.companyName ? `🏢 ${u.companyName}` : 'Sin empresa'} • {u.email}
+                              </div>
+                            </div>
+                          </div>
+                          {isSelected && <Check size={14} color="#0284c7" />}
+                        </div>
+                      );
+                    })}
+
+                  {filteredUsers.length === 0 && (
+                    <div style={{ padding: '0.75rem', textAlign: 'center', fontSize: '0.75rem', color: '#94a3b8' }}>
+                      No se encontraron usuarios
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Tabs */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '10px' }}>
         <button

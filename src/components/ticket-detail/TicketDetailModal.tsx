@@ -66,6 +66,18 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
     return () => unsub();
   }, [ticket]);
 
+  // Handle Escape key to close modal
+  useEffect(() => {
+    if (!ticket) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && activeImageIndex === null) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [ticket, activeImageIndex, onClose]);
+
   if (!ticket) return null;
 
   // Filter only image attachments for lightbox

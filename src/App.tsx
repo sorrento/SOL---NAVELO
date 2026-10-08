@@ -10,6 +10,9 @@ import { SmartTicketCreator } from './components/ticket-form/SmartTicketCreator'
 import { UserTicketList } from './components/user-view/UserTicketList';
 import { KanbanBoard } from './components/dev-kanban/KanbanBoard';
 import { TicketDetailModal } from './components/ticket-detail/TicketDetailModal';
+import { CreateTicketModal } from './components/common/CreateTicketModal';
+import { EmailerMainView } from './components/emailer/EmailerMainView';
+import { isUserAuthorizedForEmailer } from './types/emailer';
 import { Ticket } from './types/ticket';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
 import { Sparkles, Inbox } from 'lucide-react';
@@ -20,7 +23,8 @@ export function App() {
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list'>('kanban');
+  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer'>('kanban');
+  const [isCreateTicketModalOpen, setIsCreateTicketModalOpen] = useState(false);
 
   const recorder = useScreenRecorder();
   const pip = usePipWidget();
@@ -158,11 +162,14 @@ export function App() {
       <Header
         activeView={activeDevView}
         onToggleView={setActiveDevView}
+        onOpenCreateTicket={() => setIsCreateTicketModalOpen(true)}
       />
 
       {/* Main Content */}
       <main style={{ maxWidth: '1600px', width: '100%', margin: '0 auto', padding: '1.5rem', flex: 1 }}>
-        {!isDev ? (
+        {activeDevView === 'emailer' && isUserAuthorizedForEmailer(currentUser?.email) ? (
+          <EmailerMainView />
+        ) : !isDev ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(360px, 490px) 1fr', gap: '1.5rem', alignItems: 'start' }}>
             {/* Smart Ticket Creator */}
             <div className="card" style={{ padding: '1.5rem' }}>
@@ -251,6 +258,35 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* Dev Create Ticket Modal */}
+      <CreateTicketModal
+        isOpen={isCreateTicketModalOpen}
+        onClose={() => setIsCreateTicketModalOpen(false)}
+        recorderState={recorder.state}
+        remaining={recorder.remaining}
+        progress={recorder.progress}
+        volume={recorder.volume}
+        hasStream={recorder.hasStream}
+        streamTrackLabel={recorder.streamTrackLabel}
+        recordedResult={recorder.recordedResult}
+        onSelectScreen={async () => {
+          const ok = await recorder.selectScreen();
+          if (ok && !pip.isOpen) {
+            pip.openPip(380, 320);
+          }
+          return ok;
+        }}
+        onStartRecord={(withMic) => recorder.startRecording(withMic)}
+        onStopRecord={recorder.stopRecording}
+        onResetRecord={recorder.resetRecording}
+        onOpenPip={() => pip.openPip(380, 320)}
+        isPipOpen={pip.isOpen}
+        onTicketCreated={(t) => {
+          toast.success(`Ticket #${t.id} successfully created and analyzed with AI`, 'Ticket Created');
+          recorder.resetRecording();
+        }}
+      />
 
       {/* Ticket Detail Modal */}
       <TicketDetailModal

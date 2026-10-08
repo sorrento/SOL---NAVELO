@@ -40,24 +40,53 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
   const [showMdModal, setShowMdModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const addFiles = (files: FileList | File[]) => {
+    const filesArray = Array.from(files);
+    if (filesArray.length > 0) {
+      setSelectedFiles(prev => [...prev, ...filesArray]);
+    }
+  };
+
   // Handle image paste from clipboard
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (e.clipboardData && e.clipboardData.files.length > 0) {
-      const pastedFiles = Array.from(e.clipboardData.files);
-      setSelectedFiles(prev => [...prev, ...pastedFiles]);
+      addFiles(e.clipboardData.files);
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      const filesArray = Array.from(e.target.files);
-      setSelectedFiles(prev => [...prev, ...filesArray]);
+      addFiles(e.target.files);
       e.target.value = '';
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDraggingOver) setIsDraggingOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // Only deactivate if leaving the container
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addFiles(e.dataTransfer.files);
     }
   };
 
@@ -320,7 +349,46 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
       </div>
 
       {/* Markdown & Comment Editor */}
-      <form onSubmit={handleSend} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
+      <form 
+        onSubmit={handleSend} 
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        style={{ 
+          display: 'flex', 
+          flexDirection: 'column', 
+          gap: '0.5rem', 
+          borderTop: '1px solid var(--border)', 
+          paddingTop: '0.75rem',
+          position: 'relative'
+        }}
+      >
+        {/* Drag & Drop Visual Overlay when dragging files over the comment area */}
+        {isDraggingOver && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              backgroundColor: 'rgba(238, 242, 255, 0.92)',
+              border: '2px dashed #6366f1',
+              borderRadius: '8px',
+              zIndex: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              color: '#4f46e5',
+              pointerEvents: 'none'
+            }}
+          >
+            <Paperclip size={24} style={{ animation: 'bounce 1s infinite' }} />
+            <span style={{ fontSize: '0.85rem', fontWeight: 700 }}>
+              Suelta los archivos aquí para adjuntarlos al comentario
+            </span>
+          </div>
+        )}
+
         {/* Editor Controls Bar */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -374,7 +442,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              title="Adjuntar archivo o imagen (también puedes pegar con Ctrl+V)"
+              title="Adjuntar archivo o imagen (también puedes arrastrar archivos o pegar con Ctrl+V)"
               style={{
                 background: selectedFiles.length > 0 ? '#f0fdf4' : 'none',
                 border: selectedFiles.length > 0 ? '1px solid #86efac' : '1px solid var(--border)',
@@ -480,7 +548,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           <textarea
             className="form-textarea"
             rows={3}
-            placeholder="Escribe un comentario, resolución o respuesta... (Puedes pegar capturas con Ctrl+V)"
+            placeholder="Escribe un comentario, resolución o respuesta... (Arrastra archivos o pega con Ctrl+V)"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={handleKeyDown}

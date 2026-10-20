@@ -71,6 +71,27 @@ async function getDevEmails(): Promise<string[]> {
   return Array.from(devEmails);
 }
 
+// Fetch configured partner CC emails for a given company / project
+async function getProjectCcEmails(companyName?: string): Promise<string[]> {
+  if (!companyName || !companyName.trim()) return [];
+  const cleanDocId = companyName.toLowerCase().trim().replace(/[^a-z0-9]/g, '_');
+  try {
+    const docSnap = await db.collection('project_notifications').doc(cleanDocId).get();
+    if (docSnap.exists) {
+      const data = docSnap.data();
+      if (Array.isArray(data?.ccEmails)) {
+        return data.ccEmails
+          .filter((e: any) => typeof e === 'string' && e.trim())
+          .map((e: string) => e.toLowerCase().trim());
+      }
+    }
+  } catch (err) {
+    console.warn(`Could not load project_notifications for ${companyName}:`, err);
+  }
+  return [];
+}
+
+
 // Common helper to process a ticket with Gemini and send email notifications
 async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
   let finalTitle = rawTicket.title;
@@ -148,6 +169,9 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
   const devEmails = await getDevEmails();
   const recipients = Array.from(new Set([...devEmails, rawTicket.authorEmail].filter(Boolean)));
 
+  // Get project partner CC recipients
+  const projectCc = await getProjectCcEmails(finalCompanyName);
+
   // Send email via Resend
   await sendEmailNotification(
     recipients,
@@ -183,7 +207,8 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
         <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
       </div>
-    `
+    `,
+    { cc: projectCc }
   );
 
   return { finalTitle, finalDescription, finalCategory, finalPriority };
@@ -255,6 +280,8 @@ export const ticketator_onTicketUpdated = functions
 
       if (recipients.length === 0) return;
 
+      const projectCc = await getProjectCcEmails(after.companyName);
+
       await sendEmailNotification(
         recipients,
         `[Ticketator] 🔄 Ticket #${ticketId} Status: ${formatStatusName(before.status)} ➔ ${formatStatusName(after.status)}`,
@@ -284,7 +311,8 @@ export const ticketator_onTicketUpdated = functions
             <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
             <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
           </div>
-        `
+        `,
+        { cc: projectCc }
       );
     }
   });
@@ -325,6 +353,8 @@ export const ticketator_onCommentCreated = functions
     const subject = hasStatusChange
       ? `[Ticketator] 🔄 [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
       : `[Ticketator] 💬 New comment on #${ticketId}: ${ticket.title || ''}`;
+
+    const projectCc = await getProjectCcEmails(ticket.companyName);
 
     await sendEmailNotification(
       recipients,
@@ -370,7 +400,8 @@ export const ticketator_onCommentCreated = functions
           <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
           <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
         </div>
-      `
+      `,
+      { cc: projectCc }
     );
   });
 

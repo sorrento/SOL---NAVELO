@@ -247,24 +247,98 @@ export const ticketService = {
     };
   },
 
-  // 6. Eliminar Ticket
-  async deleteTicket(ticketId: string): Promise<void> {
-    // 1. Borrar siempre en almacenamiento local
+  // 6. Archivar Ticket (Soft Delete - el usuario o dev archiva el ticket, no se borra físicamente)
+  async archiveTicket(ticketId: string, actor?: { name?: string; email?: string }): Promise<void> {
+    const archivedAt = new Date().toISOString();
+    const archivedBy = actor?.name || 'Usuario';
+    const archivedByEmail = actor?.email || '';
+
+    // Local
+    const tickets = this.getLocalTickets().map((t) => {
+      if (t.id === ticketId) {
+        return { ...t, archived: true, archivedAt, archivedBy, archivedByEmail, updatedAt: archivedAt };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+
+    // Firestore
+    if (isFirebaseOnline) {
+      try {
+        const docRef = doc(db, 'tickets', ticketId);
+        await updateDoc(docRef, {
+          archived: true,
+          archivedAt,
+          archivedBy,
+          archivedByEmail,
+          updatedAt: archivedAt
+        });
+        console.log(`📦 Ticket #${ticketId} archivado`);
+      } catch (e) {
+        console.error('Error archivando ticket en Firestore:', e);
+        throw e;
+      }
+    }
+  },
+
+  // 6b. Desarchivar / Restaurar Ticket
+  async restoreTicket(ticketId: string): Promise<void> {
+    const updatedAt = new Date().toISOString();
+
+    // Local
+    const tickets = this.getLocalTickets().map((t) => {
+      if (t.id === ticketId) {
+        return { ...t, archived: false, archivedAt: undefined, archivedBy: undefined, archivedByEmail: undefined, updatedAt };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+
+    // Firestore
+    if (isFirebaseOnline) {
+      try {
+        const docRef = doc(db, 'tickets', ticketId);
+        await updateDoc(docRef, {
+          archived: false,
+          archivedAt: null,
+          archivedBy: null,
+          archivedByEmail: null,
+          updatedAt
+        });
+        console.log(`♻️ Ticket #${ticketId} restaurado`);
+      } catch (e) {
+        console.error('Error restaurando ticket en Firestore:', e);
+        throw e;
+      }
+    }
+  },
+
+  // 6c. Eliminar Ticket Definitivamente (Hard Delete - exclusivo de brain@npr.cl)
+  async permanentlyDeleteTicket(ticketId: string): Promise<void> {
+    // 1. Borrar en almacenamiento local
     const tickets = this.getLocalTickets().filter((t) => t.id !== ticketId);
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
     localStorage.removeItem(`${LOCAL_COMMENTS_KEY}_${ticketId}`);
     window.dispatchEvent(new Event('ticketator_storage_updated'));
 
-    // 2. Si Firestore está activo, borrar el documento en la nube
+    // 2. Borrar permanentemente en Firestore
     if (isFirebaseOnline) {
       try {
         const docRef = doc(db, 'tickets', ticketId);
         await deleteDoc(docRef);
-        console.log(`🗑️ Ticket #${ticketId} eliminado de Firestore`);
+        console.log(`🗑️ Ticket #${ticketId} eliminado definitivamente de Firestore`);
       } catch (e) {
-        console.error('Error eliminando ticket en Firestore:', e);
+        console.error('Error eliminando definitivamente ticket en Firestore:', e);
+        throw e;
       }
     }
+  },
+
+  // Compatibilidad: deleteTicket redirige a archiveTicket
+  async deleteTicket(ticketId: string, actor?: { name?: string; email?: string }): Promise<void> {
+    return this.archiveTicket(ticketId, actor);
   },
 
   // 7. Actualizar Estado de Ticket

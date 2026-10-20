@@ -5,6 +5,7 @@ import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 
 const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   const [imgError, setImgError] = useState(false);
@@ -121,24 +122,28 @@ interface UserTicketListProps {
 }
 
 export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelectTicket }) => {
+  const { currentUser } = useAuth();
   const { confirm } = useConfirm();
   const { toast } = useToast();
 
   const handleDelete = async (e: React.MouseEvent, ticketId: string) => {
     e.stopPropagation();
     const ok = await confirm({
-      title: 'Delete Ticket',
-      message: `Are you sure you want to permanently delete ticket #${ticketId}? This action cannot be undone.`,
-      confirmText: 'Delete Ticket',
-      cancelText: 'Cancel',
-      type: 'danger'
+      title: 'Archivar Ticket',
+      message: `¿Estás seguro de que deseas archivar el ticket #${ticketId}? Se moverá a la papelera segura.`,
+      confirmText: 'Archivar Ticket',
+      cancelText: 'Cancelar',
+      type: 'warning'
     });
     if (ok) {
       try {
-        await ticketService.deleteTicket(ticketId);
-        toast.success(`Ticket #${ticketId} deleted successfully`, 'Ticket Deleted');
+        await ticketService.archiveTicket(ticketId, {
+          name: currentUser?.name || 'Usuario',
+          email: currentUser?.email || ''
+        });
+        toast.success(`Ticket #${ticketId} archivado en la papelera`, 'Ticket Archivado');
       } catch (err) {
-        toast.error('Could not delete ticket', 'Error');
+        toast.error('No se pudo archivar el ticket', 'Error');
       }
     }
   };

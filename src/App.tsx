@@ -13,6 +13,8 @@ import { TicketDetailModal } from './components/ticket-detail/TicketDetailModal'
 import { CreateTicketModal } from './components/common/CreateTicketModal';
 import { EmailerMainView } from './components/emailer/EmailerMainView';
 import { isUserAuthorizedForEmailer } from './types/emailer';
+import { PeerBalanceMainView } from './components/peer-balance/PeerBalanceMainView';
+import { isUserAuthorizedForPeerBalance } from './types/peerBalance';
 import { Ticket } from './types/ticket';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
 import { Sparkles, Inbox } from 'lucide-react';
@@ -23,7 +25,7 @@ export function App() {
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer'>('kanban');
+  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance'>('kanban');
   const [isCreateTicketModalOpen, setIsCreateTicketModalOpen] = useState(false);
 
   const recorder = useScreenRecorder();
@@ -152,9 +154,13 @@ export function App() {
     return <PendingApprovalView />;
   }
 
+  // Filtrar activos vs archivados
+  const activeTickets = tickets.filter((t) => !t.archived);
+  const archivedTickets = tickets.filter((t) => Boolean(t.archived));
+
   const visibleTickets = isDev
-    ? tickets
-    : tickets.filter((t) => t.authorId === currentUser.id);
+    ? activeTickets
+    : activeTickets.filter((t) => t.authorId === currentUser.id);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-main)' }}>
@@ -163,11 +169,15 @@ export function App() {
         activeView={activeDevView}
         onToggleView={setActiveDevView}
         onOpenCreateTicket={() => setIsCreateTicketModalOpen(true)}
+        archivedTickets={archivedTickets}
+        onSelectTicket={(t) => setSelectedTicket(t)}
       />
 
       {/* Main Content */}
       <main style={{ maxWidth: '1600px', width: '100%', margin: '0 auto', padding: '1.5rem', flex: 1 }}>
-        {activeDevView === 'emailer' && isUserAuthorizedForEmailer(currentUser?.email) ? (
+        {activeDevView === 'peer-balance' && isUserAuthorizedForPeerBalance(currentUser?.email) ? (
+          <PeerBalanceMainView />
+        ) : activeDevView === 'emailer' && isUserAuthorizedForEmailer(currentUser?.email) ? (
           <EmailerMainView />
         ) : !isDev ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(360px, 490px) 1fr', gap: '1.5rem', alignItems: 'start' }}>
@@ -179,7 +189,7 @@ export function App() {
                 </h2>
               </div>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-                Open the floating widget to record your screen (10s) or paste a screenshot with notes/voice.
+                Open the floating widget to record your screen ({recorder.maxDurationSeconds}s) or paste a screenshot with notes/voice.
               </p>
 
               <SmartTicketCreator
@@ -190,6 +200,7 @@ export function App() {
                 hasStream={recorder.hasStream}
                 streamTrackLabel={recorder.streamTrackLabel}
                 recordedResult={recorder.recordedResult}
+                maxDurationSeconds={recorder.maxDurationSeconds}
                 onSelectScreen={async () => {
                   const ok = await recorder.selectScreen();
                   if (ok && !pip.isOpen) {
@@ -238,19 +249,19 @@ export function App() {
                 </p>
               </div>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary)' }}>
-                Total: {tickets.length} tickets in system
+                Total: {activeTickets.length} tickets activos en sistema
               </div>
             </div>
 
             {activeDevView === 'kanban' ? (
               <KanbanBoard
-                tickets={tickets}
+                tickets={activeTickets}
                 onSelectTicket={(t) => setSelectedTicket(t)}
               />
             ) : (
               <div className="card" style={{ padding: '1.5rem' }}>
                 <UserTicketList
-                  tickets={tickets}
+                  tickets={activeTickets}
                   onSelectTicket={(t) => setSelectedTicket(t)}
                 />
               </div>
@@ -270,6 +281,7 @@ export function App() {
         hasStream={recorder.hasStream}
         streamTrackLabel={recorder.streamTrackLabel}
         recordedResult={recorder.recordedResult}
+        maxDurationSeconds={recorder.maxDurationSeconds}
         onSelectScreen={async () => {
           const ok = await recorder.selectScreen();
           if (ok && !pip.isOpen) {
@@ -304,6 +316,7 @@ export function App() {
           progress={recorder.progress}
           volume={recorder.volume}
           recordedResult={recorder.recordedResult}
+          maxDurationSeconds={recorder.maxDurationSeconds}
           hasStream={recorder.hasStream}
           streamTrackLabel={recorder.streamTrackLabel}
           onSelectScreen={recorder.selectScreen}

@@ -19,7 +19,9 @@ export interface UserProfile {
 
 export const DEV_ADMIN_EMAIL = 'brain@npr.cl';
 export const ADMIN_EMAILS = [
-  'brain@npr.cl'
+  'brain@npr.cl',
+  'boss@npr.cl',
+  'bladerunner@npr.cl'
 ];
 
 export const isDevAdminEmail = (email?: string | null): boolean => {
@@ -51,12 +53,32 @@ export const MOCK_USERS: UserProfile[] = [
   },
   {
     id: 'dev_1',
-    name: 'Dev Admin (brain@npr.cl)',
+    name: 'Milenko (brain@npr.cl)',
     email: 'brain@npr.cl',
     role: 'dev',
     status: 'approved',
-    avatar: '🛠️',
-    companyName: 'Ticketator Core',
-    department: 'Ingeniería de Software'
+    avatar: '🧠',
+    companyName: 'NPR Core',
+    department: 'Software & AI'
+  },
+  {
+    id: 'dev_2',
+    name: 'Julio (boss@npr.cl)',
+    email: 'boss@npr.cl',
+    role: 'dev',
+    status: 'approved',
+    avatar: '👑',
+    companyName: 'NPR Core',
+    department: 'Management'
+  },
+  {
+    id: 'dev_3',
+    name: 'Iván (bladerunner@npr.cl)',
+    email: 'bladerunner@npr.cl',
+    role: 'dev',
+    status: 'approved',
+    avatar: '⚡',
+    companyName: 'NPR Core',
+    department: 'Operations'
   }
 ];

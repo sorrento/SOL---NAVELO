@@ -24,6 +24,20 @@ service cloud.firestore {
     match /system/{docId} {
       allow read, write: if true;
     }
+
+    // Reglas de acceso al módulo de Balance y Neteo entre Pares
+    match /peer_transactions/{txId} {
+      allow read, write: if true;
+    }
+
+    match /peer_settings/{docId} {
+      allow read, write: if true;
+    }
+
+    // Reglas de acceso a configuración de notificaciones por proyecto (Socios CC)
+    match /project_notifications/{docId} {
+      allow read, write: if true;
+    }
   }
 }
 

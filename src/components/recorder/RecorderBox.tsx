@@ -10,6 +10,7 @@ interface RecorderBoxProps {
   hasStream: boolean;
   streamTrackLabel?: string;
   recordedResult: RecorderResult | null;
+  maxDurationSeconds?: number;
   onSelectScreen?: () => Promise<boolean>;
   onStartRecord: (withMic: boolean) => void;
   onStopRecord: () => void;
@@ -26,6 +27,7 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
   hasStream,
   streamTrackLabel,
   recordedResult,
+  maxDurationSeconds = 120,
   onSelectScreen,
   onStartRecord,
   onStopRecord,
@@ -52,7 +54,7 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
             <Video size={28} />
           </div>
           <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-            {hasStream ? '🟢 Screen ready to capture' : 'Recording with Floating Widget (10s)'}
+            {hasStream ? '🟢 Screen ready to capture' : `Recording with Floating Widget (${maxDurationSeconds}s)`}
           </h4>
           {hasStream && streamTrackLabel && (
             <div style={{

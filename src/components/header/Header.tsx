@@ -1,20 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail } from 'lucide-react';
+import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive } from 'lucide-react';
 import { UserManagementModal } from '../admin/UserManagementModal';
+import { ProjectNotificationModal } from '../admin/ProjectNotificationModal';
+import { SystemSettingsModal } from '../admin/SystemSettingsModal';
+import { ArchivedTicketsModal } from '../admin/ArchivedTicketsModal';
 import { userService } from '../../services/userService';
-import { UserProfile } from '../../types/user';
+import { UserProfile, DEV_ADMIN_EMAIL } from '../../types/user';
 import { UserAvatar } from '../common/UserAvatar';
 import { APP_VERSION, BUILD_TIME } from '../../config/version';
 import { isUserAuthorizedForEmailer } from '../../types/emailer';
+import { isUserAuthorizedForPeerBalance } from '../../types/peerBalance';
+import { isUserAuthorizedForProjectNotifications } from '../../types/projectNotification';
+import { isUserSystemAdmin } from '../../types/systemConfig';
+import { Ticket } from '../../types/ticket';
 
 interface HeaderProps {
-  activeView: 'kanban' | 'list' | 'emailer';
-  onToggleView: (view: 'kanban' | 'list' | 'emailer') => void;
+  activeView: 'kanban' | 'list' | 'emailer' | 'peer-balance';
+  onToggleView: (view: 'kanban' | 'list' | 'emailer' | 'peer-balance') => void;
   onOpenCreateTicket?: () => void;
+  archivedTickets?: Ticket[];
+  onSelectTicket?: (ticket: Ticket) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpenCreateTicket }) => {
+export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpenCreateTicket, archivedTickets = [], onSelectTicket }) => {
   const {
     currentUser,
     isDev,
@@ -26,6 +35,9 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
   } = useAuth();
 
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+  const [isProjectNotifModalOpen, setIsProjectNotifModalOpen] = useState(false);
+  const [isSystemSettingsModalOpen, setIsSystemSettingsModalOpen] = useState(false);
+  const [isArchivedModalOpen, setIsArchivedModalOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
   // Escuchar usuarios pendientes si es dev
@@ -37,6 +49,11 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
     });
     return () => unsub();
   }, [isDev]);
+
+  const canAccessPeerBalance = isUserAuthorizedForPeerBalance(currentUser?.email);
+  const canAccessEmailer = isUserAuthorizedForEmailer(currentUser?.email);
+  const canAccessProjectNotif = isDev || isUserAuthorizedForProjectNotifications(currentUser?.email);
+  const canAccessSystemSettings = isDev || isUserSystemAdmin(currentUser?.email);
 
   return (
     <>
@@ -103,8 +120,8 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
 
           {/* Header Actions */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-            {/* View Switcher for Dev / Authorized Emailer */}
-            {(isDev || isUserAuthorizedForEmailer(currentUser?.email)) && (
+            {/* View Switcher for Dev / Authorized Emailer / Authorized Peer Balance */}
+            {(isDev || canAccessEmailer || canAccessPeerBalance) && (
               <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
                 {isDev && (
                   <>
@@ -151,7 +168,7 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
                   </>
                 )}
 
-                {isUserAuthorizedForEmailer(currentUser?.email) && (
+                {canAccessEmailer && (
                   <button
                     type="button"
                     onClick={() => onToggleView('emailer')}
@@ -171,6 +188,29 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
                     }}
                   >
                     <Mail size={14} /> Reportes NPR
+                  </button>
+                )}
+
+                {canAccessPeerBalance && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleView('peer-balance')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.35rem 0.75rem',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      border: 'none',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      backgroundColor: activeView === 'peer-balance' ? '#0f172a' : 'transparent',
+                      color: activeView === 'peer-balance' ? '#38bdf8' : '#334155',
+                      boxShadow: activeView === 'peer-balance' ? '0 1px 3px rgba(15, 23, 42, 0.4)' : 'none'
+                    }}
+                  >
+                    <Scale size={14} /> Balance & Neteo
                   </button>
                 )}
               </div>
@@ -201,6 +241,38 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
               >
                 <Plus size={15} />
                 <span>Nuevo Ticket</span>
+              </button>
+            )}
+
+            {/* Notificaciones / Copia a Socios por Proyecto */}
+            {canAccessProjectNotif && (
+              <button
+                type="button"
+                onClick={() => setIsProjectNotifModalOpen(true)}
+                title="Configurar copia a socios por proyecto"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.45rem 0.85rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  backgroundColor: '#f8fafc',
+                  color: '#0369a1',
+                  border: '1px solid #bae6fd',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = '#e0f2fe';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = '#f8fafc';
+                }}
+              >
+                <Bell size={15} color="#0284c7" />
+                <span>Copia Socios</span>
               </button>
             )}
 
@@ -236,6 +308,86 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
                     borderRadius: '9999px'
                   }}>
                     {pendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* Ajustes del Sistema / Duración de Vídeo */}
+            {canAccessSystemSettings && (
+              <button
+                type="button"
+                onClick={() => setIsSystemSettingsModalOpen(true)}
+                title="Configurar duración de grabación de vídeo del sistema"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.45rem 0.85rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  backgroundColor: '#f8fafc',
+                  color: '#475569',
+                  border: '1px solid var(--border)',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = '#e2e8f0';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = '#f8fafc';
+                }}
+              >
+                <Sliders size={15} color="#0284c7" />
+                <span>Config Vídeo</span>
+              </button>
+            )}
+
+            {/* Tickets Archivados (Papelera) para Devs / brain@npr.cl */}
+            {isDev && (
+              <button
+                type="button"
+                onClick={() => setIsArchivedModalOpen(true)}
+                title="Ver tickets archivados en papelera"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.45rem 0.85rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  backgroundColor: archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc',
+                  color: archivedTickets.length > 0 ? '#c2410c' : '#64748b',
+                  border: archivedTickets.length > 0 ? '1px solid #fed7aa' : '1px solid var(--border)',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                  position: 'relative'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = '#ffedd5';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc';
+                }}
+              >
+                <Archive size={15} color="#ea580c" />
+                <span>Papelera</span>
+                {archivedTickets.length > 0 && (
+                  <span
+                    style={{
+                      backgroundColor: '#ea580c',
+                      color: 'white',
+                      fontSize: '0.68rem',
+                      fontWeight: 800,
+                      padding: '0.1rem 0.4rem',
+                      borderRadius: '9999px',
+                      lineHeight: '1'
+                    }}
+                  >
+                    {archivedTickets.length}
                   </span>
                 )}
               </button>
@@ -363,6 +515,27 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
       <UserManagementModal
         isOpen={isUserModalOpen}
         onClose={() => setIsUserModalOpen(false)}
+      />
+
+      {/* Project Partner Notifications Modal */}
+      <ProjectNotificationModal
+        isOpen={isProjectNotifModalOpen}
+        onClose={() => setIsProjectNotifModalOpen(false)}
+      />
+
+      {/* System Video Settings Modal */}
+      <SystemSettingsModal
+        isOpen={isSystemSettingsModalOpen}
+        onClose={() => setIsSystemSettingsModalOpen(false)}
+      />
+
+      {/* Archived Tickets Modal (Papelera) */}
+      <ArchivedTicketsModal
+        isOpen={isArchivedModalOpen}
+        onClose={() => setIsArchivedModalOpen(false)}
+        archivedTickets={archivedTickets}
+        canHardDelete={(currentUser?.email || '').toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim()}
+        onSelectTicket={onSelectTicket}
       />
     </>
   );

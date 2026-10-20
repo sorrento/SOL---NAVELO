@@ -96,6 +96,12 @@ export interface Ticket {
   commentCount?: number;
   createdAt: string;
   updatedAt: string;
+
+  // Soft deletion / Archiving
+  archived?: boolean;
+  archivedAt?: string;
+  archivedBy?: string;
+  archivedByEmail?: string;
 }
 
 export const STATUS_CONFIG: Record<TicketStatus, {

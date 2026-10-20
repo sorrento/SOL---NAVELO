@@ -6,6 +6,7 @@ const SENDER_EMAIL = process.env.RESEND_FROM_EMAIL || 'NPR <notificaciones@npr.c
 export interface SendEmailOptions {
   from?: string;
   replyTo?: string | string[];
+  cc?: string | string[];
   bcc?: string | string[];
 }
 
@@ -48,6 +49,21 @@ export async function sendEmailNotification(
 
     if (options?.replyTo) {
       emailPayload.reply_to = options.replyTo;
+    }
+
+    if (options?.cc) {
+      const ccList = Array.isArray(options.cc) ? options.cc : [options.cc];
+      const validCc = Array.from(
+        new Set(
+          ccList
+            .filter((e): e is string => typeof e === 'string' && !!e.trim())
+            .map(e => e.toLowerCase().trim())
+            .filter(e => !recipients.includes(e))
+        )
+      );
+      if (validCc.length > 0) {
+        emailPayload.cc = validCc;
+      }
     }
 
     if (options?.bcc) {

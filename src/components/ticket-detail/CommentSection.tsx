@@ -485,11 +485,11 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             >
               <option value="keep">Mantener ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
               <option value="abierto">Abierto (Open)</option>
-              <option value="en_revision">En Revisión (In Review)</option>
-              <option value="requiere_info">Requiere Info (Needs Info)</option>
-              <option value="validar_usuario">Validar Usuario (User Validation)</option>
+              {isDev && <option value="en_revision">En Revisión (In Review)</option>}
+              {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
+              {isDev && <option value="validar_usuario">Validar Usuario (User Validation)</option>}
               <option value="resuelto">Resuelto (Resolved)</option>
-              <option value="cerrado">Cerrado (Closed)</option>
+              {isDev && <option value="cerrado">Cerrado (Closed)</option>}
             </select>
           </div>
         </div>

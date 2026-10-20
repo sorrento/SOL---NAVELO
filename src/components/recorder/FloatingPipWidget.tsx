@@ -13,6 +13,7 @@ interface FloatingPipWidgetProps {
   progress: number;
   volume: number;
   recordedResult: RecorderResult | null;
+  maxDurationSeconds?: number;
   hasStream: boolean;
   streamTrackLabel?: string;
   onSelectScreen?: () => Promise<boolean>;
@@ -30,6 +31,7 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
   progress,
   volume,
   recordedResult,
+  maxDurationSeconds = 120,
   hasStream,
   streamTrackLabel,
   onSelectScreen,
@@ -109,7 +111,7 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
       }}>
         {hasStream ? <CheckCircle2 size={12} color="#16a34a" /> : <Video size={12} color="#64748b" />}
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {hasStream && streamTrackLabel ? `🖥️ ${streamTrackLabel}` : hasStream ? 'Screen ready to capture (10s max)' : 'Records screen with audio'}
+          {hasStream && streamTrackLabel ? `🖥️ ${streamTrackLabel}` : hasStream ? `Screen ready to capture (${maxDurationSeconds}s max)` : 'Records screen with audio'}
         </span>
       </div>
 
@@ -165,7 +167,7 @@ export const FloatingPipWidget: React.FC<FloatingPipWidgetProps> = ({
                     boxShadow: '0 4px 12px rgba(239, 68, 68, 0.35)'
                   }}
                 >
-                  <Play size={15} fill="white" /> 2️⃣ Start Recording (10s)
+                  <Play size={15} fill="white" /> 2️⃣ Start Recording ({maxDurationSeconds}s)
                 </button>
                 <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '6px' }}>
                   Click when you are ready to show the error

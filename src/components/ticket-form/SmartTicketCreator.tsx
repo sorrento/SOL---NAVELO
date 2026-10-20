@@ -28,6 +28,7 @@ interface SmartTicketCreatorProps {
   hasStream: boolean;
   streamTrackLabel?: string;
   recordedResult: RecorderResult | null;
+  maxDurationSeconds?: number;
   onSelectScreen?: () => Promise<boolean>;
   onStartRecord: (withMic: boolean) => void;
   onStopRecord: () => void;
@@ -45,6 +46,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   hasStream,
   streamTrackLabel,
   recordedResult,
+  maxDurationSeconds = 120,
   onSelectScreen,
   onStartRecord,
   onStopRecord,
@@ -865,7 +867,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             boxShadow: activeTab === 'screen' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
           }}
         >
-          <Video size={16} /> Screen Clip (10s)
+          <Video size={16} /> Screen Clip ({maxDurationSeconds}s)
         </button>
 
         <button
@@ -902,6 +904,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             hasStream={hasStream}
             streamTrackLabel={streamTrackLabel}
             recordedResult={recordedResult}
+            maxDurationSeconds={maxDurationSeconds}
             onSelectScreen={onSelectScreen}
             onStartRecord={onStartRecord}
             onStopRecord={onStopRecord}

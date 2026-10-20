@@ -14,6 +14,7 @@ interface CreateTicketModalProps {
   hasStream: boolean;
   streamTrackLabel?: string;
   recordedResult: RecorderResult | null;
+  maxDurationSeconds?: number;
   onSelectScreen?: () => Promise<boolean>;
   onStartRecord: (withMic: boolean) => void;
   onStopRecord: () => void;
@@ -33,6 +34,7 @@ export const CreateTicketModal: React.FC<CreateTicketModalProps> = ({
   hasStream,
   streamTrackLabel,
   recordedResult,
+  maxDurationSeconds,
   onSelectScreen,
   onStartRecord,
   onStopRecord,
@@ -136,6 +138,7 @@ export const CreateTicketModal: React.FC<CreateTicketModalProps> = ({
             hasStream={hasStream}
             streamTrackLabel={streamTrackLabel}
             recordedResult={recordedResult}
+            maxDurationSeconds={maxDurationSeconds}
             onSelectScreen={onSelectScreen}
             onStartRecord={onStartRecord}
             onStopRecord={onStopRecord}

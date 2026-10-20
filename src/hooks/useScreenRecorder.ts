@@ -1,5 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { extractKeyFrameFromVideo } from '../utils/videoFrameExtractor';
+import { systemSettingsService } from '../services/systemSettingsService';
+import { DEFAULT_SYSTEM_SETTINGS } from '../types/systemConfig';
 
 export type RecorderState = 'idle' | 'recording' | 'paused' | 'stopped';
 
@@ -13,15 +15,29 @@ export interface RecorderResult {
   thumbnailUrl?: string;
 }
 
-const MAX_DURATION_MS = 10000; // 10 segundos
-
 export function useScreenRecorder() {
+  const [maxDurationSeconds, setMaxDurationSeconds] = useState<number>(
+    DEFAULT_SYSTEM_SETTINGS.videoMaxDurationSeconds // 120s
+  );
+  const maxDurationRef = useRef<number>(DEFAULT_SYSTEM_SETTINGS.videoMaxDurationSeconds);
+  maxDurationRef.current = maxDurationSeconds;
+
   const [state, setState] = useState<RecorderState>('idle');
   const [elapsed, setElapsed] = useState<number>(0);
   const [volume, setVolume] = useState<number>(0);
   const [recordedResult, setRecordedResult] = useState<RecorderResult | null>(null);
   const [hasStream, setHasStream] = useState<boolean>(false);
   const [streamTrackLabel, setStreamTrackLabel] = useState<string>('');
+
+  // Escuchar configuración global de tiempo de grabación de vídeo
+  useEffect(() => {
+    const unsub = systemSettingsService.subscribeSettings((settings) => {
+      if (settings?.videoMaxDurationSeconds && settings.videoMaxDurationSeconds > 0) {
+        setMaxDurationSeconds(settings.videoMaxDurationSeconds);
+      }
+    });
+    return () => unsub();
+  }, []);
 
   const displayStreamRef = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -243,9 +259,10 @@ export function useScreenRecorder() {
         // Extraer frame clave del vídeo (al segundo ~2.5 o mitad del clip)
         const frameData = await extractKeyFrameFromVideo(fullBlob, 2.5);
 
+        const maxSec = maxDurationRef.current;
         const result: RecorderResult = {
           blob: fullBlob,
-          duration: Math.min(10, finalDuration),
+          duration: Math.min(maxSec, finalDuration),
           size: fullBlob.size,
           url: videoUrl,
           transcription: speechTranscriptRef.current.trim() || undefined,
@@ -263,12 +280,13 @@ export function useScreenRecorder() {
       setState('recording');
       setElapsed(0);
 
-      // Temporizador de 10s
+      // Temporizador dinámico de grabación (default 120s)
       const interval = window.setInterval(() => {
         const timePassed = (Date.now() - startTimeRef.current) / 1000;
-        setElapsed(Math.min(10, timePassed));
+        const currentLimit = maxDurationRef.current;
+        setElapsed(Math.min(currentLimit, timePassed));
 
-        if (Date.now() - startTimeRef.current >= MAX_DURATION_MS) {
+        if (Date.now() - startTimeRef.current >= currentLimit * 1000) {
           window.clearInterval(interval);
           if (recorder.state === 'recording') {
             recorder.stop();
@@ -311,8 +329,9 @@ export function useScreenRecorder() {
   return {
     state,
     elapsed,
-    remaining: Math.max(0, 10 - elapsed),
-    progress: Math.min(100, (elapsed / 10) * 100),
+    maxDurationSeconds,
+    remaining: Math.max(0, maxDurationSeconds - elapsed),
+    progress: Math.min(100, (elapsed / maxDurationSeconds) * 100),
     volume,
     recordedResult,
     hasStream,

@@ -32,18 +32,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
   const handleDelete = async (e: React.MouseEvent, ticketId: string) => {
     e.stopPropagation();
     const ok = await confirm({
-      title: 'Delete Ticket',
-      message: `Are you sure you want to permanently delete ticket #${ticketId}? This action cannot be undone.`,
-      confirmText: 'Delete Ticket',
-      cancelText: 'Cancel',
-      type: 'danger'
+      title: 'Archivar Ticket',
+      message: `¿Deseas archivar el ticket #${ticketId}? Se moverá a la Papelera de tickets archivados.`,
+      confirmText: 'Archivar Ticket',
+      cancelText: 'Cancelar',
+      type: 'warning'
     });
     if (ok) {
       try {
-        await ticketService.deleteTicket(ticketId);
-        toast.success(`Ticket #${ticketId} deleted successfully`, 'Ticket Deleted');
+        await ticketService.archiveTicket(ticketId, {
+          name: currentUser?.name || 'Dev Team',
+          email: currentUser?.email || ''
+        });
+        toast.success(`Ticket #${ticketId} movido a la papelera`, 'Ticket Archivado');
       } catch (err) {
-        toast.error('Could not delete ticket', 'Error');
+        toast.error('No se pudo archivar el ticket', 'Error');
       }
     }
   };

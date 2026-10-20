@@ -280,52 +280,149 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              {/* Botón de Archivar / Restaurar / Borrar Definitivo */}
               {isDev && (
-                <button
-                  type="button"
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    const ok = await confirm({
-                      title: 'Delete Ticket',
-                      message: `Are you sure you want to permanently delete ticket #${ticket.id}? This action cannot be undone.`,
-                      confirmText: 'Delete Ticket',
-                      cancelText: 'Cancel',
-                      type: 'danger'
-                    });
-                    if (ok) {
-                      try {
-                        await ticketService.deleteTicket(ticket.id);
-                        toast.success(`Ticket #${ticket.id} deleted successfully`, 'Ticket Deleted');
-                        onClose();
-                      } catch (err) {
-                        toast.error('Could not delete ticket', 'Error');
-                      }
-                    }
-                  }}
-                  title="Eliminar ticket"
-                  style={{
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
-                    color: '#dc2626',
-                    padding: '0.35rem 0.65rem',
-                    borderRadius: '6px',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#fee2e2';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = '#fef2f2';
-                  }}
-                >
-                  <Trash2 size={13} /> Eliminar
-                </button>
+                <>
+                  {ticket.archived ? (
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const ok = await confirm({
+                          title: 'Restaurar Ticket',
+                          message: `¿Deseas restaurar el ticket #${ticket.id} y volver a mostrarlo en el tablero activo?`,
+                          confirmText: 'Restaurar Ticket',
+                          cancelText: 'Cancelar',
+                          type: 'info'
+                        });
+                        if (ok) {
+                          try {
+                            await ticketService.restoreTicket(ticket.id);
+                            toast.success(`Ticket #${ticket.id} restaurado`, 'Restaurado');
+                            onClose();
+                          } catch (err) {
+                            toast.error('No se pudo restaurar el ticket');
+                          }
+                        }
+                      }}
+                      title="Restaurar ticket al tablero activo"
+                      style={{
+                        background: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        color: '#15803d',
+                        padding: '0.35rem 0.65rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <RefreshCw size={13} /> Restaurar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const ok = await confirm({
+                          title: 'Archivar Ticket',
+                          message: `¿Deseas archivar el ticket #${ticket.id}? Se moverá a la Papelera de tickets archivados.`,
+                          confirmText: 'Archivar Ticket',
+                          cancelText: 'Cancelar',
+                          type: 'warning'
+                        });
+                        if (ok) {
+                          try {
+                            await ticketService.archiveTicket(ticket.id, {
+                              name: currentUser?.name || 'Dev Team',
+                              email: currentUser?.email || ''
+                            });
+                            toast.success(`Ticket #${ticket.id} archivado`, 'Ticket Archivado');
+                            onClose();
+                          } catch (err) {
+                            toast.error('No se pudo archivar el ticket', 'Error');
+                          }
+                        }
+                      }}
+                      title="Archivar ticket"
+                      style={{
+                        background: '#fff7ed',
+                        border: '1px solid #fed7aa',
+                        color: '#c2410c',
+                        padding: '0.35rem 0.65rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        transition: 'all 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#ffedd5';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = '#fff7ed';
+                      }}
+                    >
+                      <Archive size={13} /> Archivar
+                    </button>
+                  )}
+
+                  {/* Borrado definitivo exclusivo para brain@npr.cl */}
+                  {(currentUser?.email || '').toLowerCase().trim() === 'brain@npr.cl' && (
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const ok = await confirm({
+                          title: 'Eliminar Definitivamente (SuperAdmin)',
+                          message: `¡ATENCIÓN! Estás a punto de borrar físicamente el ticket #${ticket.id} de Firestore. Esta acción NO se puede deshacer. ¿Proceder?`,
+                          confirmText: 'Sí, Borrar Definitivamente',
+                          cancelText: 'Cancelar',
+                          type: 'danger'
+                        });
+                        if (ok) {
+                          try {
+                            await ticketService.permanentlyDeleteTicket(ticket.id);
+                            toast.success(`Ticket #${ticket.id} eliminado de forma permanente`, 'Eliminado');
+                            onClose();
+                          } catch (err) {
+                            toast.error('No se pudo eliminar el ticket');
+                          }
+                        }
+                      }}
+                      title="Eliminar ticket definitivamente (Solo brain@npr.cl)"
+                      style={{
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        color: '#dc2626',
+                        padding: '0.35rem 0.65rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        transition: 'all 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#fee2e2';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = '#fef2f2';
+                      }}
+                    >
+                      <Trash2 size={13} /> Borrar Definitivo
+                    </button>
+                  )}
+                </>
               )}
               <button
                 onClick={onClose}
@@ -558,21 +655,90 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                 </div>
               </div>
 
-              {/* Status Selector */}
+              {/* Action Banner for User Validation */}
+              {!isDev && ticket.status === 'validar_usuario' && (
+                <div style={{ 
+                  backgroundColor: '#f0fdf4', 
+                  border: '1.5px solid #86efac', 
+                  borderRadius: '10px', 
+                  padding: '1.1rem',
+                  boxShadow: '0 2px 4px rgba(22, 163, 74, 0.08)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.5rem' }}>
+                    <span style={{ fontSize: '1.2rem' }}>👉</span>
+                    <strong style={{ fontSize: '0.9rem', color: '#166534' }}>
+                      Acción requerida: Valida la solución
+                    </strong>
+                  </div>
+                  <p style={{ fontSize: '0.8rem', color: '#15803d', margin: '0 0 0.85rem 0', lineHeight: 1.45 }}>
+                    El equipo técnico ha preparado una solución. Por favor, pruébala y confírmanos si está resuelto o si aún presenta incidencias.
+                  </p>
+                  <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => handleStatusChange('resuelto')}
+                      style={{
+                        padding: '0.5rem 0.9rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        borderRadius: '6px',
+                        border: 'none',
+                        backgroundColor: '#16a34a',
+                        color: 'white',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                      }}
+                    >
+                      <CheckCircle2 size={15} /> Todo correcto (Marcar Resuelto)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => handleStatusChange('abierto')}
+                      style={{
+                        padding: '0.5rem 0.9rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        borderRadius: '6px',
+                        border: '1px solid #fca5a5',
+                        backgroundColor: '#fff1f2',
+                        color: '#be123c',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}
+                    >
+                      <AlertTriangle size={15} /> Sigue fallando (Reabrir Ticket)
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Status Selector (Full for Devs, Contextual/Restricted for Users) */}
               <div style={{ backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  <RefreshCw size={12} /> Change Ticket Status
+                  <RefreshCw size={12} /> {isDev ? 'Change Ticket Status (Dev Mode)' : 'Estado del Ticket'}
                 </label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                   {(Object.keys(STATUS_CONFIG) as TicketStatus[]).map((st) => {
                     const conf = STATUS_CONFIG[st];
                     const isActive = ticket.status === st;
+
+                    // Non-devs can only actively switch between 'abierto' (reopen) and 'resuelto' (satisfied)
+                    const canChangeToThis = isDev || st === 'abierto' || st === 'resuelto';
+
                     return (
                       <button
                         key={st}
                         type="button"
-                        disabled={updatingStatus}
+                        disabled={updatingStatus || (!isDev && !canChangeToThis)}
                         onClick={() => handleStatusChange(st)}
+                        title={!isDev && !canChangeToThis ? 'Solo los desarrolladores pueden asignar este estado' : ''}
                         style={{
                           padding: '0.4rem 0.7rem',
                           fontSize: '0.75rem',
@@ -580,8 +746,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                           borderRadius: '6px',
                           border: isActive ? `1.5px solid ${conf.color}` : '1px solid #cbd5e1',
                           backgroundColor: isActive ? conf.bg : 'white',
-                          color: isActive ? conf.color : '#475569',
-                          cursor: 'pointer',
+                          color: isActive ? conf.color : (!isDev && !canChangeToThis ? '#94a3b8' : '#475569'),
+                          cursor: (!isDev && !canChangeToThis) ? 'not-allowed' : 'pointer',
+                          opacity: (!isDev && !canChangeToThis && !isActive) ? 0.5 : 1,
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '5px',

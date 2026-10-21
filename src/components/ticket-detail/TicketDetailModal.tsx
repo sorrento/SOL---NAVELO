@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { 
-  X, 
-  Play, 
-  Clock, 
-  User, 
-  Tag, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Mic, 
-  Image as ImageIcon, 
-  Sparkles, 
-  FileText, 
-  Download, 
+import {
+  X,
+  Play,
+  Clock,
+  User,
+  Tag,
+  AlertTriangle,
+  CheckCircle2,
+  Mic,
+  Image as ImageIcon,
+  Sparkles,
+  FileText,
+  Download,
   Paperclip,
   Video,
   Inbox,
@@ -24,7 +24,12 @@ import {
   RefreshCw,
   Eye,
   ZoomIn,
-  Trash2
+  Trash2,
+  Copy,
+  Check,
+  Timer,
+  CheckCircle,
+  AlertCircle
 } from 'lucide-react';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
@@ -36,6 +41,8 @@ import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal'
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
+import { calculateTicketSla } from '../../utils/slaUtils';
+import { getFileTypeInfo, downloadFileCleanly } from '../../utils/fileUtils';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
@@ -52,6 +59,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
   const [isEditingCompany, setIsEditingCompany] = useState(false);
   const [companyInput, setCompanyInput] = useState('');
   const [companiesList, setCompaniesList] = useState<string[]>([]);
+  const [copiedTranscription, setCopiedTranscription] = useState(false);
+  const [copiedImageId, setCopiedImageId] = useState<string | null>(null);
 
   useEffect(() => {
     ticketService.getCompanies().then(setCompaniesList);
@@ -111,9 +120,72 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
     }
   };
 
+  const handleCopyTranscription = async () => {
+    const textContent = ticket.transcription || ticket.rawInputText || ticket.description || '';
+    const prefix = `Analiza este ticket, dime  qué entiendes y si tienes dudas\n---\n`;
+    const fullTextToCopy = `${prefix}${textContent}`;
+
+    try {
+      await navigator.clipboard.writeText(fullTextToCopy);
+      setCopiedTranscription(true);
+      toast.success('Copiado al portapapeles con formato de análisis');
+      setTimeout(() => setCopiedTranscription(false), 2000);
+    } catch (err) {
+      toast.error('No se pudo copiar al portapapeles');
+    }
+  };
+
+  const handleCopyImage = async (e: React.MouseEvent, attId: string, imageUrl: string) => {
+    e.stopPropagation();
+    try {
+      // 1. Descargar el archivo de imagen directamente (habilitado por CORS en el bucket)
+      const res = await fetch(imageUrl);
+      if (!res.ok) {
+        throw new Error(`Error HTTP ${res.status} al descargar imagen.`);
+      }
+      const sourceBlob = await res.blob();
+
+      // 2. Normalizar a PNG (el portapapeles del navegador exige estrictamente image/png)
+      let pngBlob: Blob | null = null;
+      if (sourceBlob.type === 'image/png') {
+        pngBlob = sourceBlob;
+      } else {
+        const imgBitmap = await createImageBitmap(sourceBlob);
+        const canvas = document.createElement('canvas');
+        canvas.width = imgBitmap.width;
+        canvas.height = imgBitmap.height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(imgBitmap, 0, 0);
+          pngBlob = await new Promise<Blob | null>((resolve) => {
+            canvas.toBlob((b) => resolve(b), 'image/png');
+          });
+        }
+      }
+
+      if (!pngBlob) {
+        throw new Error('No se pudo convertir la imagen a formato PNG.');
+      }
+
+      // 3. Escribir imagen binaria PNG en el portapapeles
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'image/png': pngBlob
+        })
+      ]);
+
+      setCopiedImageId(attId);
+      toast.success('¡Imagen copiada al portapapeles! Ya puedes pegarla (Ctrl+V)');
+      setTimeout(() => setCopiedImageId(null), 2000);
+    } catch (err: any) {
+      console.error('Error al copiar imagen al portapapeles:', err);
+      toast.error('No se pudo copiar la imagen: ' + (err?.message || 'Error de portapapeles'));
+    }
+  };
+
   return (
     <>
-      <div 
+      <div
         style={{
           position: 'fixed',
           inset: 0,
@@ -124,10 +196,10 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
           justifyContent: 'center',
           zIndex: 1000,
           padding: '1.5rem'
-        }} 
+        }}
         onClick={onClose}
       >
-        <div 
+        <div
           style={{
             backgroundColor: '#ffffff',
             borderRadius: '16px',
@@ -437,7 +509,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
           <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 0.85fr', flex: 1, overflowY: 'auto' }}>
             {/* Left Column: Evidence & Description */}
             <div style={{ padding: '1.5rem', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              
+
               {/* 1. Screen Clip */}
               {ticket.videoUrl && (
                 <div>
@@ -467,6 +539,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                         return (
                           <div
                             key={att.id}
+                            data-att-thumbnail="true"
                             onClick={() => {
                               if (imgIndex !== -1) setActiveImageIndex(imgIndex);
                             }}
@@ -518,17 +591,49 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                                 if (img) img.style.transform = 'scale(1)';
                               }}
                             >
-                              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                                <a
-                                  href={att.url}
-                                  download={att.name}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
+                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '4px' }}>
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleCopyImage(e, att.id, att.url)}
+                                  title="Copiar imagen al portapapeles"
+                                  style={{
+                                    backgroundColor: copiedImageId === att.id ? 'rgba(34, 197, 94, 0.85)' : 'rgba(255, 255, 255, 0.25)',
+                                    color: 'white',
+                                    border: 'none',
+                                    padding: '4px',
+                                    borderRadius: '4px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    transition: 'background-color 0.15s'
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    if (copiedImageId !== att.id) {
+                                      e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.45)';
+                                    }
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    if (copiedImageId !== att.id) {
+                                      e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)';
+                                    }
+                                  }}
+                                >
+                                  {copiedImageId === att.id ? <Check size={14} /> : <Copy size={14} />}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    downloadFileCleanly(att.url, att.name);
+                                  }}
                                   title="Download image"
                                   style={{
                                     backgroundColor: 'rgba(255, 255, 255, 0.25)',
                                     color: 'white',
+                                    border: 'none',
+                                    cursor: 'pointer',
                                     padding: '4px',
                                     borderRadius: '4px',
                                     display: 'flex',
@@ -540,7 +645,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                                   onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)')}
                                 >
                                   <Download size={14} />
-                                </a>
+                                </button>
                               </div>
 
                               <div style={{
@@ -558,35 +663,109 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                         );
                       }
 
+                      const fileInfo = getFileTypeInfo(att.name, att.type);
+                      const FileIconComponent = fileInfo.icon;
+
                       return (
                         <div
                           key={att.id}
                           style={{
-                            backgroundColor: '#f8fafc',
+                            backgroundColor: '#ffffff',
                             border: '1px solid var(--border)',
                             borderRadius: '8px',
-                            padding: '0.5rem',
+                            padding: '0.6rem 0.5rem 0.5rem 0.5rem',
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',
-                            justifyContent: 'center',
+                            justifyContent: 'space-between',
                             aspectRatio: '1 / 1',
-                            position: 'relative'
+                            position: 'relative',
+                            transition: 'all 0.15s ease',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
                           }}
                         >
-                          <FileText size={32} color="#64748b" style={{ marginBottom: '0.35rem' }} />
-                          <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-main)', width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                          {/* File extension badge */}
+                          <div
+                            style={{
+                              position: 'absolute',
+                              top: '6px',
+                              right: '6px',
+                              fontSize: '0.55rem',
+                              fontWeight: 800,
+                              color: fileInfo.color,
+                              backgroundColor: fileInfo.bgLight,
+                              padding: '1px 5px',
+                              borderRadius: '4px',
+                              letterSpacing: '0.04em',
+                              border: `1px solid ${fileInfo.color}30`
+                            }}
+                          >
+                            {fileInfo.label}
+                          </div>
+
+                          <div
+                            style={{
+                              backgroundColor: fileInfo.bgLight,
+                              width: '42px',
+                              height: '42px',
+                              borderRadius: '8px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              marginTop: '0.2rem'
+                            }}
+                          >
+                            <FileIconComponent size={24} color={fileInfo.color} strokeWidth={2} />
+                          </div>
+
+                          <span
+                            title={att.name}
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 600,
+                              color: 'var(--text-main)',
+                              width: '100%',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              textAlign: 'center',
+                              marginTop: '0.2rem',
+                              padding: '0 2px'
+                            }}
+                          >
                             {att.name}
                           </span>
-                          <a
-                            href={att.url}
-                            download={att.name}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ fontSize: '0.65rem', color: 'var(--primary)', textDecoration: 'none', fontWeight: 700, marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '3px' }}
+
+                          <button
+                            type="button"
+                            onClick={() => downloadFileCleanly(att.url, att.name)}
+                            style={{
+                              fontSize: '0.68rem',
+                              color: 'var(--primary)',
+                              backgroundColor: 'rgba(99, 102, 241, 0.08)',
+                              border: 'none',
+                              borderRadius: '4px',
+                              padding: '3px 8px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              transition: 'all 0.15s ease',
+                              width: '100%',
+                              justifyContent: 'center'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = 'var(--primary)';
+                              e.currentTarget.style.color = '#ffffff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = 'rgba(99, 102, 241, 0.08)';
+                              e.currentTarget.style.color = 'var(--primary)';
+                            }}
                           >
-                            <Download size={10} /> Download
-                          </a>
+                            <Download size={11} /> Descargar
+                          </button>
                         </div>
                       );
                     })}
@@ -604,14 +783,39 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                 </div>
               )}
 
-              {/* 4. Voice Transcription */}
-              {ticket.transcription && (
+              {/* 4. Voice Transcription / User Input */}
+              {(ticket.transcription || ticket.rawInputText) && (
                 <div style={{ backgroundColor: '#f0f9ff', padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid #bae6fd' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: '#0369a1', marginBottom: '0.25rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <Mic size={12} /> Voice Transcription
-                  </label>
-                  <p style={{ fontSize: '0.85rem', color: '#0c4a6e', fontStyle: 'italic', margin: 0 }}>
-                    "{ticket.transcription}"
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>
+                      <Mic size={12} /> Voice Transcription / Dictado
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleCopyTranscription}
+                      title="Copiar transcripción con formato para análisis"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: copiedTranscription ? '#0284c7' : '#ffffff',
+                        color: copiedTranscription ? '#ffffff' : '#0284c7',
+                        border: '1px solid #bae6fd',
+                        borderRadius: '6px',
+                        padding: '3px 8px',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                      }}
+                    >
+                      {copiedTranscription ? <Check size={12} /> : <Copy size={12} />}
+                      <span>{copiedTranscription ? 'Copiado' : 'Copiar'}</span>
+                    </button>
+                  </div>
+                  <p style={{ fontSize: '0.85rem', color: '#0c4a6e', fontStyle: 'italic', margin: 0, lineHeight: 1.5 }}>
+                    "{ticket.transcription || ticket.rawInputText}"
                   </p>
                 </div>
               )}
@@ -633,34 +837,142 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                 </div>
               </div>
 
-              {/* Description & AI Analysis */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Issue Description
-                </label>
-                <div 
-                  className="markdown-body" 
-                  style={{ 
-                    backgroundColor: '#ffffff', 
-                    padding: '1rem', 
-                    borderRadius: '8px', 
-                    fontSize: '0.875rem', 
-                    border: '1px solid var(--border)',
-                    lineHeight: '1.6'
-                  }}
-                >
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {ticket.description}
-                  </ReactMarkdown>
-                </div>
-              </div>
+              {/* 5. SLA & Response Times Tracking */}
+              {(() => {
+                const sla = calculateTicketSla(ticket);
+                const metrics = [sla.taken, sla.firstSolution, sla.finalSolution];
+
+                return (
+                  <div style={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '10px',
+                    padding: '0.85rem 1rem',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Timer size={15} color="var(--primary)" />
+                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
+                          SLA & Tiempos de Respuesta
+                        </span>
+                      </div>
+                      <span style={{
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        padding: '0.15rem 0.5rem',
+                        borderRadius: '12px',
+                        backgroundColor: sla.hasBreachedSla ? '#fee2e2' : '#f0fdf4',
+                        color: sla.hasBreachedSla ? '#b91c1c' : '#15803d',
+                        border: `1px solid ${sla.hasBreachedSla ? '#fecaca' : '#bbf7d0'}`
+                      }}>
+                        {sla.hasBreachedSla ? '⚠️ SLA Excedido' : '✓ En Cumplimiento'}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.65rem' }}>
+                      {metrics.map((m, idx) => {
+                        const isMet = m.status === 'met';
+                        const isBreached = m.status === 'breached';
+                        const isWarning = m.status === 'warning';
+
+                        const cardBg = isBreached ? '#fef2f2' : isMet ? '#f0fdf4' : isWarning ? '#fffbeb' : '#f8fafc';
+                        const cardBorder = isBreached ? '#fecaca' : isMet ? '#bbf7d0' : isWarning ? '#fde68a' : '#e2e8f0';
+                        const accentColor = isBreached ? '#b91c1c' : isMet ? '#15803d' : isWarning ? '#b45309' : '#0284c7';
+
+                        return (
+                          <div
+                            key={m.title}
+                            style={{
+                              backgroundColor: cardBg,
+                              border: `1px solid ${cardBorder}`,
+                              borderRadius: '8px',
+                              padding: '0.6rem 0.75rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '3px'
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b' }}>
+                                {idx + 1}. {m.title}
+                              </span>
+                              {m.isCompleted ? (
+                                isBreached ? <AlertCircle size={13} color="#dc2626" /> : <CheckCircle size={13} color="#16a34a" />
+                              ) : (
+                                <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: accentColor, display: 'inline-block' }} />
+                              )}
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', marginTop: '2px' }}>
+                              <span style={{ fontSize: '0.95rem', fontWeight: 800, color: accentColor }}>
+                                {m.elapsedFormatted}
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '2px', fontSize: '0.64rem', color: '#64748b' }}>
+                              <span>Meta: <strong>{m.targetLabel}</strong></span>
+                              <span style={{ fontWeight: 600, color: accentColor }}>
+                                {m.isCompleted ? (isBreached ? 'Excedido' : 'Logrado') : 'En curso'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Barra de Distribución: Dev vs Cliente */}
+                    {sla.rawTotalElapsedMs > 0 && (
+                      <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid #f1f5f9' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', fontWeight: 700, color: '#475569', marginBottom: '0.35rem' }}>
+                          <span>⏱️ Tiempo total transcurrido: {sla.rawTotalFormatted}</span>
+                          <span style={{ color: sla.clientWaitPercentage > 50 ? '#d97706' : '#64748b' }}>
+                            👤 Espera cliente: {sla.clientWaitPercentage}% ({sla.clientWaitFormatted})
+                          </span>
+                        </div>
+
+                        {/* Progress Bar Split */}
+                        <div style={{ height: '7px', width: '100%', backgroundColor: '#e2e8f0', borderRadius: '4px', overflow: 'hidden', display: 'flex' }}>
+                          <div
+                            style={{
+                              width: `${Math.max(0, 100 - sla.clientWaitPercentage)}%`,
+                              backgroundColor: '#0284c7',
+                              transition: 'width 0.3s'
+                            }}
+                            title={`Tiempo neto Dev: ${sla.netDevFormatted} (${100 - sla.clientWaitPercentage}%)`}
+                          />
+                          <div
+                            style={{
+                              width: `${sla.clientWaitPercentage}%`,
+                              backgroundColor: '#f59e0b',
+                              transition: 'width 0.3s'
+                            }}
+                            title={`Tiempo en manos del cliente: ${sla.clientWaitFormatted} (${sla.clientWaitPercentage}%)`}
+                          />
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem', fontSize: '0.64rem', color: '#64748b' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#0284c7' }} />
+                            Dev activo (SLA Real): <strong>{sla.netDevFormatted}</strong>
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#f59e0b' }} />
+                            En manos del cliente: <strong>{sla.clientWaitFormatted}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Action Banner for User Validation */}
               {!isDev && ticket.status === 'validar_usuario' && (
-                <div style={{ 
-                  backgroundColor: '#f0fdf4', 
-                  border: '1.5px solid #86efac', 
-                  borderRadius: '10px', 
+                <div style={{
+                  backgroundColor: '#f0fdf4',
+                  border: '1.5px solid #86efac',
+                  borderRadius: '10px',
                   padding: '1.1rem',
                   boxShadow: '0 2px 4px rgba(22, 163, 74, 0.08)'
                 }}>

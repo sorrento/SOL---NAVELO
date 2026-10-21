@@ -6,6 +6,7 @@ import {
   updateDoc, 
   deleteDoc,
   addDoc,
+  getDoc,
   getDocs,
   query, 
   orderBy,
@@ -224,7 +225,7 @@ export const ticketService = {
         return onSnapshot(q, (snapshot) => {
           const tickets: Ticket[] = [];
           snapshot.forEach((doc) => {
-            tickets.push(doc.data() as Ticket);
+            const data = doc.data() as Ticket; tickets.push({ ...data, id: data.id || doc.id });
           });
           callback(tickets);
         });
@@ -353,10 +354,22 @@ export const ticketService = {
     const actorRole = typeof actor === 'string' ? (actor === 'dev_1' ? 'dev' : 'user') : actor.role;
     const actorEmail = typeof actor === 'string' ? undefined : actor.email;
 
+    // Detectar hitos de SLA
+    const slaMilestones: { takenAt?: string; firstResolvedAt?: string; finalResolvedAt?: string } = {};
+    if (newStatus === 'en_revision' || newStatus === 'requiere_info' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado') {
+      slaMilestones.takenAt = updatedAt;
+    }
+    if (newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado') {
+      slaMilestones.firstResolvedAt = updatedAt;
+    }
+    if (newStatus === 'resuelto' || newStatus === 'cerrado') {
+      slaMilestones.finalResolvedAt = updatedAt;
+    }
+
     if (isFirebaseOnline) {
       try {
         const docRef = doc(db, 'tickets', ticketId);
-        await updateDoc(docRef, {
+        const updatePayload: any = {
           status: newStatus,
           lastActorRole: actorRole,
           lastActorName: actorName,
@@ -365,7 +378,44 @@ export const ticketService = {
           lastActivityType: 'status_change',
           lastUpdatedByEmail: actorEmail || null,
           updatedAt
-        });
+        };
+
+        // En Firestore, sólo setear si aún no existen para no sobreescribir la fecha original
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) {
+          const currentData = docSnap.data() as Ticket;
+          if (!currentData.takenAt && slaMilestones.takenAt) {
+            updatePayload.takenAt = slaMilestones.takenAt;
+          }
+          if (!currentData.firstResolvedAt && slaMilestones.firstResolvedAt) {
+            updatePayload.firstResolvedAt = slaMilestones.firstResolvedAt;
+          }
+          if (slaMilestones.finalResolvedAt) {
+            updatePayload.finalResolvedAt = slaMilestones.finalResolvedAt;
+          }
+
+          // Gestión de acumulación de tiempo en cliente
+          const wasInClientState = currentData.status === 'requiere_info' || currentData.status === 'validar_usuario';
+          const isEnteringClientState = newStatus === 'requiere_info' || newStatus === 'validar_usuario';
+
+          let accumulatedClientWait = currentData.clientWaitTimeMs || 0;
+          if (wasInClientState && currentData.clientEnteredAt) {
+            const entered = new Date(currentData.clientEnteredAt).getTime();
+            const nowTime = new Date(updatedAt).getTime();
+            if (nowTime > entered) {
+              accumulatedClientWait += (nowTime - entered);
+            }
+          }
+          updatePayload.clientWaitTimeMs = accumulatedClientWait;
+
+          if (isEnteringClientState) {
+            updatePayload.clientEnteredAt = updatedAt;
+          } else {
+            updatePayload.clientEnteredAt = null;
+          }
+        }
+
+        await updateDoc(docRef, updatePayload);
         return;
       } catch (e) {
         console.warn('Error Firestore updateStatus:', e);
@@ -376,6 +426,27 @@ export const ticketService = {
     const idx = tickets.findIndex(t => t.id === ticketId);
     if (idx !== -1) {
       const oldStatus = tickets[idx].status;
+
+      // Gestión de tiempo en cliente local
+      const wasInClientState = oldStatus === 'requiere_info' || oldStatus === 'validar_usuario';
+      const isEnteringClientState = newStatus === 'requiere_info' || newStatus === 'validar_usuario';
+
+      let accumulatedClientWait = tickets[idx].clientWaitTimeMs || 0;
+      if (wasInClientState && tickets[idx].clientEnteredAt) {
+        const entered = new Date(tickets[idx].clientEnteredAt!).getTime();
+        const nowTime = new Date(updatedAt).getTime();
+        if (nowTime > entered) {
+          accumulatedClientWait += (nowTime - entered);
+        }
+      }
+      tickets[idx].clientWaitTimeMs = accumulatedClientWait;
+
+      if (isEnteringClientState) {
+        tickets[idx].clientEnteredAt = updatedAt;
+      } else {
+        tickets[idx].clientEnteredAt = undefined;
+      }
+
       tickets[idx].status = newStatus;
       tickets[idx].lastActorRole = actorRole;
       tickets[idx].lastActorName = actorName;
@@ -384,6 +455,17 @@ export const ticketService = {
       tickets[idx].lastActivityType = 'status_change';
       tickets[idx].lastUpdatedByEmail = actorEmail;
       tickets[idx].updatedAt = updatedAt;
+
+      if (!tickets[idx].takenAt && slaMilestones.takenAt) {
+        tickets[idx].takenAt = slaMilestones.takenAt;
+      }
+      if (!tickets[idx].firstResolvedAt && slaMilestones.firstResolvedAt) {
+        tickets[idx].firstResolvedAt = slaMilestones.firstResolvedAt;
+      }
+      if (slaMilestones.finalResolvedAt) {
+        tickets[idx].finalResolvedAt = slaMilestones.finalResolvedAt;
+      }
+
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
 
       await this.addComment({
@@ -424,6 +506,14 @@ export const ticketService = {
           updatedAt: now
         };
 
+        // Si comenta un dev y el caso no estaba marcado como tomado, marcarlo como tomado
+        if (comment.authorRole === 'dev') {
+          const docSnap = await getDoc(ticketRef);
+          if (docSnap.exists() && !docSnap.data().takenAt) {
+            updateData.takenAt = now;
+          }
+        }
+
         if (newStatus) {
           updateData.status = newStatus;
           updateData.statusChangeCommentId = comment.id;
@@ -446,6 +536,9 @@ export const ticketService = {
       if (newStatus) {
         tickets[tIdx].status = newStatus;
         tickets[tIdx].statusChangeCommentId = comment.id;
+      }
+      if (comment.authorRole === 'dev' && !tickets[tIdx].takenAt) {
+        tickets[tIdx].takenAt = now;
       }
       tickets[tIdx].commentCount = (tickets[tIdx].commentCount || 0) + 1;
       tickets[tIdx].lastActorRole = comment.authorRole;
@@ -570,6 +663,84 @@ export const ticketService = {
     });
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
     window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
+  // 12. Auto-cierre de tickets resueltos inactivos (> 3 días)
+  // Se ejecuta como máximo 1 vez cada 24 horas (o al iniciar el día)
+  async autoCloseResolvedTickets(tickets: Ticket[]): Promise<number> {
+    const LAST_CHECK_KEY = 'ticketator_last_autoclose_check';
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+    const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+
+    const lastCheck = localStorage.getItem(LAST_CHECK_KEY);
+    const now = Date.now();
+
+    // Si ya se revisó en las últimas 24 horas, no hacer nada para no sobrecargar
+    if (lastCheck && now - parseInt(lastCheck, 10) < ONE_DAY_MS) {
+      return 0;
+    }
+
+    const candidates = tickets.filter(t => {
+      if (t.status !== 'resuelto') return false;
+      const refDateStr = t.lastActivityAt || t.updatedAt || t.createdAt;
+      if (!refDateStr) return false;
+      const refTime = new Date(refDateStr).getTime();
+      return (now - refTime) >= THREE_DAYS_MS;
+    });
+
+    if (candidates.length === 0) {
+      localStorage.setItem(LAST_CHECK_KEY, String(now));
+      return 0;
+    }
+
+    let closedCount = 0;
+    for (const ticket of candidates) {
+      try {
+        await this.updateTicketStatus(ticket.id, 'cerrado', {
+          id: 'system_auto_close',
+          name: 'Sistema (Auto-cierre)',
+          email: 'system@ticketator.internal',
+          role: 'dev'
+        });
+        closedCount++;
+      } catch (err) {
+        console.warn(`[AutoClose] No se pudo cerrar automáticamente ticket #${ticket.id}:`, err);
+      }
+    }
+
+    localStorage.setItem(LAST_CHECK_KEY, String(now));
+    return closedCount;
+  },
+
+  // 13. Enviar recordatorios diarios a clientes con casos esperando respuesta (> 1 día)
+  // Se revisa pasivamente cuando un Dev entra a la app (máximo 1 vez cada 24h)
+  async checkAndSendClientReminders(): Promise<{ sentCount: number }> {
+    const LAST_REMINDER_CHECK_KEY = 'ticketator_last_client_reminders_check';
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    const lastCheck = localStorage.getItem(LAST_REMINDER_CHECK_KEY);
+    if (lastCheck && now - parseInt(lastCheck, 10) < ONE_DAY_MS) {
+      return { sentCount: 0 };
+    }
+
+    try {
+      const endpoint = 'https://us-central1-artbpo.cloudfunctions.net/ticketator_sendClientRemindersHttp';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        localStorage.setItem(LAST_REMINDER_CHECK_KEY, String(now));
+        return { sentCount: data.emailsSent || 0 };
+      }
+    } catch (err) {
+      console.warn('⚠️ No se pudo disparar recordatorios automáticos de clientes:', err);
+    }
+
+    localStorage.setItem(LAST_REMINDER_CHECK_KEY, String(now));
+    return { sentCount: 0 };
   },
 
   getLocalTickets(): Ticket[] {

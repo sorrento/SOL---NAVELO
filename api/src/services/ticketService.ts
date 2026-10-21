@@ -146,8 +146,8 @@ export async function createTicket(user: AuthenticatedUser, data: {
     updatedAt: now
   };
 
-  const ref = await db.collection(TICKETS_COLLECTION).add(newTicket);
-  return { id: ref.id, ...newTicket };
+  const docRef = db.collection(TICKETS_COLLECTION).doc(); const ticketWithId = { id: docRef.id, ...newTicket }; await docRef.set(ticketWithId); return ticketWithId;
+  
 }
 
 /**

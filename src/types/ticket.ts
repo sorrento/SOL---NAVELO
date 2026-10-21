@@ -97,6 +97,14 @@ export interface Ticket {
   createdAt: string;
   updatedAt: string;
 
+  // SLA Tracking Milestones & Client Wait Tracking
+  takenAt?: string;           // Primer momento en que pasa a en_revision o dev interactúa
+  firstResolvedAt?: string;   // Primer momento en que pasa a validar_usuario o resuelto
+  finalResolvedAt?: string;   // Momento en que queda en resuelto o cerrado definitivo
+  clientWaitTimeMs?: number;  // Tiempo acumulado en manos del cliente (ms)
+  clientEnteredAt?: string;   // Momento en que entró al estado de espera del cliente
+  lastClientReminderSentAt?: string; // Timestamp de último recordatorio enviado al cliente
+
   // Soft deletion / Archiving
   archived?: boolean;
   archivedAt?: string;

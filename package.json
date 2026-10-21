@@ -1,7 +1,7 @@
 {
   "name": "ticketator",
   "private": true,
-  "version": "1.0.19",
+  "version": "1.0.33",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "bump-version": "node scripts/bump-version.mjs",
     "deploy": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1",
+    "deploy:cloudrun": "powershell -ExecutionPolicy Bypass -File ./scripts/deploy-cloudrun.ps1",
     "preview": "vite preview",
     "test:resend": "node scripts/test-resend.mjs"
   },

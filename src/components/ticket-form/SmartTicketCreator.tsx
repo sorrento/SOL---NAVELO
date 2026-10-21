@@ -10,6 +10,7 @@ import { userService } from '../../services/userService';
 import { RecorderBox } from '../recorder/RecorderBox';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 import { UserAvatar } from '../common/UserAvatar';
+import { getFileTypeInfo } from '../../utils/fileUtils';
 
 interface AttachedItem {
   id: string;
@@ -597,12 +598,15 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               );
             }
 
+            const fileInfo = getFileTypeInfo(att.name, att.type);
+            const FileIconComponent = fileInfo.icon;
+
             return (
               <div
                 key={att.id}
                 style={{
                   position: 'relative',
-                  backgroundColor: '#f8fafc',
+                  backgroundColor: '#ffffff',
                   border: '1px solid var(--border)',
                   borderRadius: '8px',
                   padding: '0.4rem',
@@ -611,14 +615,46 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   aspectRatio: '1 / 1',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
                 }}
               >
-                <FileText size={26} color="#64748b" style={{ marginBottom: '0.2rem' }} />
+                {/* File extension badge */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '4px',
+                    left: '4px',
+                    fontSize: '0.52rem',
+                    fontWeight: 800,
+                    color: fileInfo.color,
+                    backgroundColor: fileInfo.bgLight,
+                    padding: '1px 4px',
+                    borderRadius: '3px',
+                    letterSpacing: '0.04em',
+                    border: `1px solid ${fileInfo.color}30`
+                  }}
+                >
+                  {fileInfo.label}
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: fileInfo.bgLight,
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: '0.2rem'
+                  }}
+                >
+                  <FileIconComponent size={20} color={fileInfo.color} strokeWidth={2} />
+                </div>
                 <span style={{ fontSize: '0.65rem', color: 'var(--text-main)', fontWeight: 600, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
                   {att.name}
                 </span>
-                <span style={{ fontSize: '0.6rem', color: '#94a3b8' }}>
+                <span style={{ fontSize: '0.58rem', color: '#94a3b8' }}>
                   {(att.size / 1024).toFixed(0)} KB
                 </span>
 

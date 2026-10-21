@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive } from 'lucide-react';
+import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot } from 'lucide-react';
 import { UserManagementModal } from '../admin/UserManagementModal';
 import { ProjectNotificationModal } from '../admin/ProjectNotificationModal';
 import { SystemSettingsModal } from '../admin/SystemSettingsModal';
 import { ArchivedTicketsModal } from '../admin/ArchivedTicketsModal';
+import { McpConnectModal } from '../admin/McpConnectModal';
 import { userService } from '../../services/userService';
 import { UserProfile, DEV_ADMIN_EMAIL } from '../../types/user';
 import { UserAvatar } from '../common/UserAvatar';
@@ -38,6 +39,7 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
   const [isProjectNotifModalOpen, setIsProjectNotifModalOpen] = useState(false);
   const [isSystemSettingsModalOpen, setIsSystemSettingsModalOpen] = useState(false);
   const [isArchivedModalOpen, setIsArchivedModalOpen] = useState(false);
+  const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
   // Escuchar usuarios pendientes si es dev
@@ -66,7 +68,7 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
         boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.03)'
       }}>
         <div style={{
-          maxWidth: '1600px',
+          maxWidth: '100%',
           margin: '0 auto',
           padding: '0.75rem 1.5rem',
           display: 'flex',
@@ -393,6 +395,39 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
               </button>
             )}
 
+            {/* Connect AI Agent Button (Available for all authenticated users) */}
+            <button
+              type="button"
+              onClick={() => setIsMcpModalOpen(true)}
+              title="Connect AI Assistant via Model Context Protocol (MCP)"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.45rem 0.85rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = '#f8fafc';
+                e.currentTarget.style.borderColor = '#94a3b8';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = '#ffffff';
+                e.currentTarget.style.borderColor = '#cbd5e1';
+              }}
+            >
+              <Bot size={15} strokeWidth={2.2} color="#0f172a" />
+              <span>MCP Agent</span>
+            </button>
+
             {/* Current User Profile */}
             <div style={{
               display: 'flex',
@@ -536,6 +571,12 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
         archivedTickets={archivedTickets}
         canHardDelete={(currentUser?.email || '').toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim()}
         onSelectTicket={onSelectTicket}
+      />
+
+      {/* MCP AI Agent Connection Modal */}
+      <McpConnectModal
+        isOpen={isMcpModalOpen}
+        onClose={() => setIsMcpModalOpen(false)}
       />
     </>
   );

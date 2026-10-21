@@ -39,9 +39,26 @@ export function App() {
         const found = list.find((t) => t.id === selectedTicket.id);
         if (found) setSelectedTicket(found);
       }
+
+      // Revisión de auto-cierre para tickets resueltos > 3 días
+      // (ticketService garantiza que sólo se ejecute 1 vez al día)
+      ticketService.autoCloseResolvedTickets(list).then((closedCount) => {
+        if (closedCount > 0) {
+          console.info(`[AutoClose] Se cerraron automáticamente ${closedCount} ticket(s) resueltos por inactividad > 3 días.`);
+        }
+      });
+
+      // Disparar revisión de recordatorios diarios a clientes si quien entra es Dev
+      if (isDev) {
+        ticketService.checkAndSendClientReminders().then((res) => {
+          if (res.sentCount > 0) {
+            console.info(`[ClientReminders] Se despacharon ${res.sentCount} correos de recordatorio a clientes.`);
+          }
+        });
+      }
     });
     return () => unsub();
-  }, [selectedTicket?.id]);
+  }, [selectedTicket?.id, isDev]);
 
   const handleQuickSaveFromPip = async () => {
     if (!recorder.recordedResult?.blob) return;
@@ -174,7 +191,7 @@ export function App() {
       />
 
       {/* Main Content */}
-      <main style={{ maxWidth: '1600px', width: '100%', margin: '0 auto', padding: '1.5rem', flex: 1 }}>
+      <main style={{ maxWidth: '100%', width: '100%', margin: '0 auto', padding: '1.25rem 1.5rem', flex: 1, boxSizing: 'border-box' }}>
         {activeDevView === 'peer-balance' && isUserAuthorizedForPeerBalance(currentUser?.email) ? (
           <PeerBalanceMainView />
         ) : activeDevView === 'emailer' && isUserAuthorizedForEmailer(currentUser?.email) ? (

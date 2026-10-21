@@ -9,7 +9,7 @@ import { registerTicketatorTools } from './tools/ticketTools.js';
 dotenv.config();
 
 const mode = process.env.MCP_TRANSPORT || 'stdio'; // 'stdio' o 'sse'
-const ssePort = process.env.MCP_PORT || 5050;
+const ssePort = process.env.PORT || process.env.MCP_PORT || 8080;
 
 function createServer(): Server {
   const server = new Server(

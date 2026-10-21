@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
-import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare } from 'lucide-react';
+import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare, Building2 } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -125,6 +125,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
   const { currentUser } = useAuth();
   const { confirm } = useConfirm();
   const { toast } = useToast();
+  const [companyFilter, setCompanyFilter] = useState<string>('all');
 
   const handleDelete = async (e: React.MouseEvent, ticketId: string) => {
     e.stopPropagation();
@@ -157,6 +158,25 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
     }
   };
 
+  // Extract unique companies from tickets
+  const companies = useMemo(() => {
+    const set = new Set<string>();
+    tickets.forEach(t => {
+      if (t.companyName && t.companyName.trim()) {
+        set.add(t.companyName.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [tickets]);
+
+  const filteredTickets = useMemo(() => {
+    if (companyFilter === 'all') return tickets;
+    if (companyFilter === '__none__') {
+      return tickets.filter(t => !t.companyName || !t.companyName.trim());
+    }
+    return tickets.filter(t => (t.companyName || '').trim() === companyFilter);
+  }, [tickets, companyFilter]);
+
   if (tickets.length === 0) {
     return (
       <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
@@ -175,7 +195,86 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      {tickets.map((ticket) => {
+      {/* Company filter bar (shown only if there are companies or multiple tickets) */}
+      {(companies.length > 0 || tickets.length > 1) && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+          padding: '0.5rem 0.75rem',
+          backgroundColor: '#f8fafc',
+          borderRadius: '8px',
+          border: '1px solid #e2e8f0',
+          marginBottom: '0.25rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+            <Building2 size={15} color="#0f766e" />
+            <span>Filtrar por empresa:</span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <select
+              value={companyFilter}
+              onChange={(e) => setCompanyFilter(e.target.value)}
+              style={{
+                padding: '0.3rem 0.6rem',
+                borderRadius: '6px',
+                border: companyFilter !== 'all' ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
+                backgroundColor: companyFilter !== 'all' ? '#f0fdfa' : '#ffffff',
+                color: companyFilter !== 'all' ? '#0f766e' : '#334155',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                outline: 'none'
+              }}
+            >
+              <option value="all">Todas las empresas ({tickets.length})</option>
+              {companies.map((comp) => {
+                const count = tickets.filter(t => (t.companyName || '').trim() === comp).length;
+                return (
+                  <option key={comp} value={comp}>
+                    {comp} ({count})
+                  </option>
+                );
+              })}
+              {tickets.some(t => !t.companyName || !t.companyName.trim()) && (
+                <option value="__none__">
+                  Sin empresa ({tickets.filter(t => !t.companyName || !t.companyName.trim()).length})
+                </option>
+              )}
+            </select>
+
+            {companyFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setCompanyFilter('all')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#64748b',
+                  fontSize: '0.75rem',
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                  padding: '0 2px'
+                }}
+              >
+                Limpiar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {filteredTickets.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)', backgroundColor: '#f8fafc', borderRadius: '8px' }}>
+          <p style={{ fontSize: '0.85rem', margin: 0 }}>
+            No hay tickets para la empresa seleccionada ({companyFilter}).
+          </p>
+        </div>
+      ) : (
+        filteredTickets.map((ticket) => {
         const conf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.abierto;
 
         return (
@@ -324,7 +423,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
             </div>
           </div>
         );
-      })}
+      }))}
     </div>
   );
 };

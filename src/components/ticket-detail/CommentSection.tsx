@@ -26,6 +26,7 @@ import { emailService } from '../../services/emailService';
 import { Ticket } from '../../types/ticket';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 import { renderStatusIcon } from '../../utils/statusIcons';
+import { getFileTypeInfo, downloadFileCleanly } from '../../utils/fileUtils';
 
 interface CommentSectionProps {
   ticket: Ticket;
@@ -310,33 +311,44 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                           );
                         }
 
+                        const fileInfo = getFileTypeInfo(att.name, att.type);
+                        const FileIconComponent = fileInfo.icon;
+
                         return (
-                          <a
+                          <button
                             key={att.id || attIdx}
-                            href={att.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download={att.name}
+                            type="button"
+                            onClick={() => downloadFileCleanly(att.url, att.name)}
+                            title={`Descargar ${att.name}`}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '5px',
-                              padding: '0.25rem 0.5rem',
-                              backgroundColor: '#ffffff',
-                              border: '1px solid #cbd5e1',
-                              borderRadius: '4px',
+                              gap: '6px',
+                              padding: '0.3rem 0.6rem',
+                              backgroundColor: fileInfo.bgLight,
+                              border: `1px solid ${fileInfo.color}35`,
+                              borderRadius: '6px',
                               fontSize: '0.75rem',
-                              color: '#0284c7',
-                              textDecoration: 'none',
-                              maxWidth: '200px'
+                              color: '#1e293b',
+                              cursor: 'pointer',
+                              maxWidth: '220px',
+                              transition: 'all 0.15s ease'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.borderColor = fileInfo.color;
+                              e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.06)';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.borderColor = `${fileInfo.color}35`;
+                              e.currentTarget.style.boxShadow = 'none';
                             }}
                           >
-                            <FileText size={12} />
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <FileIconComponent size={14} color={fileInfo.color} strokeWidth={2} style={{ flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600, fontSize: '0.72rem' }}>
                               {att.name}
                             </span>
-                            <Download size={11} color="#64748b" style={{ flexShrink: 0 }} />
-                          </a>
+                            <Download size={11} color={fileInfo.color} style={{ flexShrink: 0, marginLeft: 'auto' }} />
+                          </button>
                         );
                       })}
                     </div>

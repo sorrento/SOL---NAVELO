@@ -4,7 +4,7 @@ import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
 import { emailService } from '../../services/emailService';
 import { useAuth } from '../../context/AuthContext';
-import { Clock, MessageSquare, Play, Video, User, Trash2, BellRing, Check, Filter, Building2, Eye, EyeOff, Timer } from 'lucide-react';
+import { Clock, MessageSquare, Play, Video, User, Trash2, BellRing, Check, Filter, Building2, Eye, EyeOff, Timer, Search, X } from 'lucide-react';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
@@ -28,6 +28,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
   const { currentUser, isDev } = useAuth();
   const { confirm } = useConfirm();
   const { toast } = useToast();
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [isSearchFocused, setIsSearchFocused] = useState<boolean>(false);
   const [activityFilter, setActivityFilter] = useState<'all' | 'waiting_dev' | 'waiting_user'>('all');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [showClosed, setShowClosed] = useState<boolean>(false);
@@ -120,8 +122,76 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [tickets]);
 
-  // Filter tickets according to selected activity filter and company filter
+  // Determina si la última actividad del ticket vino de un cliente/usuario y por ende espera acción del equipo dev
+  const isTicketWaitingDev = (t: Ticket): boolean => {
+    if (t.status === 'resuelto' || t.status === 'cerrado') return false;
+
+    const actorEmail = (t.lastActorEmail || '').toLowerCase().trim();
+    const actorName = (t.lastActorName || '').toLowerCase().trim();
+    const authorEmail = (t.authorEmail || '').toLowerCase().trim();
+    const devEmail = 'brain@npr.cl';
+
+    // 1. Si explícitamente se guardó rol de usuario
+    if (t.lastActorRole === 'user') return true;
+
+    // 2. Si el último en interactuar fue claramente el dev brain@npr.cl
+    if (actorEmail === devEmail) return false;
+
+    // 3. Si el último en interactuar fue un usuario conocido (Iván, Julio, autor del ticket, etc.)
+    if (
+      actorEmail === 'bladerunner@npr.cl' ||
+      actorEmail === 'boss@npr.cl' ||
+      actorName.includes('ivan') ||
+      actorName.includes('iván') ||
+      actorName.includes('julio')
+    ) {
+      return true;
+    }
+
+    // 4. Si el autor del ticket fue quien interactuó por última vez
+    if (actorEmail && authorEmail && actorEmail === authorEmail && authorEmail !== devEmail) {
+      return true;
+    }
+
+    // 5. Fallback por defecto si no hubo comentarios posteriores o no hay rol definido
+    if (!t.lastActorRole && t.authorId) {
+      return authorEmail !== devEmail;
+    }
+
+    return t.lastActorRole !== 'dev';
+  };
+
+
+  // Top empresas que tienen tickets esperando respuesta del equipo dev (máx 4, ordenadas de mayor a menor)
+  const topWaitingCompanies = useMemo(() => {
+    const countsByCompany: Record<string, number> = {};
+    tickets.forEach(t => {
+      if (isTicketWaitingDev(t) && t.companyName && t.companyName.trim()) {
+        const comp = t.companyName.trim();
+        countsByCompany[comp] = (countsByCompany[comp] || 0) + 1;
+      }
+    });
+
+    return Object.entries(countsByCompany)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4);
+  }, [tickets]);
+
   const filteredTickets = tickets.filter(t => {
+    // 0. Search term filter
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase().trim();
+      const idMatch = String(t.id).toLowerCase().includes(q.replace(/^#/, ''));
+      const titleMatch = (t.title || '').toLowerCase().includes(q);
+      const companyMatch = (t.companyName || '').toLowerCase().includes(q);
+      const authorMatch = (t.authorName || '').toLowerCase().includes(q) || (t.authorEmail || '').toLowerCase().includes(q);
+      const descMatch = (t.description || '').toLowerCase().includes(q);
+      if (!idMatch && !titleMatch && !companyMatch && !authorMatch && !descMatch) {
+        return false;
+      }
+    }
+
     // 1. Company filter
     if (companyFilter !== 'all') {
       if (companyFilter === '__none__') {
@@ -133,17 +203,23 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
 
     // 2. Activity filter
     if (activityFilter === 'waiting_dev') {
-      const isUserLast = (t.lastActorRole === 'user') || (!t.lastActorRole && t.authorId);
-      const isNotClosed = t.status !== 'resuelto' && t.status !== 'cerrado';
-      return isUserLast && isNotClosed;
+      return isTicketWaitingDev(t);
     }
     if (activityFilter === 'waiting_user') {
-      return t.lastActorRole === 'dev' && t.status !== 'resuelto' && t.status !== 'cerrado';
+      return !isTicketWaitingDev(t) && t.status !== 'resuelto' && t.status !== 'cerrado';
     }
     return true;
   });
 
   const waitingDevCount = tickets.filter(t => {
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase().trim();
+      const idMatch = String(t.id).toLowerCase().includes(q.replace(/^#/, ''));
+      const titleMatch = (t.title || '').toLowerCase().includes(q);
+      const companyMatch = (t.companyName || '').toLowerCase().includes(q);
+      const authorMatch = (t.authorName || '').toLowerCase().includes(q) || (t.authorEmail || '').toLowerCase().includes(q);
+      if (!idMatch && !titleMatch && !companyMatch && !authorMatch) return false;
+    }
     if (companyFilter !== 'all') {
       if (companyFilter === '__none__') {
         if (t.companyName && t.companyName.trim()) return false;
@@ -151,11 +227,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
         return false;
       }
     }
-    const isUserLast = (t.lastActorRole === 'user') || (!t.lastActorRole && t.authorId);
-    return isUserLast && t.status !== 'resuelto' && t.status !== 'cerrado';
+    return isTicketWaitingDev(t);
   }).length;
 
   const waitingUserCount = tickets.filter(t => {
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase().trim();
+      const idMatch = String(t.id).toLowerCase().includes(q.replace(/^#/, ''));
+      const titleMatch = (t.title || '').toLowerCase().includes(q);
+      const companyMatch = (t.companyName || '').toLowerCase().includes(q);
+      const authorMatch = (t.authorName || '').toLowerCase().includes(q) || (t.authorEmail || '').toLowerCase().includes(q);
+      if (!idMatch && !titleMatch && !companyMatch && !authorMatch) return false;
+    }
     if (companyFilter !== 'all') {
       if (companyFilter === '__none__') {
         if (t.companyName && t.companyName.trim()) return false;
@@ -163,10 +246,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
         return false;
       }
     }
-    return t.lastActorRole === 'dev' && t.status !== 'resuelto' && t.status !== 'cerrado';
+    return !isTicketWaitingDev(t) && t.status !== 'resuelto' && t.status !== 'cerrado';
   }).length;
 
   const totalFilteredCount = tickets.filter(t => {
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase().trim();
+      const idMatch = String(t.id).toLowerCase().includes(q.replace(/^#/, ''));
+      const titleMatch = (t.title || '').toLowerCase().includes(q);
+      const companyMatch = (t.companyName || '').toLowerCase().includes(q);
+      const authorMatch = (t.authorName || '').toLowerCase().includes(q) || (t.authorEmail || '').toLowerCase().includes(q);
+      if (!idMatch && !titleMatch && !companyMatch && !authorMatch) return false;
+    }
     if (companyFilter === 'all') return true;
     if (companyFilter === '__none__') return !t.companyName || !t.companyName.trim();
     return (t.companyName || '').trim() === companyFilter;
@@ -214,7 +305,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
               minWidth: '160px'
             }}
           >
-            <option value="all">🏢 Todas las empresas ({tickets.length})</option>
+            <option value="all">Todas ({tickets.length})</option>
             {companies.map((comp) => {
               const compCount = tickets.filter(t => (t.companyName || '').trim() === comp).length;
               return (
@@ -233,7 +324,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
           {companyFilter !== 'all' && (
             <button
               type="button"
-              onClick={() => setCompanyFilter('all')}
+              onClick={() => {
+                setCompanyFilter('all');
+              }}
               style={{
                 background: 'none',
                 border: 'none',
@@ -245,6 +338,129 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
               }}
             >
               Limpiar filtro
+            </button>
+          )}
+
+          {/* Quick buttons: Empresas con tickets esperando respuesta dev */}
+          {topWaitingCompanies.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginLeft: '0.25rem' }}>
+              {topWaitingCompanies.map(({ name, count }) => {
+                const isSelected = companyFilter === name && activityFilter === 'waiting_dev';
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    title={`Filtrar ${name} con respuesta pendiente (${count})`}
+                    onClick={() => {
+                      if (isSelected) {
+                        setCompanyFilter('all');
+                        setActivityFilter('all');
+                      } else {
+                        setCompanyFilter(name);
+                        setActivityFilter('waiting_dev');
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '0.25rem 0.6rem',
+                      borderRadius: '16px',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: isSelected ? '1px solid #0f766e' : '1px solid #cbd5e1',
+                      backgroundColor: isSelected ? '#0f766e' : '#f8fafc',
+                      color: isSelected ? '#ffffff' : '#334155',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <span>{name}</span>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        minWidth: '16px',
+                        height: '16px',
+                        padding: '0 4px',
+                        borderRadius: '10px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        backgroundColor: isSelected ? 'rgba(255,255,255,0.25)' : '#fef3c7',
+                        color: isSelected ? '#ffffff' : '#b45309'
+                      }}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Center/Search: Quick real-time ticket search (compact / expand) */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          position: 'relative',
+          width: (isSearchFocused || searchTerm.trim()) ? '260px' : '145px',
+          transition: 'width 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
+        }}>
+          <Search
+            size={14}
+            color={isSearchFocused ? '#0284c7' : '#94a3b8'}
+            style={{
+              position: 'absolute',
+              left: '10px',
+              pointerEvents: 'none',
+              transition: 'color 0.2s ease'
+            }}
+          />
+          <input
+            type="text"
+            placeholder={isSearchFocused || searchTerm.trim() ? "Buscar #ID, título, autor..." : "Buscar ticket..."}
+            value={searchTerm}
+            onFocus={() => setIsSearchFocused(true)}
+            onBlur={() => setIsSearchFocused(false)}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            style={{
+              padding: '0.35rem 1.75rem 0.35rem 2rem',
+              fontSize: '0.8rem',
+              borderRadius: '6px',
+              border: isSearchFocused
+                ? '1px solid #0284c7'
+                : searchTerm.trim()
+                ? '1px solid #38bdf8'
+                : '1px solid #cbd5e1',
+              backgroundColor: isSearchFocused ? '#ffffff' : searchTerm.trim() ? '#f0f9ff' : '#f8fafc',
+              boxShadow: isSearchFocused ? '0 0 0 3px rgba(2, 132, 199, 0.15)' : 'none',
+              color: '#334155',
+              outline: 'none',
+              width: '100%',
+              transition: 'all 0.2s ease'
+            }}
+          />
+          {searchTerm.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              title="Limpiar búsqueda"
+              style={{
+                position: 'absolute',
+                right: '6px',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                padding: '2px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#64748b'
+              }}
+            >
+              <X size={13} />
             </button>
           )}
         </div>
@@ -294,7 +510,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
             }}
           >
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#f59e0b', display: 'inline-block' }} />
-            🔥 Esperando Dev (Último: Usuario)
+            Esperando Dev (Último: Usuario)
             <span style={{
               backgroundColor: activityFilter === 'waiting_dev' ? '#fde68a' : '#f1f5f9',
               color: '#92400e',
@@ -445,7 +661,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                       }}
                     >
                       {colTickets.map((ticket, index) => {
-                        const isUserLast = (ticket.lastActorRole === 'user') || (!ticket.lastActorRole && ticket.authorId);
+                        const isWaitingDev = isTicketWaitingDev(ticket);
                         const isNotClosed = ticket.status !== 'resuelto' && ticket.status !== 'cerrado';
 
                         return (
@@ -459,39 +675,53 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                 style={{
                                   backgroundColor: 'white',
                                   borderRadius: '8px',
-                                  padding: '0.85rem',
+                                  padding: '0.75rem 0.85rem',
                                   boxShadow: dragSnapshot.isDragging 
                                     ? '0 10px 15px -3px rgba(0, 0, 0, 0.2)' 
                                     : '0 1px 3px rgba(0, 0, 0, 0.05)',
-                                  border: isUserLast && isNotClosed ? '1px solid #fcd34d' : '1px solid #e2e8f0',
+                                  border: '1px solid #e2e8f0',
+                                  borderLeft: isWaitingDev && isNotClosed ? '4px solid #f59e0b' : '1px solid #e2e8f0',
                                   cursor: 'grab',
                                   userSelect: 'none',
                                   position: 'relative',
+                                  transition: 'box-shadow 0.15s ease, border-color 0.15s ease',
                                   ...dragProvided.draggableProps.style
                                 }}
                               >
-                                {/* Top Badges */}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '2px' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--primary)' }}>
+                                {/* Top Header: Empresa (protagonista), #id discreto, Badges clave y delete */}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', gap: '6px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, overflow: 'hidden' }}>
+                                    {/* Empresa destacada como protagonista */}
+                                    <span style={{
+                                      fontSize: '0.8rem',
+                                      fontWeight: 800,
+                                      color: '#0f172a',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      letterSpacing: '-0.01em',
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis'
+                                    }} title={ticket.companyName || 'General'}>
+                                      <Building2 size={13} color="#475569" style={{ flexShrink: 0 }} />
+                                      {ticket.companyName || 'General'}
+                                    </span>
+
+                                    {/* Número de ticket sutil */}
+                                    <span style={{
+                                      fontSize: '0.7rem',
+                                      color: '#94a3b8',
+                                      fontFamily: 'monospace',
+                                      fontWeight: 600,
+                                      flexShrink: 0
+                                    }}>
                                       #{ticket.id}
                                     </span>
-                                    {ticket.companyName && (
-                                      <span style={{
-                                        fontSize: '0.65rem',
-                                        fontWeight: 700,
-                                        color: '#0f766e',
-                                        backgroundColor: '#ccfbf1',
-                                        border: '1px solid #99f6e4',
-                                        padding: '0.05rem 0.35rem',
-                                        borderRadius: '3px'
-                                      }}>
-                                        🏢 {ticket.companyName}
-                                      </span>
-                                    )}
                                   </div>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                    {/* SLA Status Badge */}
+
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                                    {/* SLA Status Badge (sobrio) */}
                                     {(() => {
                                       const sla = calculateTicketSla(ticket);
                                       if (ticket.status === 'cerrado') return null;
@@ -508,11 +738,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                               style={{
                                                 fontSize: '0.62rem',
                                                 fontWeight: 700,
-                                                padding: '0.1rem 0.35rem',
+                                                padding: '0.08rem 0.3rem',
                                                 borderRadius: '4px',
                                                 backgroundColor: '#fef3c7',
                                                 color: '#b45309',
-                                                border: '1px solid #fde68a',
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
                                                 gap: '2px'
@@ -523,15 +752,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                           )}
                                           {sla.hasBreachedSla && (
                                             <span
-                                              title="Uno o más SLAs excedieron el tiempo objetivo (descontando tiempo del cliente)"
+                                              title="SLA excedido"
                                               style={{
                                                 fontSize: '0.62rem',
                                                 fontWeight: 700,
-                                                padding: '0.1rem 0.35rem',
+                                                padding: '0.08rem 0.3rem',
                                                 borderRadius: '4px',
                                                 backgroundColor: '#fee2e2',
                                                 color: '#dc2626',
-                                                border: '1px solid #fecaca',
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
                                                 gap: '2px'
@@ -544,17 +772,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                       );
                                     })()}
 
-                                    <span style={{
-                                      fontSize: '0.65rem',
-                                      fontWeight: 700,
-                                      padding: '0.1rem 0.35rem',
-                                      borderRadius: '4px',
-                                      textTransform: 'uppercase',
-                                      backgroundColor: ticket.priority === 'urgent' ? '#fee2e2' : ticket.priority === 'high' ? '#ffedd5' : '#f1f5f9',
-                                      color: ticket.priority === 'urgent' ? '#dc2626' : ticket.priority === 'high' ? '#c2410c' : '#475569'
-                                    }}>
-                                      {ticket.priority}
-                                    </span>
+                                    {/* Prioridad solo si es urgente o alta */}
+                                    {ticket.priority && ticket.priority !== 'normal' && (
+                                      <span style={{
+                                        fontSize: '0.62rem',
+                                        fontWeight: 800,
+                                        padding: '0.08rem 0.32rem',
+                                        borderRadius: '4px',
+                                        textTransform: 'uppercase',
+                                        backgroundColor: ticket.priority === 'urgent' ? '#fee2e2' : '#ffedd5',
+                                        color: ticket.priority === 'urgent' ? '#dc2626' : '#c2410c'
+                                      }}>
+                                        {ticket.priority}
+                                      </span>
+                                    )}
+
                                     {isDev && (
                                       <button
                                         type="button"
@@ -563,22 +795,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                         style={{
                                           background: 'none',
                                           border: 'none',
-                                          color: '#94a3b8',
+                                          color: '#cbd5e1',
                                           cursor: 'pointer',
-                                          padding: '2px 4px',
+                                          padding: '2px',
                                           borderRadius: '4px',
                                           display: 'flex',
                                           alignItems: 'center',
                                           justifyContent: 'center',
-                                          transition: 'all 0.15s ease'
+                                          transition: 'color 0.15s ease'
                                         }}
                                         onMouseEnter={(e) => {
                                           e.currentTarget.style.color = '#ef4444';
-                                          e.currentTarget.style.backgroundColor = '#fee2e2';
                                         }}
                                         onMouseLeave={(e) => {
-                                          e.currentTarget.style.color = '#94a3b8';
-                                          e.currentTarget.style.backgroundColor = 'transparent';
+                                          e.currentTarget.style.color = '#cbd5e1';
                                         }}
                                       >
                                         <Trash2 size={12} />
@@ -587,113 +817,78 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                   </div>
                                 </div>
 
-                                {/* Last Actor Status Tag */}
-                                {isNotClosed && (
-                                  <div style={{ marginBottom: '0.4rem' }}>
-                                    {isUserLast ? (
-                                      <span style={{
-                                        fontSize: '0.65rem',
-                                        fontWeight: 700,
-                                        backgroundColor: '#fef3c7',
-                                        color: '#92400e',
-                                        border: '1px solid #fde68a',
-                                        padding: '0.1rem 0.4rem',
-                                        borderRadius: '4px',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '3px'
-                                      }}>
-                                        🟡 Pendiente Dev (Último: {ticket.lastActorName?.split(' ')[0] || ticket.authorName.split(' ')[0]})
-                                      </span>
-                                    ) : (
-                                      <span style={{
-                                        fontSize: '0.65rem',
-                                        fontWeight: 600,
-                                        backgroundColor: '#eef2ff',
-                                        color: '#4338ca',
-                                        border: '1px solid #e0e7ff',
-                                        padding: '0.1rem 0.4rem',
-                                        borderRadius: '4px',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '3px'
-                                      }}>
-                                        🔵 Respondido por Dev
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-
-                                <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.5rem', lineHeight: '1.3' }}>
+                                {/* Título del Ticket */}
+                                <h4 style={{
+                                  fontSize: '0.85rem',
+                                  fontWeight: 600,
+                                  color: '#0f172a',
+                                  marginBottom: '0.45rem',
+                                  lineHeight: '1.35',
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 3,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden'
+                                }}>
                                   {ticket.title}
                                 </h4>
 
-                                {/* Timestamps and elapsed tracking */}
+                                {/* Timestamps y metadata sobria */}
                                 <div style={{
                                   display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: '0.25rem',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
                                   borderTop: '1px solid #f1f5f9',
-                                  paddingTop: '0.45rem',
-                                  marginTop: '0.45rem',
+                                  paddingTop: '0.4rem',
                                   fontSize: '0.68rem',
                                   color: '#64748b'
                                 }}>
-                                  {/* Row 1: Creation date & time + Elapsed since creation */}
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
-                                    <span
-                                      title={`Creado el ${formatDateTime(ticket.createdAt)} (${formatElapsed(ticket.createdAt)} atrás)`}
-                                      style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: '#475569', fontWeight: 600 }}
-                                    >
-                                      <Clock size={11} color="#64748b" />
-                                      {formatDateTime(ticket.createdAt)}
+                                  {/* Izquierda: Autor y tiempos (creación | última interacción) */}
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0, overflow: 'hidden' }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: '#64748b', fontWeight: 500 }}>
+                                      <User size={11} /> {ticket.authorName.split(' ')[0]}
                                     </span>
-                                    <span style={{
-                                      backgroundColor: '#f1f5f9',
-                                      color: '#334155',
-                                      padding: '0.05rem 0.35rem',
-                                      borderRadius: '4px',
-                                      fontWeight: 700,
-                                      fontSize: '0.64rem'
-                                    }} title={`Tiempo transcurrido desde creación: ${formatElapsed(ticket.createdAt)}`}>
-                                      hace {formatElapsed(ticket.createdAt)}
+                                    <span style={{ color: '#cbd5e1' }}>•</span>
+                                    <span
+                                      title={`Creado: ${formatDateTime(ticket.createdAt)}${ticket.lastActivityAt && ticket.lastActivityAt !== ticket.createdAt ? ` | Última interacción: ${formatDateTime(ticket.lastActivityAt)}` : ''}`}
+                                      style={{ color: '#94a3b8', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                    >
+                                      <span>hace {formatElapsed(ticket.createdAt)}</span>
+                                      {ticket.lastActivityAt && ticket.lastActivityAt !== ticket.createdAt && (
+                                        <>
+                                          <span style={{ color: '#cbd5e1' }}>|</span>
+                                          <span style={{ color: '#64748b', fontWeight: 600 }}>act. {formatElapsed(ticket.lastActivityAt)}</span>
+                                        </>
+                                      )}
                                     </span>
                                   </div>
 
-                                  {/* Row 2: Author, Last interaction elapsed & Media counters */}
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.15rem' }}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: '#64748b' }}>
-                                      <User size={11} /> {ticket.authorName.split(' ')[0]}
-                                    </span>
-
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                                      {ticket.lastActivityAt && ticket.lastActivityAt !== ticket.createdAt && (
-                                        <span
-                                          title={`Última interacción: ${formatDateTime(ticket.lastActivityAt)} (hace ${formatElapsed(ticket.lastActivityAt)})`}
-                                          style={{
-                                            fontSize: '0.64rem',
-                                            color: '#0369a1',
-                                            backgroundColor: '#f0f9ff',
-                                            border: '1px solid #e0f2fe',
-                                            padding: '0.05rem 0.3rem',
-                                            borderRadius: '4px',
-                                            fontWeight: 600
-                                          }}
-                                        >
-                                          act. hace {formatElapsed(ticket.lastActivityAt)}
-                                        </span>
-                                      )}
-                                      {ticket.videoUrl && (
-                                        <span style={{ color: '#0284c7', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                                          <Video size={11} /> {ticket.clipDuration?.toFixed(0)}s
-                                        </span>
-                                      )}
-                                      {ticket.commentCount ? (
-                                        <span style={{ color: '#6366f1', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                                          <MessageSquare size={11} /> {ticket.commentCount}
-                                        </span>
-                                      ) : null}
-                                    </div>
+                                  {/* Derecha: Indicador si espera dev + media counters */}
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                                    {isNotClosed && isWaitingDev && (
+                                      <span
+                                        title={`Esperando respuesta de Dev (último mensaje de ${ticket.lastActorName || ticket.authorName})`}
+                                        style={{
+                                          fontSize: '0.62rem',
+                                          fontWeight: 700,
+                                          color: '#d97706',
+                                          backgroundColor: '#fffbeb',
+                                          padding: '0.05rem 0.3rem',
+                                          borderRadius: '3px'
+                                        }}
+                                      >
+                                        dev
+                                      </span>
+                                    )}
+                                    {ticket.videoUrl && (
+                                      <span style={{ color: '#0284c7', display: 'flex', alignItems: 'center', gap: '2px' }} title="Video adjunto">
+                                        <Video size={11} />
+                                      </span>
+                                    )}
+                                    {ticket.commentCount ? (
+                                      <span style={{ color: '#64748b', display: 'flex', alignItems: 'center', gap: '2px' }} title={`${ticket.commentCount} comentarios`}>
+                                        <MessageSquare size={11} /> {ticket.commentCount}
+                                      </span>
+                                    ) : null}
                                   </div>
                                 </div>
                               </div>

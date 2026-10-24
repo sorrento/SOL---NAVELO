@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { 
@@ -16,10 +16,17 @@ import {
   ArrowRight,
   Sparkles,
   CheckCircle2,
-  ZoomIn
+  ZoomIn,
+  Copy,
+  Check,
+  Trash2,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
+import { useConfirm } from '../../context/ConfirmContext';
+import { useToast } from '../../context/ToastContext';
 import { TicketComment, TicketAttachment, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
 import { emailService } from '../../services/emailService';
@@ -35,17 +42,71 @@ interface CommentSectionProps {
 
 export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments }) => {
   const { currentUser, isDev } = useAuth();
+  const { confirm } = useConfirm();
+  const { toast } = useToast();
   const [content, setContent] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<TicketStatus | 'keep'>('keep');
   const [isPreview, setIsPreview] = useState(false);
   const [showMdModal, setShowMdModal] = useState(false);
+  const [showExpandedModal, setShowExpandedModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
+  const [copiedCommentId, setCopiedCommentId] = useState<string | null>(null);
 
+  const commentsEndRef = useRef<HTMLDivElement>(null);
+  const expandedCommentsEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-scroll al último comentario de entrada o al añadir uno nuevo
+  useEffect(() => {
+    if (comments.length > 0) {
+      commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [comments.length]);
+
+  // Auto-scroll al abrir la modal grande
+  useEffect(() => {
+    if (showExpandedModal && comments.length > 0) {
+      setTimeout(() => {
+        expandedCommentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 50);
+    }
+  }, [showExpandedModal]);
+
+  const handleCopyCommentMd = async (commentId: string, mdContent: string) => {
+    try {
+      await navigator.clipboard.writeText(mdContent);
+      setCopiedCommentId(commentId);
+      setTimeout(() => {
+        setCopiedCommentId(prev => (prev === commentId ? null : prev));
+      }, 2000);
+    } catch (err) {
+      console.error('Error copying comment MD:', err);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    const ok = await confirm({
+      title: 'Eliminar Comentario',
+      message: '¿Estás seguro de que deseas eliminar este comentario? Esta acción no se puede deshacer.',
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      type: 'danger'
+    });
+
+    if (ok) {
+      try {
+        await ticketService.deleteComment(ticket.id, commentId);
+        toast.success('Comentario eliminado correctamente');
+      } catch (err) {
+        console.error('Error deleting comment:', err);
+        toast.error('No se pudo eliminar el comentario');
+      }
+    }
+  };
 
   const addFiles = (files: FileList | File[]) => {
     const filesArray = Array.from(files);
@@ -132,13 +193,21 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
       const isStatusChanging = selectedStatus !== 'keep' && selectedStatus !== ticket.status;
       const targetStatus = isStatusChanging ? (selectedStatus as TicketStatus) : undefined;
 
+      // Si es un cliente conocido (Iván, Julio, etc.), asegurar rol 'user'
+      const isKnownUser = (currentUser.email || '').toLowerCase().trim() === 'bladerunner@npr.cl' ||
+                          (currentUser.email || '').toLowerCase().trim() === 'boss@npr.cl' ||
+                          currentUser.name?.toLowerCase().includes('ivan') ||
+                          currentUser.name?.toLowerCase().includes('iván') ||
+                          currentUser.name?.toLowerCase().includes('julio');
+      const authorRole = isKnownUser ? 'user' : currentUser.role;
+
       const newComment: TicketComment = {
         id: `cmt_${Date.now()}`,
         ticketId: ticket.id,
         authorId: currentUser.id,
         authorName: currentUser.name,
         authorEmail: currentUser.email,
-        authorRole: currentUser.role,
+        authorRole: authorRole,
         content: content.trim() || (uploadedAttachments.length > 0 ? '_[Archivos adjuntos]_' : ''),
         attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
         statusChange: targetStatus ? { from: ticket.status, to: targetStatus } : undefined,
@@ -169,9 +238,47 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-        <MessageSquare size={14} color="var(--primary)" /> Hilo de Conversación ({comments.length})
-      </h3>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem' }}>
+        <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          <MessageSquare size={14} color="var(--primary)" /> Hilo de Conversación ({comments.length})
+        </h3>
+        
+        {comments.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowExpandedModal(true)}
+            title="Expandir hilo en modal grande (lectura cómoda)"
+            style={{
+              background: 'none',
+              border: '1px solid #e2e8f0',
+              borderRadius: '6px',
+              padding: '3px 8px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              color: '#475569',
+              cursor: 'pointer',
+              backgroundColor: '#f8fafc',
+              transition: 'all 0.15s ease'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = '#ffffff';
+              e.currentTarget.style.borderColor = '#cbd5e1';
+              e.currentTarget.style.color = '#0284c7';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = '#f8fafc';
+              e.currentTarget.style.borderColor = '#e2e8f0';
+              e.currentTarget.style.color = '#475569';
+            }}
+          >
+            <Maximize2 size={12} />
+            <span>Expandir</span>
+          </button>
+        )}
+      </div>
 
       {/* Comment List */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '340px', overflowY: 'auto', paddingRight: '0.5rem' }}>
@@ -183,41 +290,120 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           comments.map((cmt) => {
             const isMe = cmt.authorId === currentUser.id;
             const hasStatusChange = Boolean(cmt.statusChange);
+            const isDevComment = cmt.authorRole === 'dev' &&
+              ((cmt.authorEmail || '').toLowerCase().trim() === 'brain@npr.cl' ||
+               (!cmt.authorEmail && !cmt.authorName?.toLowerCase().includes('julio') && !cmt.authorName?.toLowerCase().includes('iván') && !cmt.authorName?.toLowerCase().includes('ivan')));
 
             return (
               <div
                 key={cmt.id}
-                style={{
-                  padding: '0.75rem 1rem',
-                  borderRadius: '8px',
-                  backgroundColor: cmt.authorRole === 'dev' ? '#f5f3ff' : '#f8fafc',
-                  border: `1px solid ${cmt.authorRole === 'dev' ? '#ddd6fe' : '#e2e8f0'}`,
-                  alignSelf: isMe ? 'flex-end' : 'flex-start',
-                  maxWidth: '92%',
-                  width: 'fit-content',
-                  minWidth: '260px'
-                }}
-              >
-                {/* Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '1rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.8rem', color: cmt.authorRole === 'dev' ? '#6d28d9' : '#0369a1', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <User size={12} /> {cmt.authorName} {isMe ? '(Tú)' : ''}
-                    <span style={{
-                      fontSize: '0.65rem',
-                      fontWeight: 800,
-                      backgroundColor: cmt.authorRole === 'dev' ? '#ede9fe' : '#e0f2fe',
-                      color: cmt.authorRole === 'dev' ? '#5b21b6' : '#0369a1',
-                      padding: '1px 5px',
-                      borderRadius: '3px',
-                      textTransform: 'uppercase'
-                    }}>
-                      {cmt.authorRole === 'dev' ? 'DEV' : 'USUARIO'}
+                  style={{
+                    padding: '0.75rem 1rem',
+                    borderRadius: '8px',
+                    backgroundColor: isDevComment ? '#f5f3ff' : '#f8fafc',
+                    border: `1px solid ${isDevComment ? '#ddd6fe' : '#e2e8f0'}`,
+                    alignSelf: isMe ? 'flex-end' : 'flex-start',
+                    maxWidth: '92%',
+                    width: 'fit-content',
+                    minWidth: '260px'
+                  }}
+                >
+                  {/* Header */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '1rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.8rem', color: isDevComment ? '#6d28d9' : '#0369a1', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <User size={12} /> {cmt.authorName} {isMe ? '(Tú)' : ''}
+                      <span style={{
+                        fontSize: '0.65rem',
+                        fontWeight: 800,
+                        backgroundColor: isDevComment ? '#ede9fe' : '#e0f2fe',
+                        color: isDevComment ? '#5b21b6' : '#0369a1',
+                        padding: '1px 5px',
+                        borderRadius: '3px',
+                        textTransform: 'uppercase'
+                      }}>
+                        {isDevComment ? 'DEV' : 'USUARIO'}
+                      </span>
                     </span>
-                  </span>
-                  <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                    {new Date(cmt.createdAt).toLocaleDateString()} {new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                        {new Date(cmt.createdAt).toLocaleDateString()} {new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCommentMd(cmt.id, cmt.content)}
+                        title="Copiar contenido Markdown del comentario"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: copiedCommentId === cmt.id ? '#16a34a' : '#94a3b8',
+                          cursor: 'pointer',
+                          padding: '2px 4px',
+                          borderRadius: '4px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          fontSize: '0.68rem',
+                          fontWeight: 600,
+                          transition: 'all 0.15s ease'
+                        }}
+                        onMouseEnter={(e) => {
+                          if (copiedCommentId !== cmt.id) {
+                            e.currentTarget.style.color = '#475569';
+                            e.currentTarget.style.backgroundColor = 'rgba(0,0,0,0.04)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (copiedCommentId !== cmt.id) {
+                            e.currentTarget.style.color = '#94a3b8';
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                          }
+                        }}
+                      >
+                        {copiedCommentId === cmt.id ? (
+                          <>
+                            <Check size={11} color="#16a34a" />
+                            <span>Copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={11} />
+                            <span>MD</span>
+                          </>
+                        )}
+                      </button>
+
+                      {/* Botón borrar comentario propio (o dev) */}
+                      {(isMe || (currentUser?.email && cmt.authorEmail && currentUser.email.toLowerCase() === cmt.authorEmail.toLowerCase()) || isDev) && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(cmt.id)}
+                          title="Eliminar este comentario"
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#cbd5e1',
+                            cursor: 'pointer',
+                            padding: '2px 4px',
+                            borderRadius: '4px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.color = '#ef4444';
+                            e.currentTarget.style.backgroundColor = '#fee2e2';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.color = '#cbd5e1';
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                          }}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
                 {/* Status Change Badge inside comment */}
                 {hasStatusChange && cmt.statusChange && (
@@ -358,6 +544,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             );
           })
         )}
+        <div ref={commentsEndRef} />
       </div>
 
       {/* Markdown & Comment Editor */}
@@ -686,6 +873,362 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                 style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
               >
                 Entendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Grande para Lectura Expandida de Comentarios */}
+      {showExpandedModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '1.5rem'
+          }}
+          onClick={() => setShowExpandedModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '12px',
+              maxWidth: '900px',
+              width: '100%',
+              height: '85vh',
+              maxHeight: '900px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              border: '1px solid #cbd5e1'
+            }}
+          >
+            {/* Header de la Modal Grande */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '1rem 1.5rem',
+              borderBottom: '1px solid #e2e8f0',
+              backgroundColor: '#f8fafc'
+            }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <MessageSquare size={18} color="var(--primary)" />
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
+                    Hilo de Conversación ({comments.length})
+                  </h3>
+                  {ticket.companyName && (
+                    <span style={{
+                      backgroundColor: '#0f172a',
+                      color: '#ffffff',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: '4px'
+                    }}>
+                      {ticket.companyName}
+                    </span>
+                  )}
+                  <span style={{ color: '#94a3b8', fontSize: '0.8rem', fontFamily: 'monospace' }}>
+                    #{ticket.id}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '650px' }}>
+                  {ticket.title}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowExpandedModal(false)}
+                  title="Cerrar vista expandida (Esc)"
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    color: '#475569',
+                    padding: '6px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#f1f5f9';
+                    e.currentTarget.style.color = '#0f172a';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#ffffff';
+                    e.currentTarget.style.color = '#475569';
+                  }}
+                >
+                  <Minimize2 size={14} />
+                  <span>Cerrar</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Cuerpo de Comentarios en Modal Grande */}
+            <div style={{
+              flex: 1,
+              overflowY: 'auto',
+              padding: '1.5rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+              backgroundColor: '#f8fafc'
+            }}>
+              {comments.map((cmt) => {
+                const isMe = cmt.authorId === currentUser.id;
+                const hasStatusChange = Boolean(cmt.statusChange);
+                const isDevComment = cmt.authorRole === 'dev' &&
+                  ((cmt.authorEmail || '').toLowerCase().trim() === 'brain@npr.cl' ||
+                   (!cmt.authorEmail && !cmt.authorName?.toLowerCase().includes('julio') && !cmt.authorName?.toLowerCase().includes('iván') && !cmt.authorName?.toLowerCase().includes('ivan')));
+
+                return (
+                  <div
+                    key={cmt.id}
+                    style={{
+                      padding: '1rem 1.25rem',
+                      borderRadius: '10px',
+                      backgroundColor: isDevComment ? '#ffffff' : '#ffffff',
+                      border: `1px solid ${isDevComment ? '#ddd6fe' : '#e2e8f0'}`,
+                      borderLeft: `4px solid ${isDevComment ? '#7c3aed' : '#0284c7'}`,
+                      boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+                      width: '100%',
+                      boxSizing: 'border-box'
+                    }}
+                  >
+                    {/* Header del comentario */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '8px' }}>
+                      <span style={{ fontWeight: 700, fontSize: '0.85rem', color: isDevComment ? '#6d28d9' : '#0369a1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <User size={14} /> {cmt.authorName} {isMe ? '(Tú)' : ''}
+                        <span style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 800,
+                          backgroundColor: isDevComment ? '#ede9fe' : '#e0f2fe',
+                          color: isDevComment ? '#5b21b6' : '#0369a1',
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          textTransform: 'uppercase'
+                        }}>
+                          {isDevComment ? 'DEV' : 'USUARIO'}
+                        </span>
+                      </span>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                          {new Date(cmt.createdAt).toLocaleDateString()} {new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCommentMd(cmt.id, cmt.content)}
+                          title="Copiar contenido Markdown del comentario"
+                          style={{
+                            background: '#f1f5f9',
+                            border: '1px solid #e2e8f0',
+                            color: copiedCommentId === cmt.id ? '#16a34a' : '#64748b',
+                            cursor: 'pointer',
+                            padding: '3px 7px',
+                            borderRadius: '4px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontSize: '0.7rem',
+                            fontWeight: 600,
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          {copiedCommentId === cmt.id ? (
+                            <>
+                              <Check size={12} color="#16a34a" />
+                              <span>Copiado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={12} />
+                              <span>Copiar MD</span>
+                            </>
+                          )}
+                        </button>
+
+                        {(isMe || (currentUser?.email && cmt.authorEmail && currentUser.email.toLowerCase() === cmt.authorEmail.toLowerCase()) || isDev) && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteComment(cmt.id)}
+                            title="Eliminar este comentario"
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#cbd5e1',
+                              cursor: 'pointer',
+                              padding: '3px',
+                              borderRadius: '4px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.15s ease'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.color = '#ef4444';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.color = '#cbd5e1';
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Cambio de estado si lo hubo */}
+                    {hasStatusChange && cmt.statusChange && (
+                      <div style={{
+                        margin: '0.4rem 0 0.6rem 0',
+                        padding: '0.4rem 0.75rem',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #ddd6fe',
+                        borderRadius: '6px',
+                        fontSize: '0.78rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        color: '#475569'
+                      }}>
+                        <span style={{ textDecoration: 'line-through', color: '#94a3b8' }}>
+                          {STATUS_CONFIG[cmt.statusChange.from]?.label || cmt.statusChange.from}
+                        </span>
+                        <ArrowRight size={13} color="#7c3aed" />
+                        <span style={{
+                          fontWeight: 700,
+                          color: STATUS_CONFIG[cmt.statusChange.to]?.color || '#7c3aed',
+                          backgroundColor: STATUS_CONFIG[cmt.statusChange.to]?.bg || '#f5f3ff',
+                          padding: '2px 8px',
+                          borderRadius: '4px',
+                          border: `1px solid ${STATUS_CONFIG[cmt.statusChange.to]?.border || '#ddd6fe'}`,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px'
+                        }}>
+                          {renderStatusIcon(cmt.statusChange.to, 12)}
+                          {STATUS_CONFIG[cmt.statusChange.to]?.label || cmt.statusChange.to}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Contenido Markdown con tipografía amplia y cómoda */}
+                    <div className="markdown-body" style={{ fontSize: '0.92rem', lineHeight: '1.6', wordBreak: 'break-word', color: '#1e293b' }}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {cmt.content}
+                      </ReactMarkdown>
+                    </div>
+
+                    {/* Adjuntos en modal grande */}
+                    {cmt.attachments && cmt.attachments.length > 0 && (
+                      <div style={{ marginTop: '0.8rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.65rem' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '0.4rem' }}>
+                          <Paperclip size={12} /> Adjuntos ({cmt.attachments.length}):
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                          {cmt.attachments.map((att, attIdx) => {
+                            const isImage = att.type.startsWith('image/');
+                            if (isImage) {
+                              return (
+                                <div
+                                  key={att.id || attIdx}
+                                  onClick={() => handleOpenLightbox(cmt.attachments!, attIdx)}
+                                  style={{
+                                    width: '90px',
+                                    height: '90px',
+                                    borderRadius: '8px',
+                                    overflow: 'hidden',
+                                    border: '1px solid #cbd5e1',
+                                    position: 'relative',
+                                    cursor: 'pointer',
+                                    backgroundColor: '#0f172a'
+                                  }}
+                                  title="Click para ampliar"
+                                >
+                                  <img
+                                    src={att.url}
+                                    alt={att.name}
+                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                  />
+                                </div>
+                              );
+                            }
+
+                            const fileInfo = getFileTypeInfo(att.name, att.type);
+                            const FileIconComponent = fileInfo.icon;
+
+                            return (
+                              <button
+                                key={att.id || attIdx}
+                                type="button"
+                                onClick={() => downloadFileCleanly(att.url, att.name)}
+                                title={`Descargar ${att.name}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '8px',
+                                  padding: '0.4rem 0.8rem',
+                                  backgroundColor: fileInfo.bgLight,
+                                  border: `1px solid ${fileInfo.color}35`,
+                                  borderRadius: '6px',
+                                  fontSize: '0.8rem',
+                                  color: '#1e293b',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                <FileIconComponent size={16} color={fileInfo.color} strokeWidth={2} />
+                                <span style={{ fontWeight: 600 }}>{att.name}</span>
+                                <Download size={13} color={fileInfo.color} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <div ref={expandedCommentsEndRef} />
+            </div>
+
+            {/* Footer con info y botón para cerrar */}
+            <div style={{
+              padding: '0.75rem 1.5rem',
+              backgroundColor: '#ffffff',
+              borderTop: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.75rem',
+              color: '#64748b'
+            }}>
+              <span>Presiona <strong>Cerrar</strong> o haz clic afuera para volver al ticket.</span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowExpandedModal(false)}
+                style={{ fontSize: '0.8rem', padding: '0.35rem 1rem' }}
+              >
+                Volver
               </button>
             </div>
           </div>

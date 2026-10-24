@@ -17,6 +17,7 @@ import { PeerBalanceMainView } from './components/peer-balance/PeerBalanceMainVi
 import { isUserAuthorizedForPeerBalance } from './types/peerBalance';
 import { Ticket } from './types/ticket';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
+import { userService } from './services/userService';
 import { Sparkles, Inbox } from 'lucide-react';
 import { useToast } from './context/ToastContext';
 
@@ -55,6 +56,20 @@ export function App() {
             console.info(`[ClientReminders] Se despacharon ${res.sentCount} correos de recordatorio a clientes.`);
           }
         });
+
+        // Sincronización automática de rol 'user' para Julio e Iván en Firestore
+        const migrationKey = 'ticketator_user_roles_migrated_v3';
+        if (!localStorage.getItem(migrationKey)) {
+          Promise.all([
+            userService.fixUserCommentsToUserRole('boss@npr.cl'),
+            userService.fixUserCommentsToUserRole('bladerunner@npr.cl')
+          ]).then(([cJulio, cIvan]) => {
+            localStorage.setItem(migrationKey, 'true');
+            if (cJulio > 0 || cIvan > 0) {
+              console.info(`[UserRoleSync] Se migraron ${cJulio + cIvan} comentarios de Julio/Iván a rol USUARIO en Firestore.`);
+            }
+          }).catch((err) => console.warn('Error en migración automática de roles:', err));
+        }
       }
     });
     return () => unsub();
@@ -177,7 +192,13 @@ export function App() {
 
   const visibleTickets = isDev
     ? activeTickets
-    : activeTickets.filter((t) => t.authorId === currentUser.id);
+    : activeTickets.filter((t) => {
+        if (t.authorId === currentUser.id) return true;
+        if (currentUser.companyName && t.companyName && t.companyName.trim().toLowerCase() === currentUser.companyName.trim().toLowerCase()) {
+          return true;
+        }
+        return false;
+      });
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-main)' }}>
@@ -320,6 +341,8 @@ export function App() {
       {/* Ticket Detail Modal */}
       <TicketDetailModal
         ticket={selectedTicket}
+        tickets={visibleTickets}
+        onSelectTicket={(t) => setSelectedTicket(t)}
         onClose={() => setSelectedTicket(null)}
       />
 

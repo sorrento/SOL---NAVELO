@@ -14,11 +14,13 @@ import {
   Check,
   Edit2,
   AlertCircle,
-  UserPlus
+  UserPlus,
+  Eye
 } from 'lucide-react';
 import { UserAvatar } from '../common/UserAvatar';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 
 interface UserManagementModalProps {
   isOpen: boolean;
@@ -28,6 +30,7 @@ interface UserManagementModalProps {
 export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClose }) => {
   const { confirm } = useConfirm();
   const { toast } = useToast();
+  const { startImpersonation, currentUser, realUser } = useAuth();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected'>('approved');
   const [searchTerm, setSearchTerm] = useState('');
@@ -442,6 +445,31 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                       </>
                     ) : (
                       <>
+                        {user.status === 'approved' && user.id !== (realUser?.id || currentUser?.id) && (
+                          <button
+                            onClick={() => {
+                              startImpersonation(user);
+                              toast.info(`Impersonando a ${user.name || user.email}`);
+                              onClose();
+                            }}
+                            title={`Ver la aplicación como ${user.name || user.email}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '0.4rem 0.75rem',
+                              backgroundColor: '#e0f2fe',
+                              color: '#0369a1',
+                              border: '1px solid #bae6fd',
+                              borderRadius: '8px',
+                              fontWeight: 700,
+                              fontSize: '0.8rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Eye size={13} /> Impersonar
+                          </button>
+                        )}
                         <button
                           onClick={() => startApprovalOrEdit(user)}
                           style={{
@@ -575,7 +603,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 <button
                   onClick={() => setSelectedUserForEdit(null)}
                   style={{

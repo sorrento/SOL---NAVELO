@@ -29,7 +29,9 @@ import {
   Check,
   Timer,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
@@ -46,10 +48,17 @@ import { getFileTypeInfo, downloadFileCleanly } from '../../utils/fileUtils';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
+  tickets?: Ticket[];
+  onSelectTicket?: (ticket: Ticket) => void;
   onClose: () => void;
 }
 
-export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, onClose }) => {
+export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
+  ticket,
+  tickets = [],
+  onSelectTicket,
+  onClose
+}) => {
   const { currentUser, isDev } = useAuth();
   const { confirm } = useConfirm();
   const { toast } = useToast();
@@ -75,17 +84,67 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
     return () => unsub();
   }, [ticket]);
 
-  // Handle Escape key to close modal
+  // Lista de tickets en la misma columna / estado
+  const sameColumnTickets = React.useMemo(() => {
+    if (!ticket) return [];
+    return tickets.filter((t) => t.status === ticket.status);
+  }, [tickets, ticket?.status]);
+
+  const currentIndex = React.useMemo(() => {
+    if (!ticket || sameColumnTickets.length === 0) return -1;
+    return sameColumnTickets.findIndex((t) => t.id === ticket.id);
+  }, [ticket, sameColumnTickets]);
+
+  const hasPrev = currentIndex > 0;
+  const hasNext = currentIndex >= 0 && currentIndex < sameColumnTickets.length - 1;
+
+  const handlePrevTicket = React.useCallback(() => {
+    if (hasPrev && onSelectTicket) {
+      onSelectTicket(sameColumnTickets[currentIndex - 1]);
+    }
+  }, [hasPrev, currentIndex, sameColumnTickets, onSelectTicket]);
+
+  const handleNextTicket = React.useCallback(() => {
+    if (hasNext && onSelectTicket) {
+      onSelectTicket(sameColumnTickets[currentIndex + 1]);
+    }
+  }, [hasNext, currentIndex, sameColumnTickets, onSelectTicket]);
+
+  // Keyboard navigation: Escape to close, Left/Right arrows to navigate
   useEffect(() => {
     if (!ticket) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignorar si el usuario está en un input, textarea o contenido editable
+      const activeEl = document.activeElement;
+      const isInput =
+        activeEl instanceof HTMLInputElement ||
+        activeEl instanceof HTMLTextAreaElement ||
+        activeEl instanceof HTMLSelectElement ||
+        (activeEl && (activeEl as HTMLElement).isContentEditable);
+
       if (e.key === 'Escape' && activeImageIndex === null) {
         onClose();
+        return;
+      }
+
+      if (isInput) return;
+
+      if (e.key === 'ArrowLeft') {
+        if (hasPrev) {
+          e.preventDefault();
+          handlePrevTicket();
+        }
+      } else if (e.key === 'ArrowRight') {
+        if (hasNext) {
+          e.preventDefault();
+          handleNextTicket();
+        }
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [ticket, activeImageIndex, onClose]);
+  }, [ticket, activeImageIndex, onClose, hasPrev, hasNext, handlePrevTicket, handleNextTicket]);
 
   if (!ticket) return null;
 
@@ -496,8 +555,91 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
                   )}
                 </>
               )}
+
+              {/* Navigation in same column / status */}
+              {sameColumnTickets.length > 1 && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '2px 6px',
+                  marginRight: '0.25rem'
+                }}>
+                  <button
+                    type="button"
+                    disabled={!hasPrev}
+                    onClick={handlePrevTicket}
+                    title="Ticket anterior (o flecha izquierda ←)"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      cursor: hasPrev ? 'pointer' : 'not-allowed',
+                      opacity: hasPrev ? 1 : 0.35,
+                      padding: '4px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: '4px',
+                      color: '#475569',
+                      transition: 'background 0.15s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      if (hasPrev) e.currentTarget.style.backgroundColor = '#e2e8f0';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+
+                  <span style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    color: '#64748b',
+                    padding: '0 4px',
+                    whiteSpace: 'nowrap',
+                    userSelect: 'none'
+                  }} title={`Navegando en columna '${currentStatusConf.label}'`}>
+                    {currentIndex + 1} de {sameColumnTickets.length}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={!hasNext}
+                    onClick={handleNextTicket}
+                    title="Siguiente ticket (o flecha derecha →)"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      cursor: hasNext ? 'pointer' : 'not-allowed',
+                      opacity: hasNext ? 1 : 0.35,
+                      padding: '4px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: '4px',
+                      color: '#475569',
+                      transition: 'background 0.15s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      if (hasNext) e.currentTarget.style.backgroundColor = '#e2e8f0';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              )}
+
               <button
                 onClick={onClose}
+                title="Cerrar (Esc)"
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '4px', borderRadius: '6px' }}
               >
                 <X size={20} />

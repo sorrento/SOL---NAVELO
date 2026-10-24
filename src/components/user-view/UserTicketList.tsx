@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
-import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare, Building2 } from 'lucide-react';
+import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare, Building2, CheckCircle2, ChevronDown, ChevronRight, AlertCircle, Hourglass } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -17,8 +17,8 @@ const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   if (hasValidImg && rawImg) {
     return (
       <div style={{
-        width: '64px',
-        height: '64px',
+        width: '56px',
+        height: '56px',
         borderRadius: '8px',
         overflow: 'hidden',
         flexShrink: 0,
@@ -43,8 +43,8 @@ const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
             justifyContent: 'center'
           }}>
             <div style={{
-              width: '20px',
-              height: '20px',
+              width: '18px',
+              height: '18px',
               borderRadius: '50%',
               backgroundColor: 'rgba(255, 255, 255, 0.9)',
               display: 'flex',
@@ -52,7 +52,7 @@ const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
               justifyContent: 'center',
               color: '#0284c7'
             }}>
-              <Play size={10} style={{ marginLeft: '1px' }} />
+              <Play size={9} style={{ marginLeft: '1px' }} />
             </div>
           </div>
         )}
@@ -64,8 +64,8 @@ const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   if (ticket.videoUrl) {
     return (
       <div style={{
-        width: '64px',
-        height: '64px',
+        width: '56px',
+        height: '56px',
         borderRadius: '8px',
         overflow: 'hidden',
         flexShrink: 0,
@@ -79,8 +79,8 @@ const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
         gap: '2px',
         boxShadow: '0 2px 4px rgba(2, 132, 199, 0.15)'
       }}>
-        <Video size={20} />
-        <span style={{ fontSize: '0.65rem', fontWeight: 700, opacity: 0.95 }}>
+        <Video size={18} />
+        <span style={{ fontSize: '0.6rem', fontWeight: 700, opacity: 0.95 }}>
           {ticket.clipDuration ? `${ticket.clipDuration.toFixed(0)}s` : 'CLIP'}
         </span>
       </div>
@@ -91,8 +91,8 @@ const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   if (ticket.attachments && ticket.attachments.length > 0) {
     return (
       <div style={{
-        width: '64px',
-        height: '64px',
+        width: '56px',
+        height: '56px',
         borderRadius: '8px',
         overflow: 'hidden',
         flexShrink: 0,
@@ -105,8 +105,8 @@ const TicketThumbnail: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
         color: '#64748b',
         gap: '2px'
       }}>
-        <Paperclip size={18} color="#6366f1" />
-        <span style={{ fontSize: '0.65rem', fontWeight: 600 }}>
+        <Paperclip size={16} color="#6366f1" />
+        <span style={{ fontSize: '0.6rem', fontWeight: 600 }}>
           {ticket.attachments.length} doc{ticket.attachments.length > 1 ? 's' : ''}
         </span>
       </div>
@@ -121,11 +121,38 @@ interface UserTicketListProps {
   onSelectTicket: (ticket: Ticket) => void;
 }
 
+type SubGroupCriteria = 'company' | 'status' | 'waiting_time' | 'none';
+
 export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelectTicket }) => {
   const { currentUser } = useAuth();
   const { confirm } = useConfirm();
   const { toast } = useToast();
+
   const [companyFilter, setCompanyFilter] = useState<string>('all');
+  const [subGroupBy, setSubGroupBy] = useState<SubGroupCriteria>('company');
+  const [showResolved, setShowResolved] = useState<boolean>(false);
+
+  // Todo colapsado por defecto: si un grupo no está en expandedGroups, está colapsado.
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+
+  const toggleGroupExpand = (groupKey: string) => {
+    setExpandedGroups(prev => ({
+      ...prev,
+      [groupKey]: !prev[groupKey]
+    }));
+  };
+
+  const expandAll = (keys: string[]) => {
+    const updated: Record<string, boolean> = { ...expandedGroups };
+    keys.forEach(k => { updated[k] = true; });
+    setExpandedGroups(updated);
+  };
+
+  const collapseAll = (keys: string[]) => {
+    const updated: Record<string, boolean> = { ...expandedGroups };
+    keys.forEach(k => { updated[k] = false; });
+    setExpandedGroups(updated);
+  };
 
   const handleDelete = async (e: React.MouseEvent, ticketId: string) => {
     e.stopPropagation();
@@ -152,10 +179,25 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
   const formatDateTime = (dateStr: string) => {
     try {
       const d = new Date(dateStr);
-      return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      return `${d.toLocaleDateString([], { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     } catch {
       return dateStr;
     }
+  };
+
+  // Helper para calcular tiempo esperando
+  const getWaitingTimeHours = (ticket: Ticket): number => {
+    const dateToCompare = ticket.updatedAt || ticket.createdAt;
+    const diffMs = Date.now() - new Date(dateToCompare).getTime();
+    return Math.max(0, diffMs / (1000 * 60 * 60));
+  };
+
+  const formatWaitingTime = (ticket: Ticket): string => {
+    const hours = getWaitingTimeHours(ticket);
+    if (hours < 1) return 'Hace <1h';
+    if (hours < 24) return `Hace ${Math.floor(hours)}h`;
+    const days = Math.floor(hours / 24);
+    return `Hace ${days}d`;
   };
 
   // Extract unique companies from tickets
@@ -169,6 +211,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [tickets]);
 
+  // Apply company filter
   const filteredTickets = useMemo(() => {
     if (companyFilter === 'all') return tickets;
     if (companyFilter === '__none__') {
@@ -177,6 +220,156 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
     return tickets.filter(t => (t.companyName || '').trim() === companyFilter);
   }, [tickets, companyFilter]);
 
+  // Separación central: Tienes la pelota (User) vs En cancha del Dev vs Resueltos
+  const { ticketsWaitingUser, ticketsWaitingDev, ticketsResolved } = useMemo(() => {
+    const waitingUser: Ticket[] = [];
+    const waitingDev: Ticket[] = [];
+    const resolved: Ticket[] = [];
+
+    filteredTickets.forEach((t) => {
+      const isClosedOrResolved = t.status === 'resuelto' || t.status === 'cerrado';
+      if (isClosedOrResolved) {
+        resolved.push(t);
+        return;
+      }
+
+      // Lógica de turno / pelota:
+      // 1. Si el usuario actual (o rol 'user') fue el último en intervenir, la pelota ESTÁ en el Dev (el usuario ya respondió)
+      // 2. Si el dev fue el último en intervenir O el ticket está esperando validación expresa del usuario y nadie ha respondido aún -> la pelota la tiene el usuario
+      const isUserLast = t.lastActorRole === 'user' || (currentUser?.email && t.lastActorEmail?.toLowerCase() === currentUser.email.toLowerCase());
+      const isActionForUser = !isUserLast && (
+        t.lastActorRole === 'dev' ||
+        t.status === 'validar_usuario' ||
+        t.status === 'requiere_info'
+      );
+
+      if (isActionForUser) {
+        waitingUser.push(t);
+      } else {
+        waitingDev.push(t);
+      }
+    });
+
+    return {
+      ticketsWaitingUser: waitingUser,
+      ticketsWaitingDev: waitingDev,
+      ticketsResolved: resolved
+    };
+  }, [filteredTickets]);
+
+  // Función genérica para subagrupar tickets dentro de cada panel
+  const groupTicketsByCriteria = (ticketList: Ticket[], criteria: SubGroupCriteria, prefix: string) => {
+    interface SubGroup {
+      key: string;
+      title: string;
+      tickets: Ticket[];
+      icon?: React.ReactNode;
+      badgeColor?: string;
+    }
+
+    if (criteria === 'none') {
+      return [{
+        key: `${prefix}_all`,
+        title: 'Todos los tickets',
+        tickets: ticketList
+      }];
+    }
+
+    if (criteria === 'company') {
+      const map: Record<string, Ticket[]> = {};
+      ticketList.forEach(t => {
+        const comp = t.companyName?.trim() || 'General';
+        if (!map[comp]) map[comp] = [];
+        map[comp].push(t);
+      });
+
+      return Object.keys(map).sort((a, b) => a.localeCompare(b)).map(comp => ({
+        key: `${prefix}_comp_${comp}`,
+        title: comp,
+        tickets: map[comp],
+        icon: <Building2 size={13} color="#475569" />,
+        badgeColor: '#475569'
+      }));
+    }
+
+    if (criteria === 'status') {
+      const map: Record<string, Ticket[]> = {};
+      ticketList.forEach(t => {
+        const s = t.status || 'abierto';
+        if (!map[s]) map[s] = [];
+        map[s].push(t);
+      });
+
+      const order = ['validar_usuario', 'requiere_info', 'en_revision', 'abierto'];
+      const presentOrder = order.filter(s => map[s] && map[s].length > 0)
+        .concat(Object.keys(map).filter(s => !order.includes(s)));
+
+      return presentOrder.map(s => {
+        const conf = STATUS_CONFIG[s as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.abierto;
+        return {
+          key: `${prefix}_status_${s}`,
+          title: conf.label,
+          tickets: map[s],
+          icon: renderStatusIcon(s as any, 12),
+          badgeColor: conf.color
+        };
+      });
+    }
+
+    if (criteria === 'waiting_time') {
+      const urgent: Ticket[] = []; // > 48h
+      const medium: Ticket[] = []; // 24h - 48h
+      const recent: Ticket[] = []; // < 24h
+
+      ticketList.forEach(t => {
+        const hours = getWaitingTimeHours(t);
+        if (hours >= 48) urgent.push(t);
+        else if (hours >= 24) medium.push(t);
+        else recent.push(t);
+      });
+
+      const groups: SubGroup[] = [];
+      if (urgent.length > 0) {
+        groups.push({
+          key: `${prefix}_urgent_time`,
+          title: 'Más de 48 horas',
+          tickets: urgent,
+          icon: <Clock size={13} color="#e11d48" />,
+          badgeColor: '#e11d48'
+        });
+      }
+      if (medium.length > 0) {
+        groups.push({
+          key: `${prefix}_medium_time`,
+          title: '24 a 48 horas',
+          tickets: medium,
+          icon: <Clock size={13} color="#d97706" />,
+          badgeColor: '#d97706'
+        });
+      }
+      if (recent.length > 0) {
+        groups.push({
+          key: `${prefix}_recent_time`,
+          title: 'Últimas 24 horas',
+          tickets: recent,
+          icon: <Clock size={13} color="#0284c7" />,
+          badgeColor: '#0284c7'
+        });
+      }
+      return groups;
+    }
+
+    return [];
+  };
+
+  const userSubGroups = useMemo(() => {
+    return groupTicketsByCriteria(ticketsWaitingUser, subGroupBy, 'user');
+  }, [ticketsWaitingUser, subGroupBy]);
+
+  const devSubGroups = useMemo(() => {
+    return groupTicketsByCriteria(ticketsWaitingDev, subGroupBy, 'dev');
+  }, [ticketsWaitingDev, subGroupBy]);
+
   if (tickets.length === 0) {
     return (
       <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
@@ -184,246 +377,614 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
           <Inbox size={32} />
         </div>
         <h4 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>
-          You have no tickets created yet
+          No tienes tickets registrados aún
         </h4>
         <p style={{ fontSize: '0.8rem' }}>
-          Use the form to record a screen clip or attach screenshots and notes.
+          Usa el formulario a la izquierda para grabar un clip de pantalla o adjuntar capturas.
         </p>
       </div>
     );
   }
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      {/* Company filter bar (shown only if there are companies or multiple tickets) */}
-      {(companies.length > 0 || tickets.length > 1) && (
+  // Tarjeta de ticket limpia y sobria
+  const renderCleanTicketCard = (ticket: Ticket) => {
+    const isUserLast = ticket.lastActorRole === 'user' || (currentUser?.email && ticket.lastActorEmail?.toLowerCase() === currentUser.email.toLowerCase());
+    const isWaitingUserAction = !isUserLast && (ticket.lastActorRole === 'dev' || ticket.status === 'validar_usuario' || ticket.status === 'requiere_info');
+    const isClosedOrResolved = ticket.status === 'resuelto' || ticket.status === 'cerrado';
+
+    return (
+      <div
+        key={ticket.id}
+        onClick={() => onSelectTicket(ticket)}
+        style={{
+          padding: '0.75rem 0.85rem',
+          backgroundColor: '#ffffff',
+          borderRadius: '8px',
+          border: '1px solid #e2e8f0',
+          borderLeft: isWaitingUserAction && !isClosedOrResolved ? '4px solid #4f46e5' : '1px solid #e2e8f0',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          cursor: 'pointer',
+          transition: 'all 0.15s ease',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.45rem'
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.borderColor = isWaitingUserAction && !isClosedOrResolved ? '#4338ca' : '#cbd5e1';
+          e.currentTarget.style.backgroundColor = '#fafafa';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.borderColor = '#e2e8f0';
+          e.currentTarget.style.borderLeft = isWaitingUserAction && !isClosedOrResolved ? '4px solid #4f46e5' : '1px solid #e2e8f0';
+          e.currentTarget.style.backgroundColor = '#ffffff';
+        }}
+      >
+        {/* Header: Empresa destacada, ID sutil, fecha y papelera */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+            {/* Empresa con protagonismo */}
+            <span style={{
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              color: '#0f172a',
+              letterSpacing: '-0.01em',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px'
+            }}>
+              <Building2 size={13} color="#475569" />
+              {ticket.companyName || 'General'}
+            </span>
+
+            {/* Número de ticket sutil */}
+            <span style={{
+              fontSize: '0.72rem',
+              color: '#94a3b8',
+              fontFamily: 'monospace',
+              fontWeight: 600
+            }}>
+              #{ticket.id}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+              {formatDateTime(ticket.createdAt)}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => handleDelete(e, ticket.id)}
+              title="Archivar ticket"
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#cbd5e1',
+                cursor: 'pointer',
+                padding: '2px 4px',
+                borderRadius: '4px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+              onMouseLeave={(e) => (e.currentTarget.style.color = '#cbd5e1')}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        </div>
+
+        {/* Cuerpo: Thumbnail y Título + Descripción limpia */}
+        <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'flex-start' }}>
+          <TicketThumbnail ticket={ticket} />
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h4 style={{
+              fontSize: '0.86rem',
+              fontWeight: 700,
+              color: '#0f172a',
+              margin: '0 0 0.2rem 0',
+              lineHeight: '1.3'
+            }}>
+              {ticket.title}
+            </h4>
+            <p style={{
+              fontSize: '0.74rem',
+              color: '#64748b',
+              margin: 0,
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+              lineHeight: '1.35'
+            }}>
+              {ticket.transcription || ticket.rawInputText || ticket.description}
+            </p>
+          </div>
+        </div>
+
+        {/* Footer sobrio: Estado, prioridad solo si es alta/urgente, tiempo esperando y solo flecha */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-          padding: '0.5rem 0.75rem',
-          backgroundColor: '#f8fafc',
+          fontSize: '0.72rem',
+          color: '#64748b',
+          borderTop: '1px solid #f1f5f9',
+          paddingTop: '0.35rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 600,
+              color: '#475569',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px'
+            }}>
+              {renderStatusIcon(ticket.status, 11)}
+              {STATUS_CONFIG[ticket.status]?.label || ticket.status}
+            </span>
+
+            {ticket.priority && ticket.priority !== 'normal' && (
+              <span style={{
+                fontSize: '0.65rem',
+                fontWeight: 800,
+                color: ticket.priority === 'urgent' ? '#b91c1c' : '#c2410c',
+                backgroundColor: ticket.priority === 'urgent' ? '#fee2e2' : '#ffedd5',
+                padding: '0.05rem 0.35rem',
+                borderRadius: '4px'
+              }}>
+                {ticket.priority.toUpperCase()}
+              </span>
+            )}
+
+            <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+              • {formatWaitingTime(ticket)}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            {ticket.commentCount ? (
+              <span style={{ color: '#64748b', display: 'flex', alignItems: 'center', gap: '2px', fontSize: '0.7rem' }}>
+                <MessageSquare size={11} /> {ticket.commentCount}
+              </span>
+            ) : null}
+            {ticket.videoUrl && (
+              <span style={{ color: '#0284c7', display: 'flex', alignItems: 'center', gap: '2px', fontSize: '0.7rem' }}>
+                <Video size={11} />
+              </span>
+            )}
+            <div style={{
+              color: '#64748b',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '2px'
+            }}>
+              <ArrowRight size={14} />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Renderizador de un grupo de tickets colapsable
+  const renderSubGroup = (group: { key: string; title: string; tickets: Ticket[]; icon?: React.ReactNode; badgeColor?: string }) => {
+    // Por defecto colapsado (si no está true en expandedGroups, está cerrado)
+    const isExpanded = Boolean(expandedGroups[group.key]);
+
+    return (
+      <div
+        key={group.key}
+        style={{
+          backgroundColor: '#ffffff',
           borderRadius: '8px',
           border: '1px solid #e2e8f0',
-          marginBottom: '0.25rem'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-            <Building2 size={15} color="#0f766e" />
-            <span>Filtrar por empresa:</span>
+          overflow: 'hidden'
+        }}
+      >
+        {/* Cabecera del subgrupo (Colapsable) */}
+        <div
+          onClick={() => toggleGroupExpand(group.key)}
+          style={{
+            padding: '0.5rem 0.75rem',
+            backgroundColor: isExpanded ? '#f8fafc' : '#ffffff',
+            borderBottom: isExpanded ? '1px solid #e2e8f0' : 'none',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            cursor: 'pointer',
+            userSelect: 'none',
+            transition: 'background-color 0.15s ease'
+          }}
+          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
+          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = isExpanded ? '#f8fafc' : '#ffffff')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            {isExpanded ? <ChevronDown size={14} color="#64748b" /> : <ChevronRight size={14} color="#64748b" />}
+            {group.icon}
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e293b' }}>
+              {group.title}
+            </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <select
-              value={companyFilter}
-              onChange={(e) => setCompanyFilter(e.target.value)}
-              style={{
-                padding: '0.3rem 0.6rem',
-                borderRadius: '6px',
-                border: companyFilter !== 'all' ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
-                backgroundColor: companyFilter !== 'all' ? '#f0fdfa' : '#ffffff',
-                color: companyFilter !== 'all' ? '#0f766e' : '#334155',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                outline: 'none'
-              }}
-            >
-              <option value="all">Todas las empresas ({tickets.length})</option>
-              {companies.map((comp) => {
-                const count = tickets.filter(t => (t.companyName || '').trim() === comp).length;
-                return (
-                  <option key={comp} value={comp}>
-                    {comp} ({count})
-                  </option>
-                );
-              })}
-              {tickets.some(t => !t.companyName || !t.companyName.trim()) && (
-                <option value="__none__">
-                  Sin empresa ({tickets.filter(t => !t.companyName || !t.companyName.trim()).length})
-                </option>
-              )}
-            </select>
+          <span style={{
+            fontSize: '0.7rem',
+            fontWeight: 800,
+            backgroundColor: '#f1f5f9',
+            color: '#475569',
+            padding: '0.08rem 0.45rem',
+            borderRadius: '9999px',
+            border: '1px solid #e2e8f0'
+          }}>
+            {group.tickets.length}
+          </span>
+        </div>
 
-            {companyFilter !== 'all' && (
-              <button
-                type="button"
-                onClick={() => setCompanyFilter('all')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748b',
-                  fontSize: '0.75rem',
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  padding: '0 2px'
-                }}
-              >
-                Limpiar
-              </button>
-            )}
+        {/* Tickets del subgrupo */}
+        {isExpanded && (
+          <div style={{ padding: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.45rem', backgroundColor: '#f8fafc' }}>
+            {group.tickets.map(ticket => renderCleanTicketCard(ticket))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
+    );
+  };
 
-      {filteredTickets.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)', backgroundColor: '#f8fafc', borderRadius: '8px' }}>
-          <p style={{ fontSize: '0.85rem', margin: 0 }}>
-            No hay tickets para la empresa seleccionada ({companyFilter}).
-          </p>
-        </div>
-      ) : (
-        filteredTickets.map((ticket) => {
-        const conf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.abierto;
-
-        return (
-          <div
-            key={ticket.id}
-            onClick={() => onSelectTicket(ticket)}
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      {/* Barra de Filtros Superior: Criterio de Agrupación + Filtro Empresa + Resueltos */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '0.65rem',
+        padding: '0.5rem 0.75rem',
+        backgroundColor: '#ffffff',
+        borderRadius: '8px',
+        border: '1px solid #e2e8f0'
+      }}>
+        {/* Criterio de Agrupación interno */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>
+            Agrupar por:
+          </span>
+          <select
+            value={subGroupBy}
+            onChange={(e) => setSubGroupBy(e.target.value as SubGroupCriteria)}
             style={{
-              padding: '1rem',
-              backgroundColor: 'white',
-              borderRadius: '8px',
-              border: '1px solid var(--border)',
-              boxShadow: 'var(--shadow)',
+              padding: '0.25rem 0.5rem',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#f8fafc',
+              color: '#0f172a',
+              fontSize: '0.75rem',
+              fontWeight: 700,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              position: 'relative'
+              outline: 'none'
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.4rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--primary)', backgroundColor: 'var(--primary-light)', padding: '0.15rem 0.4rem', borderRadius: '4px' }}>
-                  #{ticket.id}
-                </span>
-                <span style={{
-                  fontSize: '0.7rem',
-                  fontWeight: 700,
-                  color: conf.color,
-                  backgroundColor: conf.bg,
-                  border: `1px solid ${conf.border}`,
-                  padding: '0.15rem 0.5rem',
+            <option value="company">Empresa (🏢)</option>
+            <option value="status">Estado del ticket</option>
+            <option value="waiting_time">Tiempo esperando (Inactividad)</option>
+            <option value="none">Sin agrupar (Lista directa)</option>
+          </select>
+        </div>
+
+        {/* Controles secundarios */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+          {companies.length > 1 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>
+                Empresa:
+              </span>
+              <select
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value)}
+                style={{
+                  padding: '0.25rem 0.5rem',
                   borderRadius: '6px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px'
-                }}>
-                  {renderStatusIcon(ticket.status, 11)}
-                  {conf.label}
-                </span>
+                  border: companyFilter !== 'all' ? '1px solid #0f766e' : '1px solid #cbd5e1',
+                  backgroundColor: companyFilter !== 'all' ? '#f0fdfa' : '#ffffff',
+                  color: companyFilter !== 'all' ? '#0f766e' : '#334155',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  outline: 'none'
+                }}
+              >
+                <option value="all">Todas ({tickets.length})</option>
+                {companies.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
-                {ticket.companyName && (
-                  <span style={{
-                    fontSize: '0.65rem',
-                    fontWeight: 700,
-                    color: '#0f766e',
-                    backgroundColor: '#ccfbf1',
-                    border: '1px solid #99f6e4',
-                    padding: '0.1rem 0.4rem',
-                    borderRadius: '4px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '2px'
-                  }}>
-                    🏢 {ticket.companyName}
-                  </span>
-                )}
+          {ticketsResolved.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowResolved(!showResolved)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.25rem 0.55rem',
+                borderRadius: '6px',
+                border: '1px solid #e2e8f0',
+                backgroundColor: showResolved ? '#f1f5f9' : '#ffffff',
+                color: '#475569',
+                fontSize: '0.73rem',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <CheckCircle2 size={12} color={showResolved ? '#16a34a' : '#94a3b8'} />
+              <span>Resueltos ({ticketsResolved.length})</span>
+              {showResolved ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Los dos paneles permanentes: 'Tienes la pelota' vs 'En cancha del equipo Dev' */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+        gap: '1rem',
+        alignItems: 'start'
+      }}>
+        {/* Panel 1: Tienes la pelota */}
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.65rem',
+          backgroundColor: '#f8fafc',
+          padding: '0.85rem',
+          borderRadius: '12px',
+          border: ticketsWaitingUser.length > 0 ? '1.5px solid #c7d2fe' : '1px solid #e2e8f0'
+        }}>
+          {/* Header del Panel */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingBottom: '0.45rem',
+            borderBottom: '2px solid #e0e7ff'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <div style={{
+                width: '24px',
+                height: '24px',
+                borderRadius: '6px',
+                backgroundColor: '#4f46e5',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.8rem'
+              }}>
+                🎾
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                  <Clock size={12} /> {formatDateTime(ticket.createdAt)}
+              <div>
+                <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: '#1e1b4b', margin: 0 }}>
+                  Tienes la pelota
+                </h3>
+                <span style={{ fontSize: '0.68rem', color: '#6366f1', fontWeight: 600 }}>
+                  El equipo espera tu respuesta o validación
                 </span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              {subGroupBy !== 'none' && userSubGroups.length > 1 && (
                 <button
                   type="button"
-                  onClick={(e) => handleDelete(e, ticket.id)}
-                  title="Delete ticket"
+                  onClick={() => {
+                    const keys = userSubGroups.map(g => g.key);
+                    const allOpen = keys.every(k => expandedGroups[k]);
+                    if (allOpen) collapseAll(keys);
+                    else expandAll(keys);
+                  }}
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#94a3b8',
+                    color: '#6366f1',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
                     cursor: 'pointer',
-                    padding: '2px 4px',
-                    borderRadius: '4px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    transition: 'color 0.15s'
+                    padding: '2px 4px'
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
                 >
-                  <Trash2 size={14} />
+                  {userSubGroups.map(g => g.key).every(k => expandedGroups[k]) ? 'Colapsar todo' : 'Expandir todo'}
                 </button>
-              </div>
+              )}
+              <span style={{
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                backgroundColor: ticketsWaitingUser.length > 0 ? '#4f46e5' : '#e2e8f0',
+                color: ticketsWaitingUser.length > 0 ? '#ffffff' : '#64748b',
+                padding: '0.12rem 0.5rem',
+                borderRadius: '9999px'
+              }}>
+                {ticketsWaitingUser.length}
+              </span>
             </div>
+          </div>
 
-            <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-              <TicketThumbnail ticket={ticket} />
-
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
-                  {ticket.title}
-                </h4>
-
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {ticket.transcription || ticket.rawInputText || ticket.description}
-                </p>
-              </div>
+          {/* Contenido: Subgrupos colapsados por defecto o lista directa */}
+          {ticketsWaitingUser.length === 0 ? (
+            <div style={{
+              padding: '2rem 1rem',
+              textAlign: 'center',
+              backgroundColor: '#ffffff',
+              borderRadius: '8px',
+              border: '1px dashed #cbd5e1',
+              color: '#94a3b8'
+            }}>
+              <CheckCircle2 size={24} style={{ color: '#22c55e', margin: '0 auto 0.4rem' }} />
+              <p style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', margin: '0 0 0.2rem' }}>
+                ¡Estás al día!
+              </p>
+              <span style={{ fontSize: '0.72rem' }}>
+                No tienes tickets pendientes de respuesta.
+              </span>
             </div>
+          ) : subGroupBy === 'none' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {ticketsWaitingUser.map(ticket => renderCleanTicketCard(ticket))}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {userSubGroups.map(group => renderSubGroup(group))}
+            </div>
+          )}
+        </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', borderTop: '1px solid #f8fafc', paddingTop: '0.4rem', flexWrap: 'wrap', gap: '0.4rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span>Priority: <strong>{ticket.priority.toUpperCase()}</strong></span>
-                {ticket.status !== 'resuelto' && ticket.status !== 'cerrado' && (
-                  ticket.lastActorRole === 'dev' ? (
-                    <span style={{
-                      fontSize: '0.65rem',
-                      fontWeight: 700,
-                      backgroundColor: '#eef2ff',
-                      color: '#4338ca',
-                      border: '1px solid #c7d2fe',
-                      padding: '0.1rem 0.4rem',
-                      borderRadius: '4px'
-                    }}>
-                      💬 Nueva respuesta del equipo
-                    </span>
-                  ) : (
-                    <span style={{
-                      fontSize: '0.65rem',
-                      fontWeight: 600,
-                      backgroundColor: '#fef3c7',
-                      color: '#92400e',
-                      border: '1px solid #fde68a',
-                      padding: '0.1rem 0.4rem',
-                      borderRadius: '4px'
-                    }}>
-                      ⏳ En espera de revisión
-                    </span>
-                  )
-                )}
+        {/* Panel 2: En cancha del equipo Dev */}
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.65rem',
+          backgroundColor: '#f8fafc',
+          padding: '0.85rem',
+          borderRadius: '12px',
+          border: '1px solid #e2e8f0'
+        }}>
+          {/* Header del Panel */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingBottom: '0.45rem',
+            borderBottom: '2px solid #fef3c7'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <div style={{
+                width: '24px',
+                height: '24px',
+                borderRadius: '6px',
+                backgroundColor: '#d97706',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.8rem'
+              }}>
+                ⏳
               </div>
-              
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                {ticket.commentCount ? (
-                  <span style={{ color: '#6366f1', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                    <MessageSquare size={13} /> {ticket.commentCount}
-                  </span>
-                ) : null}
-                {ticket.videoUrl && (
-                  <span style={{ color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                    <Video size={13} /> Clip ({ticket.clipDuration?.toFixed(1) || '10'}s)
-                  </span>
-                )}
-                <span style={{ color: 'var(--primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '2px' }}>
-                  View details <ArrowRight size={12} />
+              <div>
+                <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: '#78350f', margin: 0 }}>
+                  En cancha del equipo Dev
+                </h3>
+                <span style={{ fontSize: '0.68rem', color: '#b45309', fontWeight: 600 }}>
+                  En análisis, desarrollo o revisión técnica
                 </span>
               </div>
             </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              {subGroupBy !== 'none' && devSubGroups.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const keys = devSubGroups.map(g => g.key);
+                    const allOpen = keys.every(k => expandedGroups[k]);
+                    if (allOpen) collapseAll(keys);
+                    else expandAll(keys);
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#b45309',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '2px 4px'
+                  }}
+                >
+                  {devSubGroups.map(g => g.key).every(k => expandedGroups[k]) ? 'Colapsar todo' : 'Expandir todo'}
+                </button>
+              )}
+              <span style={{
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                backgroundColor: ticketsWaitingDev.length > 0 ? '#f59e0b' : '#e2e8f0',
+                color: ticketsWaitingDev.length > 0 ? '#ffffff' : '#64748b',
+                padding: '0.12rem 0.5rem',
+                borderRadius: '9999px'
+              }}>
+                {ticketsWaitingDev.length}
+              </span>
+            </div>
           </div>
-        );
-      }))}
+
+          {/* Contenido: Subgrupos colapsados por defecto o lista directa */}
+          {ticketsWaitingDev.length === 0 ? (
+            <div style={{
+              padding: '2rem 1rem',
+              textAlign: 'center',
+              backgroundColor: '#ffffff',
+              borderRadius: '8px',
+              border: '1px dashed #cbd5e1',
+              color: '#94a3b8'
+            }}>
+              <Inbox size={24} style={{ color: '#94a3b8', margin: '0 auto 0.4rem' }} />
+              <p style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', margin: '0 0 0.2rem' }}>
+                Sin tickets en curso
+              </p>
+              <span style={{ fontSize: '0.72rem' }}>
+                No hay tickets en espera de revisión del desarrollador.
+              </span>
+            </div>
+          ) : subGroupBy === 'none' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {ticketsWaitingDev.map(ticket => renderCleanTicketCard(ticket))}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {devSubGroups.map(group => renderSubGroup(group))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Sección Colapsable de Tickets Resueltos / Cerrados */}
+      {showResolved && ticketsResolved.length > 0 && (
+        <div style={{
+          marginTop: '0.25rem',
+          backgroundColor: '#f8fafc',
+          borderRadius: '10px',
+          border: '1px solid #cbd5e1',
+          overflow: 'hidden'
+        }}>
+          <div style={{
+            padding: '0.6rem 0.85rem',
+            backgroundColor: '#ffffff',
+            borderBottom: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <CheckCircle2 size={15} color="#16a34a" />
+              <h3 style={{ fontSize: '0.85rem', fontWeight: 800, color: '#166534', margin: 0 }}>
+                Tickets Resueltos y Cerrados
+              </h3>
+            </div>
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#166534', backgroundColor: '#dcfce7', padding: '0.1rem 0.45rem', borderRadius: '12px' }}>
+              {ticketsResolved.length}
+            </span>
+          </div>
+
+          <div style={{ padding: '0.65rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {ticketsResolved.map(ticket => renderCleanTicketCard(ticket))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -185,8 +185,8 @@ export const ticketService = {
         const docRef = doc(db, 'tickets', ticket.id);
         await setDoc(docRef, sanitizedTicket);
 
-        // Disparo directo a la Cloud Function (funciona con emulador HTTP de Node sin Java o en producción)
-        this.triggerGeminiHttpProcessing(ticket.id, sanitizedTicket);
+        // El procesamiento con Gemini y envío de emails es manejado automáticamente
+        // por el trigger nativo de Firestore en Cloud Functions (ticketator_onTicketCreated).
         return;
       } catch (e) {
         console.error('Error en Firestore createTicket:', e);
@@ -553,6 +553,44 @@ export const ticketService = {
     }
 
     window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId: comment.ticketId } }));
+  },
+
+  // 9. Borrar comentario propio
+  async deleteComment(ticketId: string, commentId: string): Promise<void> {
+    if (isFirebaseOnline) {
+      try {
+        const commentDocRef = doc(db, 'tickets', ticketId, 'comments', commentId);
+        await deleteDoc(commentDocRef);
+
+        // Actualizar contador en el ticket
+        const ticketRef = doc(db, 'tickets', ticketId);
+        const docSnap = await getDoc(ticketRef);
+        if (docSnap.exists()) {
+          const currentCount = docSnap.data().commentCount || 1;
+          await updateDoc(ticketRef, {
+            commentCount: Math.max(0, currentCount - 1)
+          });
+        }
+        return;
+      } catch (e) {
+        console.warn('Error Firestore deleteComment:', e);
+      }
+    }
+
+    // Local storage
+    const comments = this.getLocalComments(ticketId);
+    const updatedComments = comments.filter(c => c.id !== commentId);
+    localStorage.setItem(`${LOCAL_COMMENTS_KEY}_${ticketId}`, JSON.stringify(updatedComments));
+
+    const tickets = this.getLocalTickets();
+    const tIdx = tickets.findIndex(t => t.id === ticketId);
+    if (tIdx !== -1) {
+      tickets[tIdx].commentCount = Math.max(0, (tickets[tIdx].commentCount || 1) - 1);
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+      window.dispatchEvent(new Event('ticketator_storage_updated'));
+    }
+
+    window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId } }));
   },
 
   subscribeComments(ticketId: string, callback: (comments: TicketComment[]) => void): () => void {

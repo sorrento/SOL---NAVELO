@@ -94,6 +94,25 @@ async function getProjectCcEmails(companyName?: string): Promise<string[]> {
 
 // Common helper to process a ticket with Gemini and send email notifications
 async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
+  // Verificación de idempotencia: Si ya fue procesado o notificado, evitar duplicar envíos
+  try {
+    const existingSnap = await db.collection('tickets').doc(ticketId).get();
+    if (existingSnap.exists) {
+      const data = existingSnap.data();
+      if (data?.creationNotificationSent || data?.aiProcessed) {
+        console.log(`⏩ [Ticketator] Ticket #${ticketId} ya procesado o notificado. Omitiendo duplicado.`);
+        return {
+          finalTitle: data.title || rawTicket.title,
+          finalDescription: data.description || rawTicket.description,
+          finalCategory: data.category || rawTicket.category,
+          finalPriority: data.priority || rawTicket.priority
+        };
+      }
+    }
+  } catch (errCheck) {
+    console.warn('Idempotency check error:', errCheck);
+  }
+
   let finalTitle = rawTicket.title;
   let finalDescription = rawTicket.description;
   let finalCategory = rawTicket.category;
@@ -135,17 +154,65 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
     finalCategory = aiResult.category;
     finalPriority = aiResult.priority;
     finalTranscription = aiResult.transcription;
-    if (aiResult.companyName && !finalCompanyName) {
-      finalCompanyName = aiResult.companyName;
+    // Resolve Company / App:
+    // If current rawTicket.companyName is internal ("npr", "npr core", "ticketator dev"), treat it as empty
+    const rawComp = (rawTicket.companyName || '').trim();
+    const isInternalComp = rawComp.toLowerCase() === 'npr' || rawComp.toLowerCase() === 'npr core' || rawComp.toLowerCase() === 'ticketator dev';
+    let resolvedCompany = (!isInternalComp && rawComp) ? rawComp : undefined;
+
+    // 1. If Gemini AI detected a valid company, use it!
+    if (aiResult.companyName && aiResult.companyName.toLowerCase() !== 'unknown') {
+      resolvedCompany = aiResult.companyName;
       try {
-        const cleanId = finalCompanyName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        const cleanId = resolvedCompany.toLowerCase().replace(/[^a-z0-9]/g, '_');
         await db.collection('companies').doc(cleanId).set({
           id: cleanId,
-          name: finalCompanyName,
+          name: resolvedCompany,
           createdAt: new Date().toISOString()
         }, { merge: true });
       } catch (_) {}
     }
+
+    // 2. Fallback: If company is still undefined and user has an authorId or authorEmail,
+    // find the company used in their most recent ticket that has a valid external company.
+    if (!resolvedCompany) {
+      try {
+        const authorEmail = (rawTicket.authorEmail || '').trim().toLowerCase();
+        const authorId = rawTicket.authorId;
+
+        let querySnapshot: FirebaseFirestore.QuerySnapshot | null = null;
+        if (authorEmail) {
+          querySnapshot = await db.collection('tickets')
+            .where('authorEmail', '==', authorEmail)
+            .get();
+        } else if (authorId) {
+          querySnapshot = await db.collection('tickets')
+            .where('authorId', '==', authorId)
+            .get();
+        }
+
+        if (querySnapshot && !querySnapshot.empty) {
+          // Sort by createdAt descending in memory (avoid composite index requirement)
+          const validTickets = querySnapshot.docs
+            .map(d => d.data())
+            .filter(t => {
+              if (t.id === ticketId) return false;
+              const c = (t.companyName || '').trim().toLowerCase();
+              return c && c !== 'npr' && c !== 'npr core' && c !== 'ticketator dev';
+            })
+            .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+          if (validTickets.length > 0 && validTickets[0].companyName) {
+            resolvedCompany = validTickets[0].companyName.trim();
+            console.log(`ℹ️ [Ticketator] Company fallback resolved from last ticket for ${authorEmail || authorId}: "${resolvedCompany}"`);
+          }
+        }
+      } catch (fallbackErr) {
+        console.warn('Could not retrieve fallback company from previous tickets:', fallbackErr);
+      }
+    }
+
+    finalCompanyName = resolvedCompany || finalCompanyName;
 
     // Update document in Firestore
     await db.collection('tickets').doc(ticketId).update({
@@ -173,18 +240,26 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
   const projectCc = await getProjectCcEmails(finalCompanyName);
 
   // Send email via Resend
+  const emailPrefix = finalCompanyName ? `[Ticketator | ${finalCompanyName}]` : '[Ticketator]';
   await sendEmailNotification(
     recipients,
-    `[Ticketator] 📥 New Ticket #${ticketId}: ${finalTitle}`,
+    `${emailPrefix} New Ticket #${ticketId}: ${finalTitle}`,
     `
       <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
         <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px;">
-          <h2 style="color: #0284c7; margin: 0; font-size: 20px;">🎬 New Ticket Processed by AI</h2>
+          <h2 style="color: #0284c7; margin: 0; font-size: 20px;">New Ticket Processed by AI</h2>
+          ${finalCompanyName ? `
+            <div style="margin-top: 6px;">
+              <span style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 6px; letter-spacing: 0.02em;">
+                ${finalCompanyName}
+              </span>
+            </div>
+          ` : ''}
         </div>
         <p style="margin: 6px 0;"><strong>ID:</strong> #${ticketId}</p>
         <p style="margin: 6px 0;"><strong>Title:</strong> ${finalTitle}</p>
         <p style="margin: 6px 0;"><strong>Reported By:</strong> ${rawTicket.authorName || 'User'} (${rawTicket.authorEmail})</p>
-        ${finalCompanyName ? `<p style="margin: 6px 0;"><strong>Organization / App:</strong> ${finalCompanyName}</p>` : ''}
+        ${finalCompanyName ? `<p style="margin: 6px 0;"><strong>Company / App:</strong> <span style="font-weight: bold; color: #0f172a;">${finalCompanyName}</span></p>` : ''}
         <p style="margin: 6px 0;"><strong>Priority:</strong> <span style="font-weight: bold; color: ${finalPriority === 'urgent' ? '#dc2626' : finalPriority === 'high' ? '#ea580c' : '#2563eb'}">${formatPriorityName(finalPriority)}</span></p>
         <p style="margin: 6px 0;"><strong>Category:</strong> ${formatCategoryName(finalCategory)}</p>
         
@@ -200,8 +275,8 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
         ` : ''}
 
         <div style="margin-top: 18px;">
-          ${rawTicket.videoUrl ? `<a href="${rawTicket.videoUrl}" style="background: #0284c7; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-right: 8px; margin-bottom: 8px;">▶️ View Screen Clip</a>` : ''}
-          ${rawTicket.imageUrl ? `<a href="${rawTicket.imageUrl}" style="background: #4f46e5; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-bottom: 8px;">🖼️ View Screenshot</a>` : ''}
+          ${rawTicket.videoUrl ? `<a href="${rawTicket.videoUrl}" style="background: #0284c7; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-right: 8px; margin-bottom: 8px;">View Screen Clip</a>` : ''}
+          ${rawTicket.imageUrl ? `<a href="${rawTicket.imageUrl}" style="background: #4f46e5; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-bottom: 8px;">View Screenshot</a>` : ''}
         </div>
 
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
@@ -210,6 +285,13 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
     `,
     { cc: projectCc }
   );
+
+  // Marcar que la notificación de creación ya fue enviada para prevenir duplicados
+  try {
+    await db.collection('tickets').doc(ticketId).update({
+      creationNotificationSent: true
+    });
+  } catch (_) {}
 
   return { finalTitle, finalDescription, finalCategory, finalPriority };
 }
@@ -318,25 +400,33 @@ export const ticketator_onTicketUpdated = functions
 
       const projectCc = await getProjectCcEmails(after.companyName);
 
+      const emailPrefix = after.companyName ? `[Ticketator | ${after.companyName}]` : '[Ticketator]';
       await sendEmailNotification(
         recipients,
-        `[Ticketator] 🔄 Ticket #${ticketId} Status: ${formatStatusName(before.status)} ➔ ${formatStatusName(after.status)}`,
+        `${emailPrefix} Ticket #${ticketId} Status: ${formatStatusName(before.status)} -> ${formatStatusName(after.status)}`,
         `
           <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
             <div style="border-bottom: 2px solid #7c3aed; padding-bottom: 12px; margin-bottom: 16px;">
-              <h2 style="color: #7c3aed; margin: 0; font-size: 20px;">🔄 Ticket #${ticketId} Status Update</h2>
+              <h2 style="color: #7c3aed; margin: 0; font-size: 20px;">Ticket #${ticketId} Status Update</h2>
+              ${after.companyName ? `
+                <div style="margin-top: 6px;">
+                  <span style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 6px; letter-spacing: 0.02em;">
+                    ${after.companyName}
+                  </span>
+                </div>
+              ` : ''}
             </div>
             <p style="font-size: 15px; margin-bottom: 12px;">The status for ticket <strong>"${after.title}"</strong> has been updated:</p>
             
             <div style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 16px 0; text-align: center;">
               <span style="font-size: 15px; color: #64748b; text-decoration: line-through; margin-right: 12px;">${formatStatusName(before.status)}</span>
-              <span style="font-size: 18px; margin-right: 12px;">➡️</span>
+              <span style="font-size: 16px; margin-right: 12px; color: #94a3b8;">-></span>
               <strong style="font-size: 16px; color: #7c3aed; background: #f5f3ff; padding: 6px 14px; border-radius: 6px; border: 1px solid #ddd6fe;">${formatStatusName(after.status)}</strong>
             </div>
 
             <p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Updated by:</strong> ${after.lastActorName || 'Team Member'}</p>
             <p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Author:</strong> ${after.authorName || 'User'} (${after.authorEmail})</p>
-            ${after.companyName ? `<p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Organization / App:</strong> ${after.companyName}</p>` : ''}
+            ${after.companyName ? `<p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Company / App:</strong> <span style="font-weight: bold; color: #0f172a;">${after.companyName}</span></p>` : ''}
 
             <div style="text-align: center; margin-top: 24px;">
               <a href="https://ticketator.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
@@ -366,29 +456,34 @@ export const ticketator_onCommentCreated = functions
     if (!ticketDoc.exists) return;
     const ticket = ticketDoc.data()!;
 
-    const isDevAuthor = comment.authorRole === 'dev';
-    let rawRecipients: string[] = [];
+    console.log(`💬 [onCommentCreated] Triggered for ticket #${ticketId}, commentId: ${context.params.commentId}, author: ${comment.authorName} (${comment.authorEmail}), role: ${comment.authorRole}`);
 
-    if (isDevAuthor) {
-      // Dev commented -> notify ticket author
-      if (ticket.authorEmail) rawRecipients.push(ticket.authorEmail);
-    } else {
-      // User commented -> notify dev team
-      const devEmails = await getDevEmails();
-      rawRecipients.push(...devEmails);
+    const isDevAuthor = comment.authorRole === 'dev';
+    const devEmails = await getDevEmails();
+    const commentActorEmail = (comment.authorEmail || '').toLowerCase().trim();
+
+    // Recipients should include both the dev team and the ticket author, excluding only the person who wrote the comment
+    const rawRecipients: string[] = [...devEmails];
+    if (ticket.authorEmail) {
+      rawRecipients.push(ticket.authorEmail);
     }
 
-    const commentActorEmail = (comment.authorEmail || '').toLowerCase().trim();
     const recipients = Array.from(
       new Set(rawRecipients.filter(e => Boolean(e) && e.toLowerCase().trim() !== commentActorEmail))
     );
 
-    if (recipients.length === 0) return;
+    console.log(`📨 [onCommentCreated] Resolved recipients for ticket #${ticketId}:`, recipients);
+
+    if (recipients.length === 0) {
+      console.log(`ℹ️ [onCommentCreated] No external recipients to notify for comment by ${commentActorEmail}`);
+      return;
+    }
 
     const hasStatusChange = Boolean(comment.statusChange);
+    const emailPrefix = ticket.companyName ? `[Ticketator | ${ticket.companyName}]` : '[Ticketator]';
     const subject = hasStatusChange
-      ? `[Ticketator] 🔄 [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
-      : `[Ticketator] 💬 New comment on #${ticketId}: ${ticket.title || ''}`;
+      ? `${emailPrefix} [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
+      : `${emailPrefix} New comment on #${ticketId}: ${ticket.title || ''}`;
 
     const projectCc = await getProjectCcEmails(ticket.companyName);
 
@@ -398,18 +493,28 @@ export const ticketator_onCommentCreated = functions
       `
         <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
           <div style="border-bottom: 2px solid ${hasStatusChange ? '#7c3aed' : '#6366f1'}; padding-bottom: 12px; margin-bottom: 16px;">
-            <h2 style="color: ${hasStatusChange ? '#7c3aed' : '#4f46e5'}; margin: 0; font-size: 20px;">
-              ${hasStatusChange ? '🔄 Ticket Status Update & Response' : '💬 New Comment on Ticket'} #${ticketId}
-            </h2>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <h2 style="color: ${hasStatusChange ? '#7c3aed' : '#4f46e5'}; margin: 0; font-size: 20px;">
+                ${hasStatusChange ? 'Ticket Status Update & Response' : 'New Comment on Ticket'} #${ticketId}
+              </h2>
+            </div>
+            ${ticket.companyName ? `
+              <div style="margin-top: 6px;">
+                <span style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 6px; letter-spacing: 0.02em;">
+                  ${ticket.companyName}
+                </span>
+              </div>
+            ` : ''}
           </div>
 
           <p style="font-size: 14px; margin: 6px 0;"><strong>Ticket:</strong> ${ticket.title}</p>
           <p style="font-size: 14px; margin: 6px 0;"><strong>Author:</strong> ${comment.authorName} <span style="font-size: 12px; color: #6366f1; background: #eef2ff; padding: 2px 6px; border-radius: 4px; font-weight: bold;">${isDevAuthor ? 'DEV TEAM' : 'USER'}</span></p>
+          ${ticket.companyName ? `<p style="font-size: 14px; margin: 6px 0;"><strong>Company / App:</strong> <span style="font-weight: bold; color: #0f172a;">${ticket.companyName}</span></p>` : ''}
 
           ${hasStatusChange ? `
             <div style="background: #f5f3ff; padding: 12px 16px; border-radius: 8px; border: 1px solid #ddd6fe; margin: 14px 0; text-align: center;">
               <span style="font-size: 14px; color: #64748b; text-decoration: line-through; margin-right: 10px;">${formatStatusName(comment.statusChange.from)}</span>
-              <span style="font-size: 16px; margin-right: 10px;">➡️</span>
+              <span style="font-size: 16px; margin-right: 10px; color: #94a3b8;">-></span>
               <strong style="font-size: 15px; color: #7c3aed; background: #ffffff; padding: 4px 10px; border-radius: 6px; border: 1px solid #c4b5fd;">${formatStatusName(comment.statusChange.to)}</strong>
             </div>
           ` : ''}
@@ -420,7 +525,7 @@ export const ticketator_onCommentCreated = functions
 
           ${comment.attachments && comment.attachments.length > 0 ? `
             <div style="margin-top: 12px; font-size: 13px; color: #475569;">
-              <strong>📎 Attached Files (${comment.attachments.length}):</strong>
+              <strong>Attached Files (${comment.attachments.length}):</strong>
               <ul style="margin: 6px 0; padding-left: 20px;">
                 ${comment.attachments.map((a: any) => `<li><a href="${a.url}" target="_blank" style="color: #0284c7; text-decoration: underline;">${a.name}</a></li>`).join('')}
               </ul>

@@ -20,6 +20,11 @@ interface AuthContextType {
   signInWithGoogle: () => Promise<void>;
   signInWithMicrosoft: () => Promise<void>;
   signOut: () => Promise<void>;
+  // Soporte para impersonación de usuarios (Dev/Admin)
+  isImpersonating: boolean;
+  realUser: UserProfile | null;
+  startImpersonation: (user: UserProfile) => void;
+  stopImpersonation: () => void;
   // Opciones de desarrollo/mock
   isMockMode: boolean;
   setMockUser: (user: UserProfile) => void;
@@ -33,6 +38,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Estado de impersonación
+  const [impersonatedUser, setImpersonatedUser] = useState<UserProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem('ticketator_impersonated_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Soporte para simular perfiles en desarrollo
   const [isMockMode, setIsMockMode] = useState<boolean>(() => {
@@ -171,6 +186,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsMockMode(false);
       localStorage.removeItem('ticketator_mock_mode');
       localStorage.removeItem('ticketator_mock_user_id');
+      // Limpiar impersonación
+      setImpersonatedUser(null);
+      localStorage.removeItem('ticketator_impersonated_user');
 
       await firebaseSignOut(auth);
       setCurrentUser(null);
@@ -180,6 +198,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setLoading(false);
     }
+  };
+
+  const startImpersonation = (user: UserProfile) => {
+    setImpersonatedUser(user);
+    try {
+      localStorage.setItem('ticketator_impersonated_user', JSON.stringify(user));
+    } catch (err) {
+      console.warn('No se pudo guardar la impersonación en localStorage:', err);
+    }
+  };
+
+  const stopImpersonation = () => {
+    setImpersonatedUser(null);
+    localStorage.removeItem('ticketator_impersonated_user');
   };
 
   const toggleMockMode = (enable: boolean) => {
@@ -192,9 +224,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('ticketator_mock_user_id', user.id);
   };
 
-  // El usuario activo es el mock si está en modo mock, de lo contrario el usuario real
-  const activeUser = isMockMode ? selectedMockUser : currentUser;
-  const isDev = activeUser?.role === 'dev' || isDevAdminEmail(activeUser?.email);
+  // Base user autenticado (real o mock)
+  const baseUser = isMockMode ? selectedMockUser : currentUser;
+
+  // Solo un dev/admin puede mantener o usar impersonación
+  const baseIsDev = baseUser?.role === 'dev' || (baseUser?.email?.toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim());
+  const isImpersonating = Boolean(baseIsDev && impersonatedUser);
+
+  // El usuario activo es el impersonado si corresponde, sino el base
+  const activeUser = isImpersonating && impersonatedUser ? impersonatedUser : baseUser;
+  const isDev = activeUser?.role === 'dev' || (activeUser?.email?.toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim());
   const isApproved = activeUser?.status === 'approved';
 
   return (
@@ -208,6 +247,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signInWithGoogle,
         signInWithMicrosoft,
         signOut,
+        isImpersonating,
+        realUser: baseUser,
+        startImpersonation,
+        stopImpersonation,
         isMockMode,
         setMockUser,
         toggleMockMode,

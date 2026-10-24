@@ -26,6 +26,11 @@ export const ADMIN_EMAILS = [
 
 export const isDevAdminEmail = (email?: string | null): boolean => {
   if (!email) return false;
+  return email.toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim();
+};
+
+export const isSystemAdminEmail = (email?: string | null): boolean => {
+  if (!email) return false;
   const normalized = email.toLowerCase().trim();
   return ADMIN_EMAILS.some(admin => admin.toLowerCase().trim() === normalized);
 };
@@ -62,20 +67,20 @@ export const MOCK_USERS: UserProfile[] = [
     department: 'Software & AI'
   },
   {
-    id: 'dev_2',
+    id: 'user_boss',
     name: 'Julio (boss@npr.cl)',
     email: 'boss@npr.cl',
-    role: 'dev',
+    role: 'user',
     status: 'approved',
     avatar: '👑',
     companyName: 'NPR Core',
     department: 'Management'
   },
   {
-    id: 'dev_3',
+    id: 'user_bladerunner',
     name: 'Iván (bladerunner@npr.cl)',
     email: 'bladerunner@npr.cl',
-    role: 'dev',
+    role: 'user',
     status: 'approved',
     avatar: '⚡',
     companyName: 'NPR Core',

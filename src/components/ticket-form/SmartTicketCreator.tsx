@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
 import { Ticket, TicketAttachment } from '../../types/ticket';
-import { UserProfile } from '../../types/user';
+import { UserProfile, isSystemAdminEmail } from '../../types/user';
 import { ticketService } from '../../services/ticketService';
 import { userService } from '../../services/userService';
 import { RecorderBox } from '../recorder/RecorderBox';
@@ -312,7 +312,16 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
-        companyName: effectiveAuthor.companyName || undefined,
+        companyName: (() => {
+          const email = (effectiveAuthor.email || '').toLowerCase().trim();
+          const isInternal = isSystemAdminEmail(email);
+          if (isInternal) return undefined;
+          const comp = (effectiveAuthor.companyName || '').trim();
+          if (comp.toLowerCase() === 'npr' || comp.toLowerCase() === 'npr core' || comp.toLowerCase() === 'ticketator dev') {
+            return undefined;
+          }
+          return comp || undefined;
+        })(),
         videoUrl: uploadRes.videoUrl,
         videoStoragePath: uploadRes.storagePath,
         imageUrl: thumbnailUrl,
@@ -376,7 +385,16 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
-        companyName: effectiveAuthor.companyName || undefined,
+        companyName: (() => {
+          const email = (effectiveAuthor.email || '').toLowerCase().trim();
+          const isInternal = isSystemAdminEmail(email);
+          if (isInternal) return undefined;
+          const comp = (effectiveAuthor.companyName || '').trim();
+          if (comp.toLowerCase() === 'npr' || comp.toLowerCase() === 'npr core' || comp.toLowerCase() === 'ticketator dev') {
+            return undefined;
+          }
+          return comp || undefined;
+        })(),
         attachments: uploadedAttachments,
         audioUrl,
         audioStoragePath,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot } from 'lucide-react';
+import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot, Eye, EyeOff } from 'lucide-react';
 import { UserManagementModal } from '../admin/UserManagementModal';
 import { ProjectNotificationModal } from '../admin/ProjectNotificationModal';
 import { SystemSettingsModal } from '../admin/SystemSettingsModal';
@@ -29,6 +29,9 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
     currentUser,
     isDev,
     signOut,
+    isImpersonating,
+    realUser,
+    stopImpersonation,
     isMockMode,
     toggleMockMode,
     setMockUser,
@@ -59,6 +62,70 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
 
   return (
     <>
+      {/* Impersonation Banner */}
+      {isImpersonating && (
+        <div style={{
+          backgroundColor: '#ea580c',
+          color: '#ffffff',
+          padding: '0.5rem 1.5rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          fontSize: '0.82rem',
+          fontWeight: 600,
+          boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+          position: 'sticky',
+          top: 0,
+          zIndex: 101
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Eye size={18} strokeWidth={2.5} />
+            <span>
+              Estás impersonando a: <strong>{currentUser?.name || currentUser?.email}</strong>
+              {currentUser?.companyName && ` (${currentUser.companyName})`}
+              {` • Rol activo: `}
+              <span style={{
+                textTransform: 'uppercase',
+                backgroundColor: 'rgba(255,255,255,0.25)',
+                padding: '0.1rem 0.4rem',
+                borderRadius: '4px',
+                fontWeight: 800
+              }}>
+                {currentUser?.role || 'user'}
+              </span>
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <span style={{ opacity: 0.9, fontSize: '0.75rem' }}>
+              Sesión original: {realUser?.email || realUser?.name}
+            </span>
+            <button
+              type="button"
+              onClick={stopImpersonation}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                backgroundColor: '#ffffff',
+                color: '#ea580c',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '0.3rem 0.75rem',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+              }}
+            >
+              <EyeOff size={14} />
+              Volver a mi cuenta
+            </button>
+          </div>
+        </div>
+      )}
       <header style={{
         backgroundColor: '#ffffff',
         borderBottom: '1px solid var(--border)',
@@ -278,8 +345,8 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
               </button>
             )}
 
-            {/* User Management Button for Dev */}
-            {isDev && (
+            {/* User Management Button for Dev (o cuando se está impersonando) */}
+            {(isDev || isImpersonating) && (
               <button
                 type="button"
                 onClick={() => setIsUserModalOpen(true)}

@@ -287,5 +287,70 @@ export const userService = {
       ...partial,
       updatedAt: new Date().toISOString()
     });
+  },
+
+  /**
+   * Corrige el rol de un usuario a 'user' y actualiza retroactivamente
+   * todos sus comentarios en Firestore que hayan quedado guardados con role 'dev'.
+   */
+  async fixUserCommentsToUserRole(email: string): Promise<number> {
+    const cleanEmail = email.toLowerCase().trim();
+    let updatedCount = 0;
+
+    // 1. Actualizar el perfil del usuario en la colección users si existe
+    try {
+      const qUser = query(collection(db, USERS_COLLECTION), where('email', '==', cleanEmail));
+      const userSnap = await getDocs(qUser);
+      for (const uDoc of userSnap.docs) {
+        await updateDoc(doc(db, USERS_COLLECTION, uDoc.id), {
+          role: 'user',
+          updatedAt: new Date().toISOString()
+        });
+      }
+    } catch (e) {
+      console.warn('Error actualizando perfil a rol user:', e);
+    }
+
+    // 2. Buscar en todos los tickets los comentarios de este email
+    try {
+      const ticketsSnap = await getDocs(collection(db, 'tickets'));
+      for (const tDoc of ticketsSnap.docs) {
+        const commentsRef = collection(db, 'tickets', tDoc.id, 'comments');
+        const cSnap = await getDocs(commentsRef);
+        for (const cDoc of cSnap.docs) {
+          const cData = cDoc.data();
+          const authorEmail = (cData.authorEmail || '').toLowerCase().trim();
+          const authorName = (cData.authorName || '').toLowerCase().trim();
+
+          // Coincidencia por correo o por nombre conocido si no vino email
+          const matches =
+            authorEmail === cleanEmail ||
+            (cleanEmail === 'boss@npr.cl' && authorName.includes('julio'));
+
+          if (matches && cData.authorRole === 'dev') {
+            await updateDoc(doc(db, 'tickets', tDoc.id, 'comments', cDoc.id), {
+              authorRole: 'user'
+            });
+            updatedCount++;
+          }
+        }
+
+        // Si el ticket tiene como lastActorEmail este usuario o el último comentario es de él, asegurar lastActorRole en el ticket
+        const tData = tDoc.data();
+        const lastActorEmail = (tData.lastActorEmail || '').toLowerCase().trim();
+        const lastActorName = (tData.lastActorName || '').toLowerCase().trim();
+        if (lastActorEmail === cleanEmail || (cleanEmail === 'boss@npr.cl' && lastActorName.includes('julio'))) {
+          if (tData.lastActorRole !== 'user') {
+            await updateDoc(doc(db, 'tickets', tDoc.id), {
+              lastActorRole: 'user'
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Error actualizando comentarios en Firestore:', err);
+    }
+
+    return updatedCount;
   }
 };

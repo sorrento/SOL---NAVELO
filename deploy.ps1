@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Script de despliegue simplificado para Ticketator (Frontend + Cloud Functions)
 .DESCRIPTION
@@ -59,12 +59,16 @@ if (-not $OnlyHosting) {
 # 3. Despliegue Aislado a Firebase (Las functions leen automáticamente functions/.env)
 Write-Host "`n🚀 Desplegando en Firebase (artbpo)..." -ForegroundColor Yellow
 
+$DeployAccount = "milenko.halat@artbpo.cl"
+$env:FUNCTIONS_DISCOVERY_TIMEOUT_TICKETS = "60000"
+$env:FIREBASE_FUNCTIONS_DISCOVERY_TIMEOUT = "60000"
+
 if ($OnlyHosting) {
-  firebase deploy --only hosting:ticketator --project artbpo
+  firebase deploy --only hosting:ticketator --project artbpo --account $DeployAccount
 } elseif ($OnlyFunctions) {
-  firebase deploy --only functions:ticketator-codebase --project artbpo
+  firebase deploy --only functions:ticketator-codebase --project artbpo --account $DeployAccount
 } else {
-  firebase deploy --only hosting:ticketator,firestore,storage,functions:ticketator-codebase --project artbpo
+  firebase deploy --only hosting:ticketator,firestore,storage,functions:ticketator-codebase --project artbpo --account $DeployAccount
 }
 
 if ($LASTEXITCODE -eq 0) {

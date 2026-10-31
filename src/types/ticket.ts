@@ -5,6 +5,7 @@ export type TicketStatus =
   | 'abierto'
   | 'en_revision'
   | 'requiere_info'
+  | 'pendiente_despliegue'
   | 'validar_usuario'
   | 'resuelto'
   | 'cerrado';
@@ -16,6 +17,28 @@ export interface TicketAttachment {
   storagePath: string;
   type: string;
   size: number;
+}
+
+export interface ClarificationQuestion {
+  id: string;
+  question: string;
+  answer?: string;
+  answeredAt?: string;
+}
+
+export interface ClarificationRequest {
+  id: string;
+  ticketId: string;
+  devId: string;
+  devName: string;
+  devEmail?: string;
+  understandingMarkdown: string; // Explicación amplia de lo que se entendió
+  questions: ClarificationQuestion[];
+  status: 'pending' | 'answered';
+  createdAt: string;
+  answeredAt?: string;
+  answeredBy?: string;
+  answeredByEmail?: string;
 }
 
 export interface TicketComment {
@@ -31,6 +54,8 @@ export interface TicketComment {
     from: TicketStatus;
     to: TicketStatus;
   };
+  suppressEmail?: boolean;
+  clarificationRequest?: ClarificationRequest;
   createdAt: string;
 }
 
@@ -84,6 +109,7 @@ export interface Ticket {
   aiModel?: string;
   
   // Activity tracking & Actors
+  waitingFor?: 'user' | 'dev';
   lastActorRole?: 'user' | 'dev';
   lastActorName?: string;
   lastActorEmail?: string;
@@ -91,6 +117,9 @@ export interface Ticket {
   lastActivityType?: 'created' | 'comment' | 'status_change';
   lastUpdatedByEmail?: string;
   statusChangeCommentId?: string;
+
+  // Clarifications & Requirements (RFC)
+  activeClarification?: ClarificationRequest;
 
   // Metadata
   commentCount?: number;
@@ -110,6 +139,15 @@ export interface Ticket {
   archivedAt?: string;
   archivedBy?: string;
   archivedByEmail?: string;
+
+  // Batch Deployment
+  batchDeployId?: string;
+  deployVersion?: string;
+  suppressIndividualEmail?: boolean;
+  suppressEmail?: boolean;
+
+  // Antigravity AI
+  antigravityConversationId?: string;
 }
 
 export const STATUS_CONFIG: Record<TicketStatus, {
@@ -117,7 +155,7 @@ export const STATUS_CONFIG: Record<TicketStatus, {
   color: string;
   bg: string;
   border: string;
-  iconName: 'inbox' | 'search' | 'helpCircle' | 'userCheck' | 'checkCircle' | 'archive';
+  iconName: 'inbox' | 'search' | 'helpCircle' | 'packageCheck' | 'userCheck' | 'checkCircle' | 'archive';
 }> = {
   abierto: {
     label: 'Open',
@@ -139,6 +177,13 @@ export const STATUS_CONFIG: Record<TicketStatus, {
     bg: '#fef2f2',
     border: '#fecaca',
     iconName: 'helpCircle'
+  },
+  pendiente_despliegue: {
+    label: 'Ready to Deploy',
+    color: '#7c3aed',
+    bg: '#f5f3ff',
+    border: '#ddd6fe',
+    iconName: 'packageCheck'
   },
   validar_usuario: {
     label: 'User Validation',

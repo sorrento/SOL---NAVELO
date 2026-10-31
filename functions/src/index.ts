@@ -15,6 +15,7 @@ function formatStatusName(status?: string): string {
     abierto: 'Open',
     en_revision: 'In Review',
     requiere_info: 'Needs Info',
+    pendiente_despliegue: 'Ready to Deploy',
     validar_usuario: 'User Validation',
     resuelto: 'Resolved',
     cerrado: 'Closed'
@@ -384,9 +385,37 @@ export const ticketator_onTicketUpdated = functions
     if (before.status !== after.status) {
       console.log(`🔄 [Ticketator] Ticket #${ticketId} status changed: ${before.status} -> ${after.status}`);
       
-      // Si el cambio de estado viene acompañado de un comentario, el trigger de comentarios enviará el email unificado
-      if (after.statusChangeCommentId) {
-        console.log(`ℹ️ [Ticketator] Status change bundled with comment #${after.statusChangeCommentId}, skipping standalone status email.`);
+      // No enviar email a nadie cuando el ticket pasa a 'pendiente_despliegue'
+      if (after.status === 'pendiente_despliegue') {
+        console.log(`ℹ️ [Ticketator] Status changed to 'pendiente_despliegue', skipping email notification for everyone.`);
+        return;
+      }
+
+      // No enviar email si el ticket pasa de 'resuelto' a 'cerrado' (auto-cierre por inactividad de 3 días o cierre de cortesía)
+      if (before.status === 'resuelto' && after.status === 'cerrado') {
+        console.log(`ℹ️ [Ticketator] Status changed from 'resuelto' to 'cerrado' (auto-close/silent close), skipping email notification.`);
+        return;
+      }
+
+      // No enviar email si el cambio fue emitido por el sistema / auto-cierre
+      const actorId = after.lastActorId || '';
+      const actorName = after.lastActorName || '';
+      if (actorId === 'system_auto_close' || actorName.includes('Auto-cierre') || after.suppressEmail) {
+        console.log(`ℹ️ [Ticketator] Status changed by system/auto-close, skipping email notification.`);
+        return;
+      }
+
+      // Si el ticket pasa a validar_usuario dentro de un despliegue agrupado (batch), se omite el correo individual
+      if (after.batchDeployId || after.suppressIndividualEmail) {
+        console.log(`ℹ️ [Ticketator] Status changed to '${after.status}' via batch deploy #${after.batchDeployId || ''}, skipping individual email.`);
+        return;
+      }
+
+      // Si el cambio de estado viene originado por un nuevo comentario con cambio de estado,
+      // se omite este correo para evitar duplicados, ya que ticketator_onCommentCreated
+      // despacha el correo consolidado (comentario + estado).
+      if (after.statusChangeCommentId && after.statusChangeCommentId !== before.statusChangeCommentId) {
+        console.log(`ℹ️ [Ticketator] Status change accompanied by comment #${after.statusChangeCommentId}. Skipping separate status email to prevent duplicate.`);
         return;
       }
 
@@ -480,6 +509,20 @@ export const ticketator_onCommentCreated = functions
     }
 
     const hasStatusChange = Boolean(comment.statusChange);
+    
+    // Si el comentario acompaña el cambio a 'pendiente_despliegue', no enviar email
+    if (comment.statusChange?.to === 'pendiente_despliegue') {
+      console.log(`ℹ️ [onCommentCreated] Comment status changed to 'pendiente_despliegue', skipping email notification for everyone.`);
+      return;
+    }
+
+    // Si el comentario proviene de un despliegue agrupado (batch deploy), se omite el correo individual
+    // ya que el lote envía un único correo consolidado a través de ticketator_onDeployBatchCreated
+    if (comment.suppressEmail || comment.batchDeployId || ticket.batchDeployId || ticket.suppressIndividualEmail) {
+      console.log(`ℹ️ [onCommentCreated] Comment is part of a batch deployment (#${comment.batchDeployId || ticket.batchDeployId}), skipping individual comment email.`);
+      return;
+    }
+
     const emailPrefix = ticket.companyName ? `[Ticketator | ${ticket.companyName}]` : '[Ticketator]';
     const subject = hasStatusChange
       ? `${emailPrefix} [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
@@ -883,4 +926,180 @@ export const ticketator_sendClientRemindersHttp = functions.https.onRequest(asyn
     res.status(500).json({ error: error.message });
   }
 });
+
+// Trigger 9: Deploy Batch Created (Envía un único correo consolidado a los usuarios con todos los tickets desplegados)
+export const ticketator_onDeployBatchCreated = functions
+  .firestore
+  .database('ticketator')
+  .document('deploy_batches/{batchId}')
+  .onCreate(async (snap, context) => {
+    const batch = snap.data();
+    const batchId = context.params.batchId;
+
+    if (!batch || !Array.isArray(batch.tickets) || batch.tickets.length === 0) {
+      console.warn(`⚠️ [DeployBatch] Batch #${batchId} has no tickets to process.`);
+      return;
+    }
+
+    console.log(`🚀 [DeployBatch] Processing batch #${batchId} with ${batch.tickets.length} tickets. Grouping by author...`);
+
+    // Agrupar tickets por email del autor para enviar UN correo consolidado por persona
+    const byAuthor: Record<string, {
+      authorName: string;
+      authorEmail: string;
+      companyName?: string;
+      tickets: Array<{
+        id: string;
+        title: string;
+        category?: string;
+        priority?: string;
+      }>;
+    }> = {};
+
+    for (const t of batch.tickets) {
+      const email = (t.authorEmail || '').toLowerCase().trim();
+      if (!email) continue;
+      const comp = (t.companyName || '').trim();
+      const groupKey = `${email}___${comp}`;
+
+      if (!byAuthor[groupKey]) {
+        byAuthor[groupKey] = {
+          authorName: t.authorName || 'Usuario',
+          authorEmail: email,
+          companyName: t.companyName,
+          tickets: []
+        };
+      }
+      byAuthor[groupKey].tickets.push(t);
+    }
+
+    const devEmails = await getDevEmails();
+    const releaseNotes = batch.releaseNotes ? batch.releaseNotes.trim() : '';
+    const deployVersion = batch.deployVersion ? String(batch.deployVersion).trim() : '';
+    const deployerName = batch.actorName || 'Equipo de Desarrollo';
+
+    for (const [, group] of Object.entries(byAuthor)) {
+      try {
+        const count = group.tickets.length;
+        const projectCc = await getProjectCcEmails(group.companyName);
+        const emailPrefix = group.companyName ? `[Ticketator | ${group.companyName}]` : '[Ticketator]';
+        
+        // Destinatarios: el autor + devs
+        const recipients = Array.from(new Set([group.authorEmail, ...devEmails]));
+
+        const ticketRowsHtml = group.tickets.map((t, idx) => `
+          <tr style="border-bottom: 1px solid #e2e8f0; background-color: ${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+            <td style="padding: 10px 14px; font-weight: bold; color: #7c3aed; font-size: 13px;">
+              #${t.id.slice(-6).toUpperCase()}
+            </td>
+            <td style="padding: 10px 14px; color: #1e293b; font-size: 13px; font-weight: 600;">
+              <a href="https://ticketator.web.app" style="color: #0284c7; text-decoration: none;">
+                ${t.title}
+              </a>
+            </td>
+            <td style="padding: 10px 14px; font-size: 12px; color: #64748b;">
+              <span style="background-color: #f1f5f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #e2e8f0;">
+                ${formatCategoryName(t.category)}
+              </span>
+            </td>
+          </tr>
+        `).join('');
+
+        const html = `
+          <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background-color: #ffffff; color: #1e293b;">
+            <!-- Header -->
+            <div style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); padding: 24px; color: #ffffff;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                <h1 style="margin: 0; font-size: 21px; font-weight: bold; letter-spacing: -0.02em;">🚀 Nueva Solución Desplegada</h1>
+              </div>
+              <p style="margin: 0; font-size: 14px; opacity: 0.9;">
+                Tus requerimientos han sido desplegados y están listos para tu validación
+              </p>
+              ${group.companyName ? `
+                <div style="margin-top: 10px;">
+                  <span style="background: rgba(255, 255, 255, 0.2); padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
+                    ${group.companyName}
+                  </span>
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- Content -->
+            <div style="padding: 24px;">
+              <p style="font-size: 15px; margin: 0 0 14px 0;">
+                Hola <strong>${group.authorName}</strong>,
+              </p>
+              <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 16px 0;">
+                ${deployerName} ha liberado una nueva actualización. Los siguientes <strong>${count} caso${count > 1 ? 's' : ''}</strong> pasaron a estado <strong style="color: #7c3aed;">"Validar Usuario"</strong> para que puedas confirmar que todo funciona correctamente:
+              </p>
+
+              ${deployVersion ? `
+                <div style="background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px;">
+                  <span style="display: block; margin: 0 0 6px 0; color: #6d28d9; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em;">
+                    🏷️ Versión(es) Desplegada(s):
+                  </span>
+                  <div style="font-family: monospace; font-size: 13px; font-weight: bold; color: #5b21b6; background-color: #ede9fe; padding: 6px 10px; border-radius: 6px; display: inline-block;">
+                    ${deployVersion.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(' • ')}
+                  </div>
+                </div>
+              ` : ''}
+
+              ${releaseNotes ? `
+                <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px; margin-bottom: 20px;">
+                  <h4 style="margin: 0 0 6px 0; color: #166534; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em;">
+                    📝 Notas del Despliegue:
+                  </h4>
+                  <p style="margin: 0; font-size: 13px; color: #15803d; line-height: 1.4; white-space: pre-wrap;">
+                    ${releaseNotes}
+                  </p>
+                </div>
+              ` : ''}
+
+              <!-- Tickets Table -->
+              <table style="width: 100%; border-collapse: collapse; margin-bottom: 22px; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+                <thead>
+                  <tr style="background-color: #f1f5f9; text-align: left; border-bottom: 2px solid #cbd5e1;">
+                    <th style="padding: 10px 14px; font-size: 12px; color: #475569; text-transform: uppercase;">ID</th>
+                    <th style="padding: 10px 14px; font-size: 12px; color: #475569; text-transform: uppercase;">Ticket</th>
+                    <th style="padding: 10px 14px; font-size: 12px; color: #475569; text-transform: uppercase;">Tipo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${ticketRowsHtml}
+                </tbody>
+              </table>
+
+              <!-- Call to Action -->
+              <div style="text-align: center; margin: 26px 0 16px 0;">
+                <a href="https://ticketator.web.app" style="background-color: #0284c7; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25);">
+                  Ingresar a Ticketator y Validar
+                </a>
+              </div>
+            </div>
+
+            <!-- Footer -->
+            <div style="background: #f8fafc; padding: 14px 24px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8; text-align: center;">
+              Ticketator Deployment Automation • Sistema de Notificación Unificada
+            </div>
+          </div>
+        `;
+
+        const subject = `${emailPrefix} 🚀 Solución Desplegada: ${count} ticket${count > 1 ? 's listos' : ' listo'} para validación`;
+
+        await sendEmailNotification(
+          recipients,
+          subject,
+          html,
+          {
+            cc: projectCc,
+            from: 'Ticketator <notificaciones@npr.cl>'
+          }
+        );
+
+        console.log(`✅ [DeployBatch] Unified email sent to ${group.authorEmail} (${group.companyName}) for ${count} tickets.`);
+      } catch (err) {
+        console.error(`❌ [DeployBatch] Error sending unified email to ${group.authorEmail} (${group.companyName}):`, err);
+      }
+    }
+  });
 

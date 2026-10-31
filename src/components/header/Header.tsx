@@ -382,12 +382,12 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
               </button>
             )}
 
-            {/* Ajustes del Sistema / Duración de Vídeo */}
+            {/* Ajustes del Sistema / Duración de Vídeo & Prompts */}
             {canAccessSystemSettings && (
               <button
                 type="button"
                 onClick={() => setIsSystemSettingsModalOpen(true)}
-                title="Configurar duración de grabación de vídeo del sistema"
+                title="Configurar ajustes del sistema (duración de vídeo, prompts de análisis)"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -410,7 +410,7 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
                 }}
               >
                 <Sliders size={15} color="#0284c7" />
-                <span>Config Vídeo</span>
+                <span>Config Sistema</span>
               </button>
             )}
 

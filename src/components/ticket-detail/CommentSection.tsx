@@ -21,7 +21,8 @@ import {
   Check,
   Trash2,
   Maximize2,
-  Minimize2
+  Minimize2,
+  BellOff
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -34,6 +35,7 @@ import { Ticket } from '../../types/ticket';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { getFileTypeInfo, downloadFileCleanly } from '../../utils/fileUtils';
+import { formatMarkdownArrows } from '../../utils/markdownUtils';
 
 interface CommentSectionProps {
   ticket: Ticket;
@@ -55,6 +57,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
   const [copiedCommentId, setCopiedCommentId] = useState<string | null>(null);
+  const [silentNotify, setSilentNotify] = useState(false);
 
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const expandedCommentsEndRef = useRef<HTMLDivElement>(null);
@@ -216,11 +219,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
 
       // 2. Save comment (and optionally update status atomically)
       await ticketService.addComment(newComment, targetStatus);
-      await emailService.notifyNewComment(ticket, newComment);
+      if (!silentNotify) {
+        await emailService.notifyNewComment(ticket, newComment);
+      }
 
       setContent('');
       setSelectedFiles([]);
       setSelectedStatus('keep');
+      setSilentNotify(false);
       setIsPreview(false);
     } catch (err) {
       console.error('Error sending comment:', err);
@@ -443,7 +449,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                 {/* Comment Markdown Body */}
                 <div className="markdown-body" style={{ fontSize: '0.85rem', lineHeight: '1.45', wordBreak: 'break-word' }}>
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {cmt.content}
+                    {formatMarkdownArrows(cmt.content)}
                   </ReactMarkdown>
                 </div>
 
@@ -686,6 +692,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               <option value="abierto">Abierto (Open)</option>
               {isDev && <option value="en_revision">En Revisión (In Review)</option>}
               {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
+              {isDev && <option value="pendiente_despliegue">Pendiente Despliegue (Ready to Deploy)</option>}
               {isDev && <option value="validar_usuario">Validar Usuario (User Validation)</option>}
               <option value="resuelto">Resuelto (Resolved)</option>
               {isDev && <option value="cerrado">Cerrado (Closed)</option>}
@@ -738,7 +745,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             fontSize: '0.85rem'
           }} className="markdown-body">
             {content.trim() ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{formatMarkdownArrows(content)}</ReactMarkdown>
             ) : (
               <span style={{ color: 'var(--text-muted)' }}>Escribe algo para ver la previsualización...</span>
             )}
@@ -761,15 +768,45 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             Tip: Presiona <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Enter</kbd> para enviar
           </span>
 
-          <button
-            type="submit"
-            disabled={(!content.trim() && selectedFiles.length === 0) || submitting}
-            className="btn btn-primary"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.4rem 1.1rem' }}
-          >
-            <Send size={14} />
-            {submitting ? 'Enviando...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Enviar y Cambiar Estado' : 'Comentar'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <label
+              title="Si está marcado, se guardará el comentario o cambio de estado sin enviar notificación por email"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '0.75rem',
+                color: silentNotify ? '#d97706' : '#64748b',
+                fontWeight: silentNotify ? 700 : 500,
+                cursor: 'pointer',
+                userSelect: 'none',
+                padding: '3px 7px',
+                borderRadius: '5px',
+                backgroundColor: silentNotify ? '#fffbeb' : 'transparent',
+                border: silentNotify ? '1px solid #fde68a' : '1px solid transparent',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={silentNotify}
+                onChange={(e) => setSilentNotify(e.target.checked)}
+                style={{ cursor: 'pointer', accentColor: '#d97706' }}
+              />
+              <BellOff size={13} color={silentNotify ? '#d97706' : '#94a3b8'} />
+              <span>No avisar (sin email)</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={(!content.trim() && selectedFiles.length === 0) || submitting}
+              className="btn btn-primary"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.4rem 1.1rem' }}
+            >
+              <Send size={14} />
+              {submitting ? 'Enviando...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Enviar y Cambiar Estado' : 'Comentar'}
+            </button>
+          </div>
         </div>
       </form>
 
@@ -1134,7 +1171,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                     {/* Contenido Markdown con tipografía amplia y cómoda */}
                     <div className="markdown-body" style={{ fontSize: '0.92rem', lineHeight: '1.6', wordBreak: 'break-word', color: '#1e293b' }}>
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {cmt.content}
+                        {formatMarkdownArrows(cmt.content)}
                       </ReactMarkdown>
                     </div>
 

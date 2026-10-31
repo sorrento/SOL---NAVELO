@@ -66,6 +66,7 @@ export interface Ticket {
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
+  waitingFor?: 'user' | 'dev';
   companyName?: string;
   authorId: string;
   authorName: string;
@@ -78,6 +79,7 @@ export interface Ticket {
   tasks?: TicketTask[];
   isArchived?: boolean;
   archivedAt?: string;
+  antigravityConversationId?: string;
   createdAt: string;
   updatedAt: string;
 }

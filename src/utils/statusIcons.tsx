@@ -3,6 +3,7 @@ import {
   Inbox, 
   Search, 
   HelpCircle, 
+  PackageCheck,
   UserCheck, 
   CheckCircle2, 
   Archive 
@@ -17,6 +18,8 @@ export const renderStatusIcon = (status: TicketStatus, size: number = 14) => {
       return <Search size={size} />;
     case 'requiere_info':
       return <HelpCircle size={size} />;
+    case 'pendiente_despliegue':
+      return <PackageCheck size={size} />;
     case 'validar_usuario':
       return <UserCheck size={size} />;
     case 'resuelto':

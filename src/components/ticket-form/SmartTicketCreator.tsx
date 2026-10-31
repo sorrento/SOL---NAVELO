@@ -11,6 +11,7 @@ import { RecorderBox } from '../recorder/RecorderBox';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 import { UserAvatar } from '../common/UserAvatar';
 import { getFileTypeInfo } from '../../utils/fileUtils';
+import { uniqueCompanyNames } from '../../utils/companyUtils';
 
 interface AttachedItem {
   id: string;
@@ -39,6 +40,13 @@ interface SmartTicketCreatorProps {
   onTicketCreated: (ticket: Ticket) => void;
 }
 
+const getDefaultProject = (user: UserProfile | null): string => {
+  if (!user || isSystemAdminEmail(user.email)) return '';
+  const project = (user.companyName || '').trim();
+  const normalizedProject = project.toLowerCase();
+  return ['npr', 'npr core', 'ticketator dev'].includes(normalizedProject) ? '' : project;
+};
+
 export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   recorderState,
   remaining,
@@ -65,6 +73,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(currentUser);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [recentProjects, setRecentProjects] = useState<string[]>([]);
+  const [projectOptions, setProjectOptions] = useState<string[]>([]);
+  const [selectedProject, setSelectedProject] = useState('');
+  const [showNewProjectInput, setShowNewProjectInput] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [projectsLoading, setProjectsLoading] = useState(true);
+
+  const effectiveAuthor = (isDev && selectedUser) ? selectedUser : currentUser;
 
   // Fetch all users if dev
   useEffect(() => {
@@ -82,6 +98,47 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       setSelectedUser(currentUser);
     }
   }, [currentUser]);
+
+  useEffect(() => {
+    let active = true;
+    const defaultProject = getDefaultProject(effectiveAuthor);
+
+    setProjectsLoading(true);
+    setRecentProjects([]);
+    setProjectOptions(defaultProject ? [defaultProject] : []);
+    setSelectedProject('');
+
+    if (!effectiveAuthor?.id) {
+      setProjectsLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    Promise.all([
+      ticketService.getRecentProjects(effectiveAuthor.id),
+      ticketService.getCompanies()
+    ]).then(([recent, companies]) => {
+      if (!active) return;
+      setRecentProjects(recent);
+      setProjectOptions(uniqueCompanyNames([
+        ...companies,
+        ...recent,
+        ...(defaultProject ? [defaultProject] : [])
+      ]));
+      setSelectedProject(recent[0] || defaultProject);
+    }).catch((error) => {
+      if (!active) return;
+      console.error('Error cargando los proyectos del ticket:', error);
+      setSelectedProject(defaultProject);
+    }).finally(() => {
+      if (active) setProjectsLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [effectiveAuthor?.id, effectiveAuthor?.companyName, effectiveAuthor?.email]);
 
   // Common state
   const [inputText, setInputText] = useState('');
@@ -267,9 +324,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   // Submit from Screen Recording (10s)
   const handleSubmitScreenClip = async () => {
     if (!recordedResult) return;
+    if (projectsLoading) return;
     setSubmitting(true);
 
-    const effectiveAuthor = (isDev && selectedUser) ? selectedUser : currentUser;
+    const projectName = selectedProject.trim() || undefined;
 
     try {
       const ticketId = await ticketService.getNextTicketId();
@@ -312,16 +370,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
-        companyName: (() => {
-          const email = (effectiveAuthor.email || '').toLowerCase().trim();
-          const isInternal = isSystemAdminEmail(email);
-          if (isInternal) return undefined;
-          const comp = (effectiveAuthor.companyName || '').trim();
-          if (comp.toLowerCase() === 'npr' || comp.toLowerCase() === 'npr core' || comp.toLowerCase() === 'ticketator dev') {
-            return undefined;
-          }
-          return comp || undefined;
-        })(),
+        companyName: projectName,
         videoUrl: uploadRes.videoUrl,
         videoStoragePath: uploadRes.storagePath,
         imageUrl: thumbnailUrl,
@@ -336,6 +385,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         updatedAt: new Date().toISOString()
       };
 
+      if (projectName) await ticketService.addCompany(projectName);
       await ticketService.createTicket(newTicket);
       onTicketCreated(newTicket);
       onResetRecord();
@@ -351,6 +401,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   // Submit from Note / Screenshots / Voice
   const handleSubmitNoteMode = async (e?: React.FormEvent | React.KeyboardEvent) => {
     if (e) e.preventDefault();
+    if (projectsLoading) return;
     if (!inputText.trim() && attachments.length === 0 && !voiceAudioBlob) {
       toast.warning('Please enter a note, dictate voice, or attach screenshots to create the ticket.', 'Empty Note');
       return;
@@ -358,7 +409,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
     setSubmitting(true);
 
-    const effectiveAuthor = (isDev && selectedUser) ? selectedUser : currentUser;
+    const projectName = selectedProject.trim() || undefined;
 
     try {
       const ticketId = await ticketService.getNextTicketId();
@@ -385,16 +436,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
-        companyName: (() => {
-          const email = (effectiveAuthor.email || '').toLowerCase().trim();
-          const isInternal = isSystemAdminEmail(email);
-          if (isInternal) return undefined;
-          const comp = (effectiveAuthor.companyName || '').trim();
-          if (comp.toLowerCase() === 'npr' || comp.toLowerCase() === 'npr core' || comp.toLowerCase() === 'ticketator dev') {
-            return undefined;
-          }
-          return comp || undefined;
-        })(),
+        companyName: projectName,
         attachments: uploadedAttachments,
         audioUrl,
         audioStoragePath,
@@ -406,6 +448,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         updatedAt: new Date().toISOString()
       };
 
+      if (projectName) await ticketService.addCompany(projectName);
       await ticketService.createTicket(newTicket);
       onTicketCreated(newTicket);
 
@@ -720,6 +763,26 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     );
   });
 
+  const otherProjectOptions = projectOptions.filter((project) =>
+    !recentProjects.some((recent) => recent.toLocaleLowerCase() === project.toLocaleLowerCase())
+  );
+
+  const addNewProject = () => {
+    const cleanName = newProjectName.trim();
+    if (!cleanName) return;
+
+    const existingProject = [...recentProjects, ...projectOptions].find(
+      (project) => project.toLocaleLowerCase() === cleanName.toLocaleLowerCase()
+    );
+    const project = existingProject || cleanName;
+    setSelectedProject(project);
+    setProjectOptions((current) => current.some(
+      (item) => item.toLocaleLowerCase() === project.toLocaleLowerCase()
+    ) ? current : [...current, project]);
+    setNewProjectName('');
+    setShowNewProjectInput(false);
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* Dev User Selector */}
@@ -900,6 +963,117 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         </div>
       )}
 
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.65rem',
+        padding: '0.85rem',
+        border: '1px solid #e2e8f0',
+        borderRadius: '10px',
+        backgroundColor: '#f8fafc'
+      }}>
+        <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <Building2 size={16} color="#0284c7" /> ¿De qué proyecto se trata?
+        </label>
+
+        {recentProjects.length > 0 ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+            {recentProjects.map((project) => {
+              const isSelected = selectedProject.toLocaleLowerCase() === project.toLocaleLowerCase();
+              return (
+                <button
+                  key={project}
+                  type="button"
+                  disabled={projectsLoading}
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedProject(project)}
+                  style={{
+                    border: `1px solid ${isSelected ? '#0284c7' : '#cbd5e1'}`,
+                    borderRadius: '999px',
+                    padding: '0.4rem 0.75rem',
+                    backgroundColor: isSelected ? '#e0f2fe' : '#fff',
+                    color: isSelected ? '#0369a1' : '#475569',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: projectsLoading ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  {project}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Todavía no hay proyectos recientes.</span>
+        )}
+
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <select
+            className="form-select"
+            aria-label="Seleccionar otro proyecto"
+            value={recentProjects.some((project) => project.toLocaleLowerCase() === selectedProject.toLocaleLowerCase()) ? '' : selectedProject}
+            onChange={(event) => setSelectedProject(event.target.value)}
+            disabled={projectsLoading}
+            style={{ flex: 1 }}
+          >
+            <option value="">Seleccionar otro proyecto...</option>
+            {otherProjectOptions.map((project) => (
+              <option key={project} value={project}>{project}</option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setShowNewProjectInput((show) => !show)}
+            disabled={projectsLoading}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              whiteSpace: 'nowrap',
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              padding: '0.5rem 0.65rem',
+              backgroundColor: '#fff',
+              color: '#0369a1',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              cursor: projectsLoading ? 'not-allowed' : 'pointer'
+            }}
+          >
+            <Plus size={14} /> Nuevo
+          </button>
+        </div>
+
+        {showNewProjectInput && (
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <input
+              type="text"
+              className="form-input"
+              placeholder="Nombre del proyecto"
+              value={newProjectName}
+              onChange={(event) => setNewProjectName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  addNewProject();
+                }
+              }}
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={addNewProject}
+              disabled={!newProjectName.trim()}
+              className="btn btn-primary"
+              style={{ whiteSpace: 'nowrap', padding: '0.5rem 0.75rem' }}
+            >
+              Añadir
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Tabs */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '10px' }}>
         <button
@@ -974,7 +1148,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               type="button"
               className="btn btn-primary"
               onClick={handleSubmitScreenClip}
-              disabled={submitting}
+              disabled={submitting || projectsLoading}
               style={{
                 width: '100%',
                 padding: '0.85rem',
@@ -1057,7 +1231,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
-                  if (!submitting && (inputText.trim() || attachments.length > 0 || voiceAudioBlob)) {
+                  if (!submitting && !projectsLoading && (inputText.trim() || attachments.length > 0 || voiceAudioBlob)) {
                     handleSubmitNoteMode(e);
                   }
                 }
@@ -1106,7 +1280,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={submitting || (!inputText.trim() && attachments.length === 0 && !voiceAudioBlob)}
+            disabled={submitting || projectsLoading || (!inputText.trim() && attachments.length === 0 && !voiceAudioBlob)}
             style={{
               padding: '0.85rem',
               fontSize: '0.95rem',

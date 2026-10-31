@@ -7,10 +7,18 @@ import {
   CheckCircle2,
   AlertCircle,
   Shield,
-  Video
+  Video,
+  Sparkles,
+  RotateCcw
 } from 'lucide-react';
 import { systemSettingsService } from '../../services/systemSettingsService';
-import { SystemSettings, DEFAULT_SYSTEM_SETTINGS, isUserSystemAdmin, SYSTEM_ADMIN_EMAILS } from '../../types/systemConfig';
+import {
+  SystemSettings,
+  DEFAULT_SYSTEM_SETTINGS,
+  DEFAULT_COPY_PROMPT_PREFIX,
+  isUserSystemAdmin,
+  SYSTEM_ADMIN_EMAILS
+} from '../../types/systemConfig';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -36,15 +44,17 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
 
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   const [durationInput, setDurationInput] = useState<number>(120);
+  const [promptInput, setPromptInput] = useState<string>(DEFAULT_COPY_PROMPT_PREFIX);
   const [saving, setSaving] = useState(false);
 
-  const canEdit = isUserSystemAdmin(currentUser?.email);
+  const canEdit = currentUser?.role === 'dev' || isUserSystemAdmin(currentUser?.email);
 
   useEffect(() => {
     if (!isOpen) return;
     const unsub = systemSettingsService.subscribeSettings((data) => {
       setSettings(data);
       setDurationInput(data.videoMaxDurationSeconds || 120);
+      setPromptInput(data.copyPromptPrefix ?? DEFAULT_COPY_PROMPT_PREFIX);
     });
     return () => unsub();
   }, [isOpen]);
@@ -54,7 +64,7 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit) {
-      toast.error('No tienes permisos de administrador para cambiar este ajuste.');
+      toast.error('No tienes permisos de desarrollador o administrador para cambiar este ajuste.');
       return;
     }
 
@@ -66,9 +76,15 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
 
     try {
       setSaving(true);
-      await systemSettingsService.updateVideoMaxDuration(val, currentUser?.email || undefined);
+      await systemSettingsService.updateSettings(
+        {
+          videoMaxDurationSeconds: val,
+          copyPromptPrefix: promptInput.trim()
+        },
+        currentUser?.email || undefined
+      );
       toast.success(
-        `Tiempo máximo de grabación de vídeo actualizado a ${val} segundos.`,
+        'Configuración del sistema y prompt de análisis actualizados correctamente.',
         'Configuración guardada'
       );
       onClose();
@@ -103,7 +119,7 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
           backgroundColor: '#ffffff',
           borderRadius: '16px',
           width: '100%',
-          maxWidth: '560px',
+          maxWidth: '620px',
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
@@ -138,12 +154,12 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                 boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.3)'
               }}
             >
-              <Video size={22} />
+              <Sliders size={22} />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <h2 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800, color: '#0f172a' }}>
-                  Configuración de Vídeo
+                  Configuración del Sistema
                 </h2>
                 <span
                   style={{
@@ -156,11 +172,11 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                     border: '1px solid #bae6fd'
                   }}
                 >
-                  Sistema
+                  Firebase
                 </span>
               </div>
               <p style={{ margin: '2px 0 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                Ajuste global del tiempo de grabación de pantalla para tickets
+                Ajustes globales de Ticketator (prompts para LLM y duración de vídeo)
               </p>
             </div>
           </div>
@@ -188,28 +204,37 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
         </div>
 
         {/* Body Form */}
-        <form onSubmit={handleSave} style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        <form
+          onSubmit={handleSave}
+          style={{
+            padding: '1.5rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1.25rem',
+            overflowY: 'auto'
+          }}
+        >
           {/* Admin Badges & Info */}
           <div
             style={{
-              padding: '0.85rem 1rem',
+              padding: '0.75rem 1rem',
               backgroundColor: '#f8fafc',
               border: '1px solid #e2e8f0',
               borderRadius: '10px'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.4rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
               <Shield size={15} color="#0284c7" />
-              <span>Administradores con permiso de configuración:</span>
+              <span>Acceso de edición para desarrolladores y administradores:</span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
               {SYSTEM_ADMIN_EMAILS.map((adminEmail) => (
                 <span
                   key={adminEmail}
                   style={{
-                    fontSize: '0.75rem',
+                    fontSize: '0.72rem',
                     fontFamily: 'monospace',
-                    padding: '0.2rem 0.55rem',
+                    padding: '0.2rem 0.5rem',
                     borderRadius: '6px',
                     backgroundColor: '#e0f2fe',
                     color: '#0369a1',
@@ -223,12 +248,89 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Preset Buttons */}
-          <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#1e293b', marginBottom: '0.5rem' }}>
-              Preajustes rápidos:
-            </label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+          {/* Prompt de análisis para copiar texto */}
+          <div
+            style={{
+              padding: '1rem',
+              backgroundColor: '#f0f9ff',
+              border: '1px solid #bae6fd',
+              borderRadius: '10px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.6rem'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 800, color: '#0369a1' }}>
+                <Sparkles size={16} color="#0284c7" />
+                <span>Prompt al copiar texto para análisis (LLM)</span>
+              </label>
+
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => setPromptInput(DEFAULT_COPY_PROMPT_PREFIX)}
+                title="Restablecer prompt inicial por defecto"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  background: 'none',
+                  border: 'none',
+                  color: '#0284c7',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  cursor: canEdit ? 'pointer' : 'not-allowed',
+                  padding: '2px 6px',
+                  borderRadius: '4px'
+                }}
+              >
+                <RotateCcw size={12} />
+                <span>Restablecer por defecto</span>
+              </button>
+            </div>
+
+            <p style={{ margin: 0, fontSize: '0.76rem', color: '#0c4a6e', lineHeight: 1.4 }}>
+              Este texto se añade automáticamente antes de la descripción o transcripción al presionar el botón <b>Copiar</b> en el ticket, ideal para pegarlo en tu asistente de IA y afinar el análisis.
+            </p>
+
+            <textarea
+              rows={3}
+              disabled={!canEdit}
+              value={promptInput}
+              onChange={(e) => setPromptInput(e.target.value)}
+              placeholder="Escribe el prompt aquí..."
+              style={{
+                width: '100%',
+                padding: '0.65rem 0.85rem',
+                fontSize: '0.85rem',
+                fontWeight: 500,
+                borderRadius: '8px',
+                border: '1px solid #7dd3fc',
+                color: '#0f172a',
+                outline: 'none',
+                backgroundColor: canEdit ? '#ffffff' : '#f8fafc',
+                resize: 'vertical',
+                lineHeight: 1.45,
+                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+              }}
+            />
+
+            <div style={{ fontSize: '0.7rem', color: '#0284c7', fontStyle: 'italic' }}>
+              Nota: Tras este texto se agregará automáticamente un separador <code>---</code> antes de la transcripción.
+            </div>
+          </div>
+
+          {/* Sección de Video: Preset Buttons */}
+          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.5rem' }}>
+              <Video size={16} color="#0284c7" />
+              <label style={{ fontSize: '0.85rem', fontWeight: 800, color: '#1e293b' }}>
+                Duración máxima de grabación de pantalla:
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
               {PRESET_DURATIONS.map((preset) => {
                 const isSelected = durationInput === preset.value;
                 return (
@@ -241,9 +343,9 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.35rem',
-                      padding: '0.5rem 0.85rem',
+                      padding: '0.45rem 0.75rem',
                       borderRadius: '8px',
-                      fontSize: '0.8rem',
+                      fontSize: '0.78rem',
                       fontWeight: 700,
                       cursor: canEdit ? 'pointer' : 'not-allowed',
                       border: isSelected ? '2px solid #0284c7' : '1px solid #cbd5e1',
@@ -273,13 +375,7 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                 );
               })}
             </div>
-          </div>
 
-          {/* Numeric Input */}
-          <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#1e293b', marginBottom: '0.4rem' }}>
-              Duración personalizada (segundos):
-            </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <input
                 type="number"
@@ -290,9 +386,9 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                 value={durationInput}
                 onChange={(e) => setDurationInput(Number(e.target.value))}
                 style={{
-                  width: '120px',
-                  padding: '0.6rem 0.85rem',
-                  fontSize: '1rem',
+                  width: '100px',
+                  padding: '0.5rem 0.75rem',
+                  fontSize: '0.9rem',
                   fontWeight: 700,
                   borderRadius: '8px',
                   border: '1px solid #cbd5e1',
@@ -301,18 +397,15 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                   backgroundColor: canEdit ? '#ffffff' : '#f1f5f9'
                 }}
               />
-              <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>
+              <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
                 segundos ({Math.floor(durationInput / 60)}m {durationInput % 60}s)
               </span>
             </div>
-            <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.75rem', color: '#64748b' }}>
-              Mínimo 10 segundos, máximo 600 segundos (10 minutos).
-            </p>
           </div>
 
           {settings.updatedAt && (
-            <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontStyle: 'italic' }}>
-              Última modificación: {new Date(settings.updatedAt).toLocaleString()} por {settings.updatedBy || 'admin'}
+            <div style={{ fontSize: '0.73rem', color: '#94a3b8', fontStyle: 'italic' }}>
+              Última modificación guardada: {new Date(settings.updatedAt).toLocaleString()} por {settings.updatedBy || 'admin'}
             </div>
           )}
 
@@ -354,7 +447,7 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                 }}
               >
                 <Save size={15} />
-                <span>{saving ? 'Guardando...' : 'Guardar Ajuste'}</span>
+                <span>{saving ? 'Guardando...' : 'Guardar Ajustes'}</span>
               </button>
             )}
           </div>

@@ -124,18 +124,27 @@ body {
 .markdown-body p { margin-bottom: 0.5rem; }
 .markdown-body code {
   background: #f1f5f9;
+  color: #0f172a;
   padding: 0.2rem 0.4rem;
   border-radius: 4px;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-family: monospace;
 }
 .markdown-body pre {
-  background: #0f172a;
+  background: #1e293b;
   color: #f8fafc;
-  padding: 0.75rem;
-  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
   overflow-x: auto;
   margin: 0.5rem 0;
+  border: 1px solid #334155;
+}
+.markdown-body pre code {
+  background: transparent !important;
+  color: #f8fafc !important;
+  padding: 0 !important;
+  font-size: 0.85rem;
+  border-radius: 0;
 }
 .markdown-body blockquote {
   border-left: 3px solid #cbd5e1;
@@ -147,3 +156,80 @@ body {
   padding-left: 1.25rem;
   margin-bottom: 0.5rem;
 }
+
+/* Transcription box Markdown refinement */
+.transcription-markdown p {
+  margin-bottom: 0.5rem;
+}
+.transcription-markdown p:last-child {
+  margin-bottom: 0;
+}
+.transcription-markdown ul, .transcription-markdown ol {
+  margin-top: 0.25rem;
+  margin-bottom: 0.5rem;
+  padding-left: 1.25rem;
+}
+.transcription-markdown li {
+  margin-bottom: 0.25rem;
+}
+.transcription-markdown strong {
+  color: #0369a1;
+}
+.transcription-markdown hr {
+  border: none;
+  border-top: 1px dashed #bae6fd;
+  margin: 0.75rem 0;
+}
+.transcription-markdown blockquote {
+  border-left: 3px solid #7dd3fc;
+  color: #0369a1;
+  background: rgba(255, 255, 255, 0.5);
+  padding: 0.35rem 0.65rem;
+  border-radius: 0 4px 4px 0;
+}
+
+/* Markdown content (Clarification Modal, etc.) */
+.markdown-content p {
+  margin-bottom: 0.6rem;
+}
+.markdown-content p:last-child {
+  margin-bottom: 0;
+}
+.markdown-content ul,
+.markdown-content ol {
+  padding-left: 1.4rem;
+  margin-top: 0.25rem;
+  margin-bottom: 0.6rem;
+}
+.markdown-content li {
+  margin-bottom: 0.25rem;
+}
+.markdown-content li > ul,
+.markdown-content li > ol {
+  margin-top: 0.2rem;
+  margin-bottom: 0.2rem;
+  padding-left: 1.25rem;
+}
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4 {
+  margin-top: 0.85rem;
+  margin-bottom: 0.4rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.markdown-content code {
+  background: #e2e8f0;
+  color: #0f172a;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  font-family: monospace;
+}
+.markdown-content hr {
+  border: none;
+  border-top: 1px solid #cbd5e1;
+  margin: 0.85rem 0;
+}
+

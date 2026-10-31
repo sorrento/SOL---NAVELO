@@ -38,6 +38,11 @@ service cloud.firestore {
     match /project_notifications/{docId} {
       allow read, write: if true;
     }
+
+    // Reglas de acceso a lotes de despliegue
+    match /deploy_batches/{batchId} {
+      allow read, write: if true;
+    }
   }
 }
 

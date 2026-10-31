@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
-import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare, Building2, CheckCircle2, ChevronDown, ChevronRight, AlertCircle, Hourglass } from 'lucide-react';
+import { getTicketWaitingFor } from '../../utils/ticketFlow';
+import { normalizeCompanyName, uniqueCompanyNames } from '../../utils/companyUtils';
+import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare, Building2, CheckCircle2, ChevronDown, ChevronRight, AlertCircle, Hourglass, HelpCircle, PackageCheck } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -202,13 +204,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
 
   // Extract unique companies from tickets
   const companies = useMemo(() => {
-    const set = new Set<string>();
-    tickets.forEach(t => {
-      if (t.companyName && t.companyName.trim()) {
-        set.add(t.companyName.trim());
-      }
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    return uniqueCompanyNames(tickets.map((ticket) => ticket.companyName));
   }, [tickets]);
 
   // Apply company filter
@@ -217,7 +213,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
     if (companyFilter === '__none__') {
       return tickets.filter(t => !t.companyName || !t.companyName.trim());
     }
-    return tickets.filter(t => (t.companyName || '').trim() === companyFilter);
+    return tickets.filter(t => normalizeCompanyName(t.companyName) === normalizeCompanyName(companyFilter));
   }, [tickets, companyFilter]);
 
   // Separación central: Tienes la pelota (User) vs En cancha del Dev vs Resueltos
@@ -233,17 +229,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
         return;
       }
 
-      // Lógica de turno / pelota:
-      // 1. Si el usuario actual (o rol 'user') fue el último en intervenir, la pelota ESTÁ en el Dev (el usuario ya respondió)
-      // 2. Si el dev fue el último en intervenir O el ticket está esperando validación expresa del usuario y nadie ha respondido aún -> la pelota la tiene el usuario
-      const isUserLast = t.lastActorRole === 'user' || (currentUser?.email && t.lastActorEmail?.toLowerCase() === currentUser.email.toLowerCase());
-      const isActionForUser = !isUserLast && (
-        t.lastActorRole === 'dev' ||
-        t.status === 'validar_usuario' ||
-        t.status === 'requiere_info'
-      );
-
-      if (isActionForUser) {
+      if (getTicketWaitingFor(t) === 'user') {
         waitingUser.push(t);
       } else {
         waitingDev.push(t);
@@ -276,17 +262,22 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
     }
 
     if (criteria === 'company') {
-      const map: Record<string, Ticket[]> = {};
+      const map = new Map<string, { name: string; tickets: Ticket[] }>();
       ticketList.forEach(t => {
         const comp = t.companyName?.trim() || 'General';
-        if (!map[comp]) map[comp] = [];
-        map[comp].push(t);
+        const key = normalizeCompanyName(comp);
+        const group = map.get(key);
+        if (group) {
+          group.tickets.push(t);
+        } else {
+          map.set(key, { name: comp, tickets: [t] });
+        }
       });
 
-      return Object.keys(map).sort((a, b) => a.localeCompare(b)).map(comp => ({
-        key: `${prefix}_comp_${comp}`,
-        title: comp,
-        tickets: map[comp],
+      return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name)).map(({ name, tickets }) => ({
+        key: `${prefix}_comp_${normalizeCompanyName(name)}`,
+        title: name,
+        tickets,
         icon: <Building2 size={13} color="#475569" />,
         badgeColor: '#475569'
       }));
@@ -300,7 +291,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
         map[s].push(t);
       });
 
-      const order = ['validar_usuario', 'requiere_info', 'en_revision', 'abierto'];
+      const order = ['validar_usuario', 'requiere_info', 'pendiente_despliegue', 'en_revision', 'abierto'];
       const presentOrder = order.filter(s => map[s] && map[s].length > 0)
         .concat(Object.keys(map).filter(s => !order.includes(s)));
 
@@ -388,8 +379,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
 
   // Tarjeta de ticket limpia y sobria
   const renderCleanTicketCard = (ticket: Ticket) => {
-    const isUserLast = ticket.lastActorRole === 'user' || (currentUser?.email && ticket.lastActorEmail?.toLowerCase() === currentUser.email.toLowerCase());
-    const isWaitingUserAction = !isUserLast && (ticket.lastActorRole === 'dev' || ticket.status === 'validar_usuario' || ticket.status === 'requiere_info');
+    const isWaitingUserAction = getTicketWaitingFor(ticket) === 'user';
     const isClosedOrResolved = ticket.status === 'resuelto' || ticket.status === 'cerrado';
 
     return (
@@ -542,6 +532,39 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
             <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
               • {formatWaitingTime(ticket)}
             </span>
+
+            {ticket.status === 'requiere_info' && (
+              <span style={{
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                color: '#c2410c',
+                backgroundColor: '#ffedd5',
+                padding: '0.1rem 0.45rem',
+                borderRadius: '4px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '3px'
+              }}>
+                <HelpCircle size={10} color="#c2410c" /> {ticket.activeClarification?.questions ? `${ticket.activeClarification.questions.length} preguntas` : 'Requiere Info'}
+              </span>
+            )}
+
+            {ticket.status === 'pendiente_despliegue' && (
+              <span style={{
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                color: '#6d28d9',
+                backgroundColor: '#f5f3ff',
+                border: '1px solid #ddd6fe',
+                padding: '0.1rem 0.45rem',
+                borderRadius: '4px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}>
+                <PackageCheck size={11} color="#7c3aed" /> Listo en código · Próximo despliegue
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>

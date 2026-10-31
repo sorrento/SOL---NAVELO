@@ -132,6 +132,7 @@ export async function createTicket(user: AuthenticatedUser, data: {
     category: data.category || 'support',
     priority: data.priority || 'normal',
     status: 'abierto',
+    waitingFor: 'dev',
     companyName: data.companyName || user.companyName || 'General',
     authorId: user.id,
     authorName: user.name + (user.isAgent ? ' (Agente IA)' : ''),

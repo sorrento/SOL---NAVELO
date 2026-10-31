@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -31,7 +31,10 @@ import {
   CheckCircle,
   AlertCircle,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  PackageCheck,
+  BellOff,
+  Bot
 } from 'lucide-react';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
@@ -43,8 +46,12 @@ import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal'
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
-import { calculateTicketSla } from '../../utils/slaUtils';
+import { calculateTicketSla, formatDuration } from '../../utils/slaUtils';
 import { getFileTypeInfo, downloadFileCleanly } from '../../utils/fileUtils';
+import { formatMarkdownArrows } from '../../utils/markdownUtils';
+import { ClarificationModal } from './ClarificationModal';
+import { systemSettingsService } from '../../services/systemSettingsService';
+import { DEFAULT_COPY_PROMPT_PREFIX } from '../../types/systemConfig';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
@@ -69,15 +76,34 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const [companyInput, setCompanyInput] = useState('');
   const [companiesList, setCompaniesList] = useState<string[]>([]);
   const [copiedTranscription, setCopiedTranscription] = useState(false);
+  const [copiedFullMd, setCopiedFullMd] = useState(false);
+  const [showRawTranscription, setShowRawTranscription] = useState(false);
   const [copiedImageId, setCopiedImageId] = useState<string | null>(null);
+  const [copyPromptPrefix, setCopyPromptPrefix] = useState<string>(DEFAULT_COPY_PROMPT_PREFIX);
+  const [isClarificationOpen, setIsClarificationOpen] = useState(false);
+  const [clarificationModalMode, setClarificationModalMode] = useState<'create' | 'answer' | 'view'>('view');
+  const [silentStatusNotify, setSilentStatusNotify] = useState(false);
+  const [isEditingConversationId, setIsEditingConversationId] = useState(false);
+  const [conversationIdInput, setConversationIdInput] = useState('');
+  const [copiedConversationId, setCopiedConversationId] = useState(false);
+  const [isSavingConversationId, setIsSavingConversationId] = useState(false);
+  const backdropPointerRef = useRef({ startedOutside: false, endedOutside: false });
 
   useEffect(() => {
     ticketService.getCompanies().then(setCompaniesList);
+    const unsub = systemSettingsService.subscribeSettings((settings) => {
+      if (settings?.copyPromptPrefix !== undefined) {
+        setCopyPromptPrefix(settings.copyPromptPrefix);
+      }
+    });
+    return () => unsub();
   }, []);
 
   useEffect(() => {
     if (!ticket) return;
     setCompanyInput(ticket.companyName || '');
+    setConversationIdInput(ticket.antigravityConversationId || '');
+    setIsEditingConversationId(false);
     const unsub = ticketService.subscribeComments(ticket.id, (list) => {
       setComments(list);
     });
@@ -163,6 +189,34 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     ticketService.getCompanies().then(setCompaniesList);
   };
 
+  const handleSaveConversationId = async () => {
+    if (!ticket) return;
+    const finalId = conversationIdInput.trim();
+    setIsSavingConversationId(true);
+    try {
+      await ticketService.updateAntigravityConversationId(ticket.id, finalId);
+      setIsEditingConversationId(false);
+      toast.success(finalId ? 'Conversation ID actualizado' : 'Conversation ID eliminado');
+    } catch (err) {
+      toast.error('Error al guardar el Conversation ID');
+    } finally {
+      setIsSavingConversationId(false);
+    }
+  };
+
+  const handleCopyConversationId = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!ticket?.antigravityConversationId) return;
+    try {
+      await navigator.clipboard.writeText(ticket.antigravityConversationId.trim());
+      setCopiedConversationId(true);
+      toast.success('Conversation ID copiado al portapapeles');
+      setTimeout(() => setCopiedConversationId(false), 2000);
+    } catch {
+      toast.error('No se pudo copiar el Conversation ID');
+    }
+  };
+
   const handleStatusChange = async (newStatus: TicketStatus) => {
     if (newStatus === ticket.status) return;
     setUpdatingStatus(true);
@@ -173,7 +227,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
         email: currentUser.email,
         role: currentUser.role
       });
-      await emailService.notifyStatusChanged(ticket, ticket.status, newStatus, currentUser.name);
+      if (!silentStatusNotify) {
+        await emailService.notifyStatusChanged(ticket, ticket.status, newStatus, currentUser.name);
+      }
     } finally {
       setUpdatingStatus(false);
     }
@@ -181,7 +237,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
   const handleCopyTranscription = async () => {
     const textContent = ticket.transcription || ticket.rawInputText || ticket.description || '';
-    const prefix = `Analiza este ticket, dime  qué entiendes y si tienes dudas\n---\n`;
+    const promptText = (copyPromptPrefix !== undefined ? copyPromptPrefix : DEFAULT_COPY_PROMPT_PREFIX).trim();
+    const prefix = promptText ? `${promptText}\n---\n` : '';
     const fullTextToCopy = `${prefix}${textContent}`;
 
     try {
@@ -191,6 +248,90 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       setTimeout(() => setCopiedTranscription(false), 2000);
     } catch (err) {
       toast.error('No se pudo copiar al portapapeles');
+    }
+  };
+
+  const handleCopyFullTicketMd = async () => {
+    if (!ticket) return;
+
+    let md = `# [Ticket #${ticket.id}] ${ticket.title}\n\n`;
+    md += `**Estado:** ${currentStatusConf.label}  \n`;
+    if (ticket.companyName) {
+      md += `**Empresa/App:** ${ticket.companyName}  \n`;
+    }
+    md += `**Reportado por:** ${ticket.authorName} (${ticket.authorEmail})  \n`;
+    md += `**Prioridad:** ${ticket.priority.toUpperCase()} | **Categoría:** ${ticket.category.toUpperCase()}  \n`;
+    md += `**Fecha de creación:** ${new Date(ticket.createdAt).toLocaleString('es-ES')}  \n`;
+    if (ticket.deployVersion) {
+      md += `**Versión desplegada:** ${ticket.deployVersion.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(' • ')}  \n`;
+    }
+    md += `\n---\n\n`;
+
+    md += `## Petición / Descripción Inicial\n\n`;
+    const requestText = ticket.transcription || ticket.rawInputText || ticket.description;
+    if (requestText) {
+      md += `${requestText.trim()}\n\n`;
+    } else {
+      md += `*(Sin texto de descripción o transcripción)*\n\n`;
+    }
+
+    if (ticket.attachments && ticket.attachments.length > 0) {
+      md += `### Adjuntos de la petición:\n`;
+      ticket.attachments.forEach((att) => {
+        md += `- [${att.name}](${att.url})\n`;
+      });
+      md += `\n`;
+    }
+
+    if (ticket.activeClarification) {
+      md += `### Aclaraciones / RFC\n\n`;
+      md += `**Dev:** ${ticket.activeClarification.devName}  \n`;
+      md += `**Entendimiento previo:**\n${ticket.activeClarification.understandingMarkdown}\n\n`;
+      if (ticket.activeClarification.questions && ticket.activeClarification.questions.length > 0) {
+        md += `**Preguntas y respuestas:**\n`;
+        ticket.activeClarification.questions.forEach((q, idx) => {
+          md += `${idx + 1}. **${q.question}**\n`;
+          if (q.answer) {
+            md += `   - *Respuesta:* ${q.answer}\n`;
+          } else {
+            md += `   - *(Pendiente de respuesta)*\n`;
+          }
+        });
+        md += `\n`;
+      }
+    }
+
+    md += `---\n\n## Hilo de Conversación / Comentarios (${comments.length})\n\n`;
+    if (comments.length === 0) {
+      md += `*(No hay comentarios registrados)*\n\n`;
+    } else {
+      comments.forEach((c, idx) => {
+        const dateStr = new Date(c.createdAt).toLocaleString('es-ES');
+        const roleLabel = c.authorRole === 'dev' ? '👨‍💻 Dev' : '👤 Usuario';
+        md += `### #${idx + 1} - ${c.authorName} (${roleLabel}) - ${dateStr}\n\n`;
+        if (c.statusChange) {
+          md += `> **Cambio de estado:** ${STATUS_CONFIG[c.statusChange.from]?.label || c.statusChange.from} ➔ ${STATUS_CONFIG[c.statusChange.to]?.label || c.statusChange.to}\n\n`;
+        }
+        if (c.content) {
+          md += `${c.content.trim()}\n\n`;
+        }
+        if (c.attachments && c.attachments.length > 0) {
+          md += `**Adjuntos:**\n`;
+          c.attachments.forEach((att) => {
+            md += `- [${att.name}](${att.url})\n`;
+          });
+          md += `\n`;
+        }
+      });
+    }
+
+    try {
+      await navigator.clipboard.writeText(md.trim());
+      setCopiedFullMd(true);
+      toast.success('Ticket completo copiado en formato Markdown');
+      setTimeout(() => setCopiedFullMd(false), 2000);
+    } catch (err) {
+      toast.error('No se pudo copiar el ticket al portapapeles');
     }
   };
 
@@ -256,7 +397,20 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           zIndex: 1000,
           padding: '1.5rem'
         }}
-        onClick={onClose}
+        onPointerDown={(event) => {
+          const startedOutside = event.target === event.currentTarget;
+          backdropPointerRef.current = { startedOutside, endedOutside: false };
+        }}
+        onPointerUp={(event) => {
+          backdropPointerRef.current.endedOutside = event.target === event.currentTarget;
+        }}
+        onClick={(event) => {
+          const { startedOutside, endedOutside } = backdropPointerRef.current;
+          backdropPointerRef.current = { startedOutside: false, endedOutside: false };
+          if (event.target === event.currentTarget && startedOutside && endedOutside) {
+            onClose();
+          }
+        }}
       >
         <div
           style={{
@@ -404,13 +558,206 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                     </span>
                   ) : null
                 )}
+                {/* Antigravity Conversation ID (Solo visible y editable para Dev) */}
+                {isDev && (
+                  isEditingConversationId ? (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', backgroundColor: '#f5f3ff', padding: '2px 6px', borderRadius: '6px', border: '1px solid #c4b5fd' }}>
+                      <Bot size={13} color="#7c3aed" />
+                      <input
+                        type="text"
+                        autoFocus
+                        placeholder="Conversation ID (UUID)..."
+                        value={conversationIdInput}
+                        onChange={(e) => setConversationIdInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveConversationId();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setConversationIdInput(ticket.antigravityConversationId || '');
+                            setIsEditingConversationId(false);
+                          }
+                        }}
+                        style={{
+                          fontSize: '0.72rem',
+                          fontFamily: 'monospace',
+                          padding: '0.15rem 0.35rem',
+                          border: '1px solid #a78bfa',
+                          borderRadius: '4px',
+                          outline: 'none',
+                          width: '190px',
+                          color: '#5b21b6',
+                          backgroundColor: '#ffffff'
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isSavingConversationId}
+                        onClick={handleSaveConversationId}
+                        title="Guardar Conversation ID (Enter)"
+                        style={{
+                          backgroundColor: '#7c3aed',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          padding: '0.18rem 0.45rem',
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          cursor: isSavingConversationId ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        {isSavingConversationId ? '...' : 'OK'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingConversationId}
+                        onClick={() => {
+                          setConversationIdInput(ticket.antigravityConversationId || '');
+                          setIsEditingConversationId(false);
+                        }}
+                        title="Cancelar (Esc)"
+                        style={{
+                          backgroundColor: '#e2e8f0',
+                          color: '#475569',
+                          border: 'none',
+                          borderRadius: '4px',
+                          padding: '0.18rem 0.35rem',
+                          fontSize: '0.68rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : ticket.antigravityConversationId ? (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        backgroundColor: '#f5f3ff',
+                        border: '1px solid #ddd6fe',
+                        borderRadius: '6px',
+                        padding: '0.15rem 0.45rem',
+                        fontSize: '0.72rem'
+                      }}
+                    >
+                      <span
+                        onClick={() => {
+                          setConversationIdInput(ticket.antigravityConversationId || '');
+                          setIsEditingConversationId(true);
+                        }}
+                        title="Haz clic para editar el Conversation ID de Antigravity"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          cursor: 'pointer',
+                          color: '#6d28d9',
+                          fontWeight: 700
+                        }}
+                      >
+                        <Bot size={13} color="#7c3aed" />
+                        <span style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>
+                          {ticket.antigravityConversationId.length > 18
+                            ? `${ticket.antigravityConversationId.slice(0, 8)}...${ticket.antigravityConversationId.slice(-6)}`
+                            : ticket.antigravityConversationId}
+                        </span>
+                        <span style={{ fontSize: '0.65rem', opacity: 0.6 }}>✏️</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyConversationId}
+                        title={`Copiar Conversation ID completo: ${ticket.antigravityConversationId}`}
+                        style={{
+                          background: copiedConversationId ? '#dcfce7' : '#ede9fe',
+                          border: `1px solid ${copiedConversationId ? '#86efac' : '#c4b5fd'}`,
+                          color: copiedConversationId ? '#15803d' : '#6d28d9',
+                          padding: '2px 5px',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          fontSize: '0.65rem',
+                          fontWeight: 700,
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        {copiedConversationId ? <Check size={11} /> : <Copy size={11} />}
+                        <span>{copiedConversationId ? 'Copiado' : 'Copiar'}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConversationIdInput('');
+                        setIsEditingConversationId(true);
+                      }}
+                      title="Asignar Conversation ID de Antigravity para este ticket"
+                      style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        color: '#7c3aed',
+                        backgroundColor: '#faf5ff',
+                        border: '1px dashed #c084fc',
+                        padding: '0.2rem 0.55rem',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        transition: 'all 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#f3e8ff';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = '#faf5ff';
+                      }}
+                    >
+                      <Bot size={13} color="#7c3aed" />
+                      <span>+ Conversation ID</span>
+                    </button>
+                  )
+                )}
               </div>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.25rem' }}>
                 {ticket.title}
               </h2>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              {/* Botón Copiar Ticket completo en Markdown */}
+              <button
+                type="button"
+                onClick={handleCopyFullTicketMd}
+                title="Copiar ticket completo en Markdown (petición, adjuntos y comentarios)"
+                style={{
+                  background: copiedFullMd ? '#f0fdf4' : '#f8fafc',
+                  border: `1px solid ${copiedFullMd ? '#86efac' : '#cbd5e1'}`,
+                  color: copiedFullMd ? '#16a34a' : '#475569',
+                  padding: '0.4rem',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  if (!copiedFullMd) e.currentTarget.style.backgroundColor = '#f1f5f9';
+                }}
+                onMouseLeave={(e) => {
+                  if (!copiedFullMd) e.currentTarget.style.backgroundColor = '#f8fafc';
+                }}
+              >
+                {copiedFullMd ? <Check size={16} /> : <Copy size={16} />}
+              </button>
+
               {/* Botón de Archivar / Restaurar / Borrar Definitivo */}
               {isDev && (
                 <>
@@ -441,18 +788,22 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                         background: '#f0fdf4',
                         border: '1px solid #bbf7d0',
                         color: '#15803d',
-                        padding: '0.35rem 0.65rem',
+                        padding: '0.4rem',
                         borderRadius: '6px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px',
+                        justifyContent: 'center',
                         transition: 'all 0.15s ease'
                       }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#dcfce7';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = '#f0fdf4';
+                      }}
                     >
-                      <RefreshCw size={13} /> Restaurar
+                      <RefreshCw size={16} />
                     </button>
                   ) : (
                     <button
@@ -484,14 +835,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                         background: '#fff7ed',
                         border: '1px solid #fed7aa',
                         color: '#c2410c',
-                        padding: '0.35rem 0.65rem',
+                        padding: '0.4rem',
                         borderRadius: '6px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px',
+                        justifyContent: 'center',
                         transition: 'all 0.15s ease'
                       }}
                       onMouseEnter={(e) => {
@@ -501,7 +850,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                         e.currentTarget.style.backgroundColor = '#fff7ed';
                       }}
                     >
-                      <Archive size={13} /> Archivar
+                      <Archive size={16} />
                     </button>
                   )}
 
@@ -533,14 +882,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                         background: '#fef2f2',
                         border: '1px solid #fecaca',
                         color: '#dc2626',
-                        padding: '0.35rem 0.65rem',
+                        padding: '0.4rem',
                         borderRadius: '6px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px',
+                        justifyContent: 'center',
                         transition: 'all 0.15s ease'
                       }}
                       onMouseEnter={(e) => {
@@ -550,13 +897,82 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                         e.currentTarget.style.backgroundColor = '#fef2f2';
                       }}
                     >
-                      <Trash2 size={13} /> Borrar Definitivo
+                      <Trash2 size={16} />
                     </button>
                   )}
                 </>
               )}
 
-              {/* Navigation in same column / status */}
+              {/* Botón de Aclaraciones (RFC) */}
+              {isDev ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClarificationModalMode(
+                      ticket.activeClarification && ticket.activeClarification.status === 'pending'
+                        ? 'view'
+                        : 'create'
+                    );
+                    setIsClarificationOpen(true);
+                  }}
+                  title={
+                    ticket.activeClarification && ticket.activeClarification.status === 'pending'
+                      ? 'Ver Aclaraciones Activas'
+                      : 'Pedir Aclaraciones (RFC)'
+                  }
+                  style={{
+                    background: ticket.status === 'requiere_info' ? '#fef2f2' : '#eff6ff',
+                    border: `1px solid ${ticket.status === 'requiere_info' ? '#fecaca' : '#bfdbfe'}`,
+                    color: ticket.status === 'requiere_info' ? '#dc2626' : '#2563eb',
+                    padding: '0.4rem',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.filter = 'brightness(0.96)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.filter = 'none';
+                  }}
+                >
+                  <HelpCircle size={16} />
+                </button>
+              ) : (
+                ticket.activeClarification && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClarificationModalMode(
+                        ticket.activeClarification?.status === 'pending' ? 'answer' : 'view'
+                      );
+                      setIsClarificationOpen(true);
+                    }}
+                    title={
+                      ticket.activeClarification.status === 'pending'
+                        ? 'Responder Preguntas Pendientes'
+                        : 'Ver Aclaraciones'
+                    }
+                    style={{
+                      background: ticket.activeClarification.status === 'pending' ? '#fff7ed' : '#f0fdf4',
+                      border: `1px solid ${ticket.activeClarification.status === 'pending' ? '#fed7aa' : '#bbf7d0'}`,
+                      color: ticket.activeClarification.status === 'pending' ? '#ea580c' : '#16a34a',
+                      padding: '0.4rem',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      animation: ticket.activeClarification.status === 'pending' ? 'pulse 2s infinite' : 'none'
+                    }}
+                  >
+                    <HelpCircle size={16} />
+                  </button>
+                )
+              )}
               {sameColumnTickets.length > 1 && (
                 <div style={{
                   display: 'flex',
@@ -928,42 +1344,95 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               {/* 4. Voice Transcription / User Input */}
               {(ticket.transcription || ticket.rawInputText) && (
                 <div style={{ backgroundColor: '#f0f9ff', padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid #bae6fd' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.45rem' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>
                       <Mic size={12} /> Voice Transcription / Dictado
                     </label>
-                    <button
-                      type="button"
-                      onClick={handleCopyTranscription}
-                      title="Copiar transcripción con formato para análisis"
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowRawTranscription(!showRawTranscription)}
+                        title={showRawTranscription ? 'Ver formateado con Markdown' : 'Ver texto original plano'}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          background: '#ffffff',
+                          color: '#0369a1',
+                          border: '1px solid #bae6fd',
+                          borderRadius: '6px',
+                          padding: '3px 7px',
+                          fontSize: '0.7rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        {showRawTranscription ? 'Ver MD' : 'Texto plano'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyTranscription}
+                        title="Copiar transcripción con formato para análisis"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          background: copiedTranscription ? '#0284c7' : '#ffffff',
+                          color: copiedTranscription ? '#ffffff' : '#0284c7',
+                          border: '1px solid #bae6fd',
+                          borderRadius: '6px',
+                          padding: '3px 8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                          boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                        }}
+                      >
+                        {copiedTranscription ? <Check size={12} /> : <Copy size={12} />}
+                        <span>{copiedTranscription ? 'Copiado' : 'Copiar'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {showRawTranscription ? (
+                    <pre
                       style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        background: copiedTranscription ? '#0284c7' : '#ffffff',
-                        color: copiedTranscription ? '#ffffff' : '#0284c7',
-                        border: '1px solid #bae6fd',
+                        fontSize: '0.82rem',
+                        color: '#0c4a6e',
+                        backgroundColor: '#e0f2fe',
+                        padding: '0.6rem 0.75rem',
                         borderRadius: '6px',
-                        padding: '3px 8px',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                        margin: 0,
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        fontFamily: 'monospace',
+                        lineHeight: 1.45
                       }}
                     >
-                      {copiedTranscription ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedTranscription ? 'Copiado' : 'Copiar'}</span>
-                    </button>
-                  </div>
-                  <p style={{ fontSize: '0.85rem', color: '#0c4a6e', fontStyle: 'italic', margin: 0, lineHeight: 1.5 }}>
-                    "{ticket.transcription || ticket.rawInputText}"
-                  </p>
+                      {ticket.transcription || ticket.rawInputText}
+                    </pre>
+                  ) : (
+                    <div
+                      className="markdown-body transcription-markdown"
+                      style={{
+                        fontSize: '0.85rem',
+                        color: '#0c4a6e',
+                        lineHeight: 1.55,
+                        wordBreak: 'break-word'
+                      }}
+                    >
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {formatMarkdownArrows(ticket.transcription || ticket.rawInputText || '')}
+                      </ReactMarkdown>
+                    </div>
+                  )}
                 </div>
               )}
 
               {/* Metadata & Author */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', backgroundColor: '#f8fafc', padding: '0.85rem', borderRadius: '8px', fontSize: '0.8rem', border: '1px solid var(--border)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: ticket.deployVersion ? '1fr 1fr' : '1fr 1fr', gap: '0.75rem', backgroundColor: '#f8fafc', padding: '0.85rem', borderRadius: '8px', fontSize: '0.8rem', border: '1px solid var(--border)' }}>
                 <div>
                   <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.75rem' }}>Reported by:</span>
                   <strong style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
@@ -977,11 +1446,30 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                     <Tag size={12} color="#64748b" /> {ticket.priority.toUpperCase()} • {ticket.category.toUpperCase()}
                   </strong>
                 </div>
+                {ticket.deployVersion && (
+                  <div style={{ gridColumn: 'span 2', paddingTop: '0.5rem', borderTop: '1px dashed #cbd5e1', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ color: '#7c3aed', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}>
+                      <Tag size={12} color="#7c3aed" /> Versión Desplegada:
+                    </span>
+                    <span style={{
+                      fontSize: '0.75rem',
+                      fontFamily: 'monospace',
+                      fontWeight: 600,
+                      backgroundColor: '#f5f3ff',
+                      color: '#6d28d9',
+                      padding: '2px 8px',
+                      borderRadius: '5px',
+                      border: '1px solid #ddd6fe'
+                    }}>
+                      {ticket.deployVersion.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(' • ')}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* 5. SLA & Response Times Tracking */}
               {(() => {
-                const sla = calculateTicketSla(ticket);
+                const sla = calculateTicketSla(ticket, comments);
                 const metrics = [sla.taken, sla.firstSolution, sla.finalSolution];
 
                 return (
@@ -1073,30 +1561,39 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                           </span>
                         </div>
 
-                        {/* Progress Bar Split */}
-                        <div style={{ height: '7px', width: '100%', backgroundColor: '#e2e8f0', borderRadius: '4px', overflow: 'hidden', display: 'flex' }}>
-                          <div
-                            style={{
-                              width: `${Math.max(0, 100 - sla.clientWaitPercentage)}%`,
-                              backgroundColor: '#0284c7',
-                              transition: 'width 0.3s'
-                            }}
-                            title={`Tiempo neto Dev: ${sla.netDevFormatted} (${100 - sla.clientWaitPercentage}%)`}
-                          />
-                          <div
-                            style={{
-                              width: `${sla.clientWaitPercentage}%`,
-                              backgroundColor: '#f59e0b',
-                              transition: 'width 0.3s'
-                            }}
-                            title={`Tiempo en manos del cliente: ${sla.clientWaitFormatted} (${sla.clientWaitPercentage}%)`}
-                          />
+                        <div style={{ fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.2rem' }}>
+                          Cronología: inicio → {sla.finalSolution.isCompleted ? 'resolución' : 'ahora'}
+                        </div>
+                        <div
+                          role="img"
+                          aria-label={`Cronología de responsables: ${sla.netDevFormatted} en manos del dev y ${sla.clientWaitFormatted} en manos del usuario`}
+                          style={{ height: '9px', width: '100%', backgroundColor: '#e2e8f0', borderRadius: '5px', overflow: 'hidden', display: 'flex' }}
+                        >
+                          {sla.ownershipSegments.map((segment, index) => {
+                            const isUser = segment.owner === 'user';
+                            const ownerLabel = isUser ? 'Usuario' : 'Dev';
+                            const startedAt = new Date(segment.startedAt).toLocaleString('es-ES');
+                            const endedAt = new Date(segment.endedAt).toLocaleString('es-ES');
+                            const duration = formatDuration(segment.durationMs);
+                            return (
+                              <div
+                                key={`${segment.startedAt}-${index}`}
+                                style={{
+                                  width: `${(segment.durationMs / sla.rawTotalElapsedMs) * 100}%`,
+                                  backgroundColor: isUser ? '#f59e0b' : '#0284c7',
+                                  borderRight: index < sla.ownershipSegments.length - 1 ? '1px solid #fff' : undefined,
+                                  transition: 'width 0.3s'
+                                }}
+                                title={`${ownerLabel}: ${duration}\n${startedAt} → ${endedAt}`}
+                              />
+                            );
+                          })}
                         </div>
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem', fontSize: '0.64rem', color: '#64748b' }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#0284c7' }} />
-                            Dev activo (SLA Real): <strong>{sla.netDevFormatted}</strong>
+                            En manos del dev: <strong>{sla.netDevFormatted}</strong>
                           </span>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#f59e0b' }} />
@@ -1109,8 +1606,92 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 );
               })()}
 
-              {/* Action Banner for User Validation */}
-              {!isDev && ticket.status === 'validar_usuario' && (
+              {/* Action Banner for Clarifications / Requiere Info */}
+              {ticket.status === 'requiere_info' && ticket.activeClarification && (
+                <div style={{
+                  backgroundColor: '#fff7ed',
+                  border: '1.5px solid #fed7aa',
+                  borderRadius: '10px',
+                  padding: '1.1rem',
+                  boxShadow: '0 2px 4px rgba(234, 88, 12, 0.08)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <HelpCircle size={18} color="#c2410c" />
+                      <strong style={{ fontSize: '0.9rem', color: '#9a3412' }}>
+                        {!isDev ? 'Acción requerida: El desarrollador necesita aclaraciones' : 'Esperando aclaraciones del usuario'}
+                      </strong>
+                    </div>
+                    {ticket.activeClarification?.questions && (
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        backgroundColor: '#ffedd5',
+                        color: '#c2410c',
+                        padding: '2px 8px',
+                        borderRadius: '12px'
+                      }}>
+                        {ticket.activeClarification.questions.length} preguntas
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ fontSize: '0.8rem', color: '#c2410c', margin: '0 0 0.85rem 0', lineHeight: 1.45 }}>
+                    {!isDev
+                      ? 'El equipo técnico ha dejado un análisis detallado y preguntas clave para continuar con la solución. Abre el panel para responder cómodamente.'
+                      : 'Has solicitado aclaraciones al usuario. Puedes revisar el análisis y el estado de sus respuestas.'}
+                  </p>
+                  <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClarificationModalMode(!isDev ? 'answer' : 'view');
+                        setIsClarificationOpen(true);
+                      }}
+                      style={{
+                        padding: '0.5rem 1rem',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        borderRadius: '6px',
+                        border: 'none',
+                        backgroundColor: '#ea580c',
+                        color: 'white',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        boxShadow: '0 1px 2px rgba(234, 88, 12, 0.25)'
+                      }}
+                    >
+                      <HelpCircle size={15} />
+                      {!isDev ? 'Abrir análisis y responder preguntas' : 'Ver análisis y estado de respuestas'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Informational Banner for Ready to Deploy */}
+              {!isDev && ticket.status === 'pendiente_despliegue' && (
+                <div style={{
+                  backgroundColor: '#f5f3ff',
+                  border: '1.5px solid #ddd6fe',
+                  borderRadius: '10px',
+                  padding: '1.1rem',
+                  boxShadow: '0 2px 4px rgba(124, 58, 237, 0.06)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.4rem' }}>
+                    <PackageCheck size={18} color="#7c3aed" />
+                    <strong style={{ fontSize: '0.9rem', color: '#5b21b6' }}>
+                      Solución lista · Pendiente de despliegue
+                    </strong>
+                  </div>
+                  <p style={{ fontSize: '0.8rem', color: '#6d28d9', margin: 0, lineHeight: 1.5 }}>
+                    El equipo técnico ya ha completado la solución para este ticket. Los cambios se aplicarán en la próxima actualización de la aplicación. Te avisaremos en cuanto esté desplegado para que puedas validarlo.
+                  </p>
+                </div>
+              )}
+
+              {/* Action Banner for User Validation & Deploy Info */}
+              {ticket.status === 'validar_usuario' && (
                 <div style={{
                   backgroundColor: '#f0fdf4',
                   border: '1.5px solid #86efac',
@@ -1121,12 +1702,47 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.5rem' }}>
                     <span style={{ fontSize: '1.2rem' }}>👉</span>
                     <strong style={{ fontSize: '0.9rem', color: '#166534' }}>
-                      Acción requerida: Valida la solución
+                      {!isDev ? 'Acción requerida: Valida la solución' : 'Ticket en Validación de Usuario (Desplegado)'}
                     </strong>
                   </div>
                   <p style={{ fontSize: '0.8rem', color: '#15803d', margin: '0 0 0.85rem 0', lineHeight: 1.45 }}>
-                    El equipo técnico ha preparado una solución. Por favor, pruébala y confírmanos si está resuelto o si aún presenta incidencias.
+                    {!isDev
+                      ? 'El equipo técnico ha preparado una solución. Por favor, pruébala y confírmanos si está resuelto o si aún presenta incidencias.'
+                      : 'El ticket se encuentra esperando la confirmación y validación por parte del usuario.'}
                   </p>
+
+                  {/* Versión desplegada si está disponible */}
+                  {ticket.deployVersion && (
+                    <div style={{
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #bbf7d0',
+                      borderRadius: '8px',
+                      padding: '0.55rem 0.75rem',
+                      marginBottom: '0.85rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', fontWeight: 700, color: '#166534' }}>
+                        <Tag size={13} color="#16a34a" />
+                        <span>Versión a verificar:</span>
+                      </div>
+                      <div style={{
+                        fontSize: '0.78rem',
+                        fontFamily: 'monospace',
+                        fontWeight: 600,
+                        color: '#14532d',
+                        backgroundColor: '#dcfce7',
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        border: '1px solid #bbf7d0'
+                      }}>
+                        {ticket.deployVersion.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(' • ')}
+                      </div>
+                    </div>
+                  )}
+
                   <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                     <button
                       type="button"
@@ -1175,9 +1791,39 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
               {/* Status Selector (Full for Devs, Contextual/Restricted for Users) */}
               <div style={{ backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  <RefreshCw size={12} /> {isDev ? 'Change Ticket Status (Dev Mode)' : 'Estado del Ticket'}
-                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-main)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    <RefreshCw size={12} /> {isDev ? 'Change Ticket Status (Dev Mode)' : 'Estado del Ticket'}
+                  </label>
+
+                  <label
+                    title="Si está marcado, se cambiará el estado sin enviar notificación por email"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '0.72rem',
+                      color: silentStatusNotify ? '#d97706' : '#64748b',
+                      fontWeight: silentStatusNotify ? 700 : 500,
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      padding: '2px 6px',
+                      borderRadius: '5px',
+                      backgroundColor: silentStatusNotify ? '#fffbeb' : 'transparent',
+                      border: silentStatusNotify ? '1px solid #fde68a' : '1px solid transparent',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={silentStatusNotify}
+                      onChange={(e) => setSilentStatusNotify(e.target.checked)}
+                      style={{ cursor: 'pointer', accentColor: '#d97706' }}
+                    />
+                    <BellOff size={12} color={silentStatusNotify ? '#d97706' : '#94a3b8'} />
+                    <span>No avisar (sin email)</span>
+                  </label>
+                </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                   {(Object.keys(STATUS_CONFIG) as TicketStatus[]).map((st) => {
                     const conf = STATUS_CONFIG[st];
@@ -1233,6 +1879,16 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           currentIndex={activeImageIndex}
           onClose={() => setActiveImageIndex(null)}
           onNavigate={(newIdx) => setActiveImageIndex(newIdx)}
+        />
+      )}
+
+      {/* Clarification (RFC) Modal */}
+      {isClarificationOpen && (
+        <ClarificationModal
+          ticket={ticket}
+          isOpen={isClarificationOpen}
+          mode={clarificationModalMode}
+          onClose={() => setIsClarificationOpen(false)}
         />
       )}
     </>

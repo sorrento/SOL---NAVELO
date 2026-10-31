@@ -1,11 +1,15 @@
 export interface SystemSettings {
   videoMaxDurationSeconds: number; // Duración máxima de grabación en segundos (default 120s)
+  copyPromptPrefix?: string; // Prompt que antecede al contenido al copiar transcripción/ticket
   updatedAt?: string;
   updatedBy?: string;
 }
 
+export const DEFAULT_COPY_PROMPT_PREFIX = 'Analiza este ticket, dime  qué entiendes y si tienes dudas';
+
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
-  videoMaxDurationSeconds: 120
+  videoMaxDurationSeconds: 120,
+  copyPromptPrefix: DEFAULT_COPY_PROMPT_PREFIX
 };
 
 // Los 3 administradores con permisos de configuración general del sistema

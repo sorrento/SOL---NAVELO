@@ -10,7 +10,9 @@ import {
   getDocs,
   query, 
   orderBy,
-  runTransaction 
+  where,
+  runTransaction,
+  writeBatch
 } from 'firebase/firestore';
 
 
@@ -20,7 +22,9 @@ import {
   getDownloadURL 
 } from 'firebase/storage';
 import { db, storage } from '../config/firebase';
-import { Ticket, TicketComment, TicketStatus } from '../types/ticket';
+import { Ticket, TicketComment, TicketStatus, ClarificationRequest } from '../types/ticket';
+import { getTicketWaitingFor, getWaitingForAfterComment, getWaitingForAfterStatusChange } from '../utils/ticketFlow';
+import { uniqueCompanyNames } from '../utils/companyUtils';
 
 const LOCAL_STORAGE_KEY = 'ticketator_local_tickets';
 const LOCAL_COMMENTS_KEY = 'ticketator_local_comments';
@@ -169,6 +173,7 @@ export const ticketService = {
     const now = new Date().toISOString();
     const enrichedTicket: Ticket = {
       ...ticket,
+      waitingFor: ticket.waitingFor || (ticket.lastActorRole === 'dev' ? 'user' : 'dev'),
       lastActorRole: ticket.lastActorRole || 'user',
       lastActorName: ticket.lastActorName || ticket.authorName,
       lastActorEmail: ticket.lastActorEmail || ticket.authorEmail,
@@ -346,7 +351,8 @@ export const ticketService = {
   async updateTicketStatus(
     ticketId: string, 
     newStatus: TicketStatus, 
-    actor: string | { id: string; name: string; email?: string; role: 'user' | 'dev' }
+    actor: string | { id: string; name: string; email?: string; role: 'user' | 'dev' },
+    options: { suppressEmail?: boolean } = {}
   ): Promise<void> {
     const updatedAt = new Date().toISOString();
     const actorId = typeof actor === 'string' ? actor : actor.id;
@@ -356,10 +362,10 @@ export const ticketService = {
 
     // Detectar hitos de SLA
     const slaMilestones: { takenAt?: string; firstResolvedAt?: string; finalResolvedAt?: string } = {};
-    if (newStatus === 'en_revision' || newStatus === 'requiere_info' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado') {
+    if (newStatus === 'en_revision' || newStatus === 'requiere_info' || newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado') {
       slaMilestones.takenAt = updatedAt;
     }
-    if (newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado') {
+    if (newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado') {
       slaMilestones.firstResolvedAt = updatedAt;
     }
     if (newStatus === 'resuelto' || newStatus === 'cerrado') {
@@ -371,51 +377,73 @@ export const ticketService = {
         const docRef = doc(db, 'tickets', ticketId);
         const updatePayload: any = {
           status: newStatus,
+          lastActorId: actorId,
           lastActorRole: actorRole,
           lastActorName: actorName,
           lastActorEmail: actorEmail || null,
           lastActivityAt: updatedAt,
           lastActivityType: 'status_change',
           lastUpdatedByEmail: actorEmail || null,
+          suppressEmail: options.suppressEmail === true,
           updatedAt
         };
+        if (actorId === 'system_auto_close' || (newStatus === 'cerrado' && actorName.includes('Auto-cierre'))) {
+          updatePayload.suppressEmail = true;
+        }
 
         // En Firestore, sólo setear si aún no existen para no sobreescribir la fecha original
         const docSnap = await getDoc(docRef);
+        let statusChangeComment: TicketComment | undefined;
         if (docSnap.exists()) {
           const currentData = docSnap.data() as Ticket;
+          updatePayload.waitingFor = getWaitingForAfterStatusChange(currentData, newStatus);
+          statusChangeComment = {
+            id: `cmt_${Date.now()}`,
+            ticketId,
+            authorId: actorId,
+            authorName: actorName,
+            authorEmail: actorEmail,
+            authorRole: actorRole,
+            content: `Cambió el estado del ticket a **${newStatus.toUpperCase()}**`,
+            statusChange: { from: currentData.status, to: newStatus },
+            suppressEmail: true,
+            createdAt: updatedAt
+          };
+          updatePayload.commentCount = (currentData.commentCount || 0) + 1;
+          updatePayload.statusChangeCommentId = statusChangeComment.id;
           if (!currentData.takenAt && slaMilestones.takenAt) {
             updatePayload.takenAt = slaMilestones.takenAt;
           }
           if (!currentData.firstResolvedAt && slaMilestones.firstResolvedAt) {
             updatePayload.firstResolvedAt = slaMilestones.firstResolvedAt;
           }
-          if (slaMilestones.finalResolvedAt) {
+          if (newStatus === 'resuelto' || (newStatus === 'cerrado' && currentData.status !== 'resuelto')) {
             updatePayload.finalResolvedAt = slaMilestones.finalResolvedAt;
+          } else if (newStatus === 'cerrado' && !currentData.finalResolvedAt) {
+            updatePayload.finalResolvedAt = currentData.lastActivityAt || currentData.updatedAt || updatedAt;
           }
 
-          // Gestión de acumulación de tiempo en cliente
-          const wasInClientState = currentData.status === 'requiere_info' || currentData.status === 'validar_usuario';
-          const isEnteringClientState = newStatus === 'requiere_info' || newStatus === 'validar_usuario';
-
           let accumulatedClientWait = currentData.clientWaitTimeMs || 0;
-          if (wasInClientState && currentData.clientEnteredAt) {
-            const entered = new Date(currentData.clientEnteredAt).getTime();
+          if (getTicketWaitingFor(currentData) === 'user') {
+            const entered = new Date(
+              currentData.clientEnteredAt || currentData.lastActivityAt || currentData.createdAt
+            ).getTime();
             const nowTime = new Date(updatedAt).getTime();
-            if (nowTime > entered) {
+            if (Number.isFinite(entered) && nowTime > entered) {
               accumulatedClientWait += (nowTime - entered);
             }
           }
           updatePayload.clientWaitTimeMs = accumulatedClientWait;
-
-          if (isEnteringClientState) {
-            updatePayload.clientEnteredAt = updatedAt;
-          } else {
-            updatePayload.clientEnteredAt = null;
-          }
+          updatePayload.clientEnteredAt = updatePayload.waitingFor === 'user' ? updatedAt : null;
         }
 
-        await updateDoc(docRef, updatePayload);
+        const batch = writeBatch(db);
+        batch.update(docRef, updatePayload);
+        if (statusChangeComment) {
+          const commentRef = doc(db, 'tickets', ticketId, 'comments', statusChangeComment.id);
+          batch.set(commentRef, JSON.parse(JSON.stringify(statusChangeComment)));
+        }
+        await batch.commit();
         return;
       } catch (e) {
         console.warn('Error Firestore updateStatus:', e);
@@ -426,26 +454,23 @@ export const ticketService = {
     const idx = tickets.findIndex(t => t.id === ticketId);
     if (idx !== -1) {
       const oldStatus = tickets[idx].status;
-
-      // Gestión de tiempo en cliente local
-      const wasInClientState = oldStatus === 'requiere_info' || oldStatus === 'validar_usuario';
-      const isEnteringClientState = newStatus === 'requiere_info' || newStatus === 'validar_usuario';
+      const oldLastActivityAt = tickets[idx].lastActivityAt;
+      const previousWaitingFor = getTicketWaitingFor(tickets[idx]);
+      tickets[idx].waitingFor = getWaitingForAfterStatusChange(tickets[idx], newStatus);
 
       let accumulatedClientWait = tickets[idx].clientWaitTimeMs || 0;
-      if (wasInClientState && tickets[idx].clientEnteredAt) {
-        const entered = new Date(tickets[idx].clientEnteredAt!).getTime();
+      if (previousWaitingFor === 'user') {
+        const entered = new Date(
+          tickets[idx].clientEnteredAt || tickets[idx].lastActivityAt || tickets[idx].createdAt
+        ).getTime();
         const nowTime = new Date(updatedAt).getTime();
-        if (nowTime > entered) {
+        if (Number.isFinite(entered) && nowTime > entered) {
           accumulatedClientWait += (nowTime - entered);
         }
       }
       tickets[idx].clientWaitTimeMs = accumulatedClientWait;
 
-      if (isEnteringClientState) {
-        tickets[idx].clientEnteredAt = updatedAt;
-      } else {
-        tickets[idx].clientEnteredAt = undefined;
-      }
+      tickets[idx].clientEnteredAt = tickets[idx].waitingFor === 'user' ? updatedAt : undefined;
 
       tickets[idx].status = newStatus;
       tickets[idx].lastActorRole = actorRole;
@@ -454,6 +479,9 @@ export const ticketService = {
       tickets[idx].lastActivityAt = updatedAt;
       tickets[idx].lastActivityType = 'status_change';
       tickets[idx].lastUpdatedByEmail = actorEmail;
+      tickets[idx].suppressEmail = options.suppressEmail === true ||
+        actorId === 'system_auto_close' ||
+        (newStatus === 'cerrado' && actorName.includes('Auto-cierre'));
       tickets[idx].updatedAt = updatedAt;
 
       if (!tickets[idx].takenAt && slaMilestones.takenAt) {
@@ -462,8 +490,10 @@ export const ticketService = {
       if (!tickets[idx].firstResolvedAt && slaMilestones.firstResolvedAt) {
         tickets[idx].firstResolvedAt = slaMilestones.firstResolvedAt;
       }
-      if (slaMilestones.finalResolvedAt) {
+      if (newStatus === 'resuelto' || (newStatus === 'cerrado' && oldStatus !== 'resuelto')) {
         tickets[idx].finalResolvedAt = slaMilestones.finalResolvedAt;
+      } else if (newStatus === 'cerrado' && !tickets[idx].finalResolvedAt) {
+        tickets[idx].finalResolvedAt = oldLastActivityAt || tickets[idx].updatedAt || updatedAt;
       }
 
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
@@ -477,11 +507,193 @@ export const ticketService = {
         authorRole: actorRole,
         content: `Cambió el estado del ticket a **${newStatus.toUpperCase()}**`,
         statusChange: { from: oldStatus, to: newStatus },
+        suppressEmail: true,
         createdAt: updatedAt
       });
 
       window.dispatchEvent(new Event('ticketator_storage_updated'));
     }
+  },
+
+  // 7.1 Despliegue Masivo: Pasa múltiples tickets a 'validar_usuario' y registra el batch para enviar 1 solo correo consolidado por usuario
+  async batchDeployTickets(
+    ticketsToDeploy: Ticket[],
+    releaseNotes: string,
+    actor: { id: string; name: string; email?: string; role: 'user' | 'dev' },
+    deployVersion?: string
+  ): Promise<string> {
+    const updatedAt = new Date().toISOString();
+    const batchId = `deploy_${Date.now()}`;
+    const actorEmail = actor.email || undefined;
+    const actorName = actor.name || 'Tech Lead';
+    const versionClean = deployVersion?.trim() || undefined;
+
+    if (isFirebaseOnline) {
+      try {
+        const batch = writeBatch(db);
+
+        // 1. Guardar el documento del lote en deploy_batches
+        const batchDocRef = doc(db, 'deploy_batches', batchId);
+        const batchPayload = {
+          id: batchId,
+          releaseNotes: releaseNotes.trim(),
+          deployVersion: versionClean || null,
+          actorId: actor.id,
+          actorName: actorName,
+          actorEmail: actorEmail || null,
+          createdAt: updatedAt,
+          tickets: ticketsToDeploy.map(t => ({
+            id: t.id,
+            title: t.title,
+            category: t.category,
+            priority: t.priority,
+            authorName: t.authorName || 'Usuario',
+            authorEmail: t.authorEmail || '',
+            companyName: t.companyName || ''
+          }))
+        };
+        batch.set(batchDocRef, batchPayload);
+
+        // 2. Actualizar cada ticket en el batch
+        for (const ticket of ticketsToDeploy) {
+          const ticketRef = doc(db, 'tickets', ticket.id);
+
+          let accumulatedClientWait = ticket.clientWaitTimeMs || 0;
+          if (getTicketWaitingFor(ticket) === 'user') {
+            const entered = new Date(
+              ticket.clientEnteredAt || ticket.lastActivityAt || ticket.createdAt
+            ).getTime();
+            const nowTime = new Date(updatedAt).getTime();
+            if (Number.isFinite(entered) && nowTime > entered) {
+              accumulatedClientWait += (nowTime - entered);
+            }
+          }
+
+          const updatePayload: any = {
+            status: 'validar_usuario',
+            waitingFor: 'user',
+            batchDeployId: batchId,
+            ...(versionClean ? { deployVersion: versionClean } : {}),
+            suppressIndividualEmail: true,
+            lastActorRole: actor.role,
+            lastActorName: actorName,
+            lastActorEmail: actorEmail || null,
+            lastActivityAt: updatedAt,
+            lastActivityType: 'status_change',
+            lastUpdatedByEmail: actorEmail || null,
+            updatedAt,
+            clientWaitTimeMs: accumulatedClientWait,
+            clientEnteredAt: updatedAt
+          };
+
+          if (!ticket.takenAt) {
+            updatePayload.takenAt = updatedAt;
+          }
+          if (!ticket.firstResolvedAt) {
+            updatePayload.firstResolvedAt = updatedAt;
+          }
+
+          batch.update(ticketRef, updatePayload);
+
+          // Formatear versión a una sola línea limpia (ej: "Front: v1.0.17 • API: v1.0.0")
+          const singleLineVersion = versionClean
+            ? versionClean.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(' • ')
+            : '';
+
+          // Construcción del comentario
+          let commentBody = `🚀 **Solución Desplegada a Producción**\n\nEl requerimiento fue implementado y se encuentra listo para validación.`;
+          if (singleLineVersion) {
+            commentBody += `\n\n📌 **Versión Desplegada:** \`${singleLineVersion}\``;
+          }
+          if (releaseNotes.trim()) {
+            commentBody += `\n\n📝 **Notas del Despliegue:**\n${releaseNotes.trim()}`;
+          }
+
+          // Agregar comentario en la subcolección
+          const commentId = `cmt_deploy_${Date.now()}_${ticket.id}`;
+          const commentRef = doc(db, 'tickets', ticket.id, 'comments', commentId);
+          const commentPayload: any = {
+            id: commentId,
+            ticketId: ticket.id,
+            authorId: actor.id,
+            authorName: actorName,
+            authorEmail: actorEmail,
+            authorRole: actor.role,
+            content: commentBody,
+            statusChange: { from: ticket.status, to: 'validar_usuario' },
+            suppressEmail: true,
+            batchDeployId: batchId,
+            ...(versionClean ? { deployVersion: versionClean } : {}),
+            createdAt: updatedAt
+          };
+          batch.set(commentRef, JSON.parse(JSON.stringify(commentPayload)));
+        }
+
+        await batch.commit();
+        console.log(`✅ [batchDeployTickets] Batch #${batchId} committed successfully for ${ticketsToDeploy.length} tickets.`);
+        return batchId;
+      } catch (e) {
+        console.error('Error Firestore batchDeployTickets:', e);
+        throw e;
+      }
+    }
+
+    // Fallback local
+    const tickets = this.getLocalTickets();
+    for (const ticketToDeploy of ticketsToDeploy) {
+      const idx = tickets.findIndex(t => t.id === ticketToDeploy.id);
+      if (idx !== -1) {
+        let accumulatedClientWait = tickets[idx].clientWaitTimeMs || 0;
+        if (getTicketWaitingFor(tickets[idx]) === 'user') {
+          const entered = new Date(
+            tickets[idx].clientEnteredAt || tickets[idx].lastActivityAt || tickets[idx].createdAt
+          ).getTime();
+          const nowTime = new Date(updatedAt).getTime();
+          if (Number.isFinite(entered) && nowTime > entered) {
+            accumulatedClientWait += nowTime - entered;
+          }
+        }
+        tickets[idx].clientWaitTimeMs = accumulatedClientWait;
+        tickets[idx].status = 'validar_usuario';
+        tickets[idx].waitingFor = 'user';
+        tickets[idx].batchDeployId = batchId;
+        if (versionClean) {
+          tickets[idx].deployVersion = versionClean;
+        }
+        tickets[idx].updatedAt = updatedAt;
+        tickets[idx].lastActivityAt = updatedAt;
+        tickets[idx].lastActivityType = 'status_change';
+        tickets[idx].clientEnteredAt = updatedAt;
+        tickets[idx].lastActorRole = actor.role;
+        tickets[idx].lastActorName = actorName;
+        tickets[idx].lastActorEmail = actorEmail;
+        tickets[idx].commentCount = (tickets[idx].commentCount || 0) + 1;
+        if (!tickets[idx].firstResolvedAt) {
+          tickets[idx].firstResolvedAt = updatedAt;
+        }
+
+        const deployComment: TicketComment = {
+          id: `cmt_deploy_${Date.now()}_${ticketToDeploy.id}`,
+          ticketId: ticketToDeploy.id,
+          authorId: actor.id,
+          authorName: actorName,
+          authorEmail: actorEmail,
+          authorRole: actor.role,
+          content: '🚀 **Solución Desplegada a Producción**\n\nEl requerimiento fue implementado y se encuentra listo para validación.',
+          statusChange: { from: ticketToDeploy.status, to: 'validar_usuario' },
+          createdAt: updatedAt
+        };
+        const comments = this.getLocalComments(ticketToDeploy.id);
+        comments.push(deployComment);
+        localStorage.setItem(`${LOCAL_COMMENTS_KEY}_${ticketToDeploy.id}`, JSON.stringify(comments));
+      }
+    }
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    for (const ticket of ticketsToDeploy) {
+      window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId: ticket.id } }));
+    }
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+    return batchId;
   },
 
   // 8. Comentarios (con soporte opcional de cambio de estado atómico)
@@ -491,12 +703,13 @@ export const ticketService = {
 
     if (isFirebaseOnline) {
       try {
-        const commentsRef = collection(db, 'tickets', comment.ticketId, 'comments');
-        await addDoc(commentsRef, sanitizedComment);
+        const commentDocRef = doc(db, 'tickets', comment.ticketId, 'comments', comment.id);
+        await setDoc(commentDocRef, sanitizedComment);
 
         // Actualizar datos del ticket principal
         const ticketRef = doc(db, 'tickets', comment.ticketId);
         const updateData: any = {
+          waitingFor: getWaitingForAfterComment(comment.authorRole, newStatus),
           lastActorRole: comment.authorRole,
           lastActorName: comment.authorName,
           lastActorEmail: comment.authorEmail || null,
@@ -506,17 +719,45 @@ export const ticketService = {
           updatedAt: now
         };
 
-        // Si comenta un dev y el caso no estaba marcado como tomado, marcarlo como tomado
-        if (comment.authorRole === 'dev') {
-          const docSnap = await getDoc(ticketRef);
-          if (docSnap.exists() && !docSnap.data().takenAt) {
+        const docSnap = await getDoc(ticketRef);
+        const currentData = docSnap.exists() ? docSnap.data() as Ticket : undefined;
+        if (currentData) {
+          let accumulatedClientWait = currentData.clientWaitTimeMs || 0;
+          if (getTicketWaitingFor(currentData) === 'user') {
+            const entered = new Date(
+              currentData.clientEnteredAt || currentData.lastActivityAt || currentData.createdAt
+            ).getTime();
+            const nowTime = new Date(now).getTime();
+            if (Number.isFinite(entered) && nowTime > entered) {
+              accumulatedClientWait += nowTime - entered;
+            }
+          }
+          updateData.clientWaitTimeMs = accumulatedClientWait;
+          updateData.clientEnteredAt = updateData.waitingFor === 'user' ? now : null;
+          if (comment.authorRole === 'dev' && !currentData.takenAt) {
             updateData.takenAt = now;
           }
+        }
+
+        if (comment.clarificationRequest) {
+          updateData.activeClarification = comment.clarificationRequest;
         }
 
         if (newStatus) {
           updateData.status = newStatus;
           updateData.statusChangeCommentId = comment.id;
+          if (
+            comment.authorRole === 'dev' &&
+            !currentData?.firstResolvedAt &&
+            (newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado')
+          ) {
+            updateData.firstResolvedAt = now;
+          }
+          if (newStatus === 'resuelto' || (newStatus === 'cerrado' && currentData?.status !== 'resuelto')) {
+            updateData.finalResolvedAt = now;
+          } else if (newStatus === 'cerrado' && !currentData?.finalResolvedAt) {
+            updateData.finalResolvedAt = currentData?.lastActivityAt || currentData?.updatedAt || now;
+          }
         }
 
         await updateDoc(ticketRef, updateData);
@@ -533,9 +774,39 @@ export const ticketService = {
     const tickets = this.getLocalTickets();
     const tIdx = tickets.findIndex(t => t.id === comment.ticketId);
     if (tIdx !== -1) {
+      const previousStatus = tickets[tIdx].status;
+      const previousWaitingFor = getTicketWaitingFor(tickets[tIdx]);
+      let accumulatedClientWait = tickets[tIdx].clientWaitTimeMs || 0;
+      if (previousWaitingFor === 'user') {
+        const entered = new Date(
+          tickets[tIdx].clientEnteredAt || tickets[tIdx].lastActivityAt || tickets[tIdx].createdAt
+        ).getTime();
+        const nowTime = new Date(now).getTime();
+        if (Number.isFinite(entered) && nowTime > entered) {
+          accumulatedClientWait += nowTime - entered;
+        }
+      }
+      tickets[tIdx].clientWaitTimeMs = accumulatedClientWait;
       if (newStatus) {
         tickets[tIdx].status = newStatus;
         tickets[tIdx].statusChangeCommentId = comment.id;
+        if (
+          comment.authorRole === 'dev' &&
+          !tickets[tIdx].firstResolvedAt &&
+          (newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado')
+        ) {
+          tickets[tIdx].firstResolvedAt = now;
+        }
+        if (newStatus === 'resuelto' || (newStatus === 'cerrado' && previousStatus !== 'resuelto')) {
+          tickets[tIdx].finalResolvedAt = now;
+        } else if (newStatus === 'cerrado' && !tickets[tIdx].finalResolvedAt) {
+          tickets[tIdx].finalResolvedAt = tickets[tIdx].lastActivityAt || tickets[tIdx].updatedAt || now;
+        }
+      }
+      tickets[tIdx].waitingFor = getWaitingForAfterComment(comment.authorRole, newStatus);
+      tickets[tIdx].clientEnteredAt = tickets[tIdx].waitingFor === 'user' ? now : undefined;
+      if (comment.clarificationRequest) {
+        tickets[tIdx].activeClarification = comment.clarificationRequest;
       }
       if (comment.authorRole === 'dev' && !tickets[tIdx].takenAt) {
         tickets[tIdx].takenAt = now;
@@ -555,12 +826,173 @@ export const ticketService = {
     window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId: comment.ticketId } }));
   },
 
+  // 8b. Enviar Solicitud de Aclaraciones (Dev -> Usuario)
+  async submitClarificationRequest(params: {
+    ticket: Ticket;
+    devId: string;
+    devName: string;
+    devEmail?: string;
+    understandingMarkdown: string;
+    questions: string[];
+  }): Promise<void> {
+    const { ticket, devId, devName, devEmail, understandingMarkdown, questions } = params;
+    const now = new Date().toISOString();
+
+    const clarification: ClarificationRequest = {
+      id: `clr_${Date.now()}`,
+      ticketId: ticket.id,
+      devId,
+      devName,
+      devEmail,
+      understandingMarkdown: understandingMarkdown.trim(),
+      questions: questions.map((q, idx) => ({
+        id: `q_${Date.now()}_${idx}`,
+        question: q.trim()
+      })),
+      status: 'pending',
+      createdAt: now
+    };
+
+    // Construir contenido Markdown legible para el hilo de comentarios
+    let commentMarkdown = `### Análisis del Equipo Técnico y Solicitud de Aclaraciones\n\n`;
+    commentMarkdown += `${understandingMarkdown.trim()}\n\n`;
+    commentMarkdown += `---\n\n#### Preguntas pendientes para el usuario:\n`;
+    clarification.questions.forEach((q, idx) => {
+      commentMarkdown += `${idx + 1}. ${q.question}\n`;
+    });
+
+    const newComment: TicketComment = {
+      id: `cmt_${Date.now()}`,
+      ticketId: ticket.id,
+      authorId: devId,
+      authorName: devName,
+      authorEmail: devEmail,
+      authorRole: 'dev',
+      content: commentMarkdown,
+      clarificationRequest: clarification,
+      statusChange: {
+        from: ticket.status,
+        to: 'requiere_info'
+      },
+      createdAt: now
+    };
+
+    await this.addComment(newComment, 'requiere_info');
+  },
+
+  // 8c. Responder Solicitud de Aclaraciones (Usuario -> Dev)
+  async answerClarificationRequest(params: {
+    ticket: Ticket;
+    user: { id: string; name: string; email?: string };
+    answers: Record<string, string>; // questionId -> answer
+    generalNote?: string;
+  }): Promise<void> {
+    const { ticket, user, answers, generalNote } = params;
+    const now = new Date().toISOString();
+
+    const activeClarification = ticket.activeClarification;
+    if (!activeClarification) {
+      throw new Error('No hay una solicitud de aclaraciones pendiente en este ticket.');
+    }
+
+    const updatedClarification: ClarificationRequest = {
+      ...activeClarification,
+      status: 'answered',
+      answeredAt: now,
+      answeredBy: user.name,
+      answeredByEmail: user.email,
+      questions: activeClarification.questions.map((q) => ({
+        ...q,
+        answer: answers[q.id]?.trim() || '',
+        answeredAt: now
+      }))
+    };
+
+    // Construir contenido Markdown con las respuestas
+    let responseMarkdown = `### Respuestas y Aclaraciones del Usuario\n\n`;
+    if (generalNote && generalNote.trim()) {
+      responseMarkdown += `> ${generalNote.trim()}\n\n`;
+    }
+    responseMarkdown += `#### Respuestas detalladas:\n`;
+    updatedClarification.questions.forEach((q, idx) => {
+      responseMarkdown += `**${idx + 1}.** ${q.question}\n`;
+      responseMarkdown += `↳ *${q.answer || '_(Sin respuesta)_'}*\n\n`;
+    });
+
+    const newComment: TicketComment = {
+      id: `cmt_${Date.now()}`,
+      ticketId: ticket.id,
+      authorId: user.id,
+      authorName: user.name,
+      authorEmail: user.email,
+      authorRole: 'user',
+      content: responseMarkdown,
+      clarificationRequest: updatedClarification,
+      statusChange: {
+        from: ticket.status,
+        to: 'en_revision'
+      },
+      createdAt: now
+    };
+
+    // Guardar comentario y cambiar a 'en_revision'
+    await this.addComment(newComment, 'en_revision');
+
+    // Actualizar activeClarification en el ticket directamente
+    if (isFirebaseOnline) {
+      try {
+        const ticketRef = doc(db, 'tickets', ticket.id);
+        await updateDoc(ticketRef, {
+          activeClarification: updatedClarification,
+          status: 'en_revision',
+          updatedAt: now
+        });
+      } catch (err) {
+        console.warn('Error updating clarification in Firestore:', err);
+      }
+    } else {
+      const tickets = this.getLocalTickets();
+      const tIdx = tickets.findIndex(t => t.id === ticket.id);
+      if (tIdx !== -1) {
+        tickets[tIdx].activeClarification = updatedClarification;
+        tickets[tIdx].status = 'en_revision';
+        tickets[tIdx].updatedAt = now;
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+        window.dispatchEvent(new Event('ticketator_storage_updated'));
+      }
+    }
+
+    window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId: ticket.id } }));
+  },
+
   // 9. Borrar comentario propio
   async deleteComment(ticketId: string, commentId: string): Promise<void> {
     if (isFirebaseOnline) {
       try {
+        // 1. Intentar borrar directamente por ID de documento
         const commentDocRef = doc(db, 'tickets', ticketId, 'comments', commentId);
-        await deleteDoc(commentDocRef);
+        const directSnap = await getDoc(commentDocRef);
+
+        if (directSnap.exists()) {
+          await deleteDoc(commentDocRef);
+        } else {
+          // Si fue creado con addDoc legacy y commentId corresponde al campo interno 'id'
+          const commentsColl = collection(db, 'tickets', ticketId, 'comments');
+          const snap = await getDocs(commentsColl);
+          let foundDoc = false;
+          for (const docItem of snap.docs) {
+            const data = docItem.data();
+            if (docItem.id === commentId || data.id === commentId) {
+              await deleteDoc(doc(db, 'tickets', ticketId, 'comments', docItem.id));
+              foundDoc = true;
+              break;
+            }
+          }
+          if (!foundDoc) {
+            // Intentar borrar commentDocRef de todos modos
+            await deleteDoc(commentDocRef);
+          }
+        }
 
         // Actualizar contador en el ticket
         const ticketRef = doc(db, 'tickets', ticketId);
@@ -599,7 +1031,10 @@ export const ticketService = {
         const q = query(collection(db, 'tickets', ticketId, 'comments'), orderBy('createdAt', 'asc'));
         return onSnapshot(q, (snapshot) => {
           const list: TicketComment[] = [];
-          snapshot.forEach(doc => list.push({ id: doc.id, ...doc.data() } as TicketComment));
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            list.push({ ...data, id: docSnap.id } as TicketComment);
+          });
           callback(list);
         });
       } catch (e) {
@@ -622,6 +1057,37 @@ export const ticketService = {
   },
 
   // 8. Inventario de Empresas / Apps
+  async getRecentProjects(authorId: string): Promise<string[]> {
+    let tickets: Ticket[];
+
+    if (isFirebaseOnline) {
+      try {
+        const q = query(collection(db, 'tickets'), where('authorId', '==', authorId));
+        const snapshot = await getDocs(q);
+        tickets = snapshot.docs.map((ticketDoc) => ({
+          ...ticketDoc.data(),
+          id: ticketDoc.id
+        } as Ticket));
+      } catch (error) {
+        console.error('Error obteniendo proyectos recientes del usuario:', error);
+        tickets = this.getLocalTickets().filter((ticket) => ticket.authorId === authorId);
+      }
+    } else {
+      tickets = this.getLocalTickets().filter((ticket) => ticket.authorId === authorId);
+    }
+
+    const seen = new Set<string>();
+    return tickets
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .flatMap((ticket) => {
+        const project = ticket.companyName?.trim();
+        if (!project || seen.has(project.toLowerCase())) return [];
+        seen.add(project.toLowerCase());
+        return [project];
+      })
+      .slice(0, 3);
+  },
+
   async getCompanies(): Promise<string[]> {
     const defaultCompanies = ['ArtBPO', 'Ticketator', 'CRM Comercial', 'Portal Clientes', 'Facturación'];
     if (isFirebaseOnline) {
@@ -634,7 +1100,7 @@ export const ticketService = {
           if (data.name) list.push(data.name);
         });
         if (list.length > 0) {
-          return Array.from(new Set([...defaultCompanies, ...list]));
+          return uniqueCompanyNames([...defaultCompanies, ...list]);
         }
       } catch (e) {
         console.warn('Error obteniendo empresas de Firestore:', e);
@@ -645,10 +1111,10 @@ export const ticketService = {
     if (local) {
       try {
         const parsed = JSON.parse(local);
-        return Array.from(new Set([...defaultCompanies, ...parsed]));
+        return uniqueCompanyNames([...defaultCompanies, ...parsed]);
       } catch {}
     }
-    return defaultCompanies;
+    return uniqueCompanyNames(defaultCompanies);
   },
 
   async addCompany(name: string): Promise<void> {
@@ -669,10 +1135,7 @@ export const ticketService = {
     }
 
     const companies = await this.getCompanies();
-    if (!companies.includes(cleanName)) {
-      companies.push(cleanName);
-      localStorage.setItem('ticketator_companies', JSON.stringify(companies));
-    }
+    localStorage.setItem('ticketator_companies', JSON.stringify(uniqueCompanyNames([...companies, cleanName])));
   },
 
   async updateTicketCompany(ticketId: string, companyName: string): Promise<void> {
@@ -696,6 +1159,31 @@ export const ticketService = {
     const tickets = this.getLocalTickets().map(t => {
       if (t.id === ticketId) {
         return { ...t, companyName: clean || undefined, updatedAt };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
+  async updateAntigravityConversationId(ticketId: string, conversationId: string): Promise<void> {
+    const clean = conversationId.trim();
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        await updateDoc(doc(db, 'tickets', ticketId), {
+          antigravityConversationId: clean || null,
+          updatedAt
+        });
+      } catch (e) {
+        console.warn('Error actualizando antigravityConversationId en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        return { ...t, antigravityConversationId: clean || undefined, updatedAt };
       }
       return t;
     });

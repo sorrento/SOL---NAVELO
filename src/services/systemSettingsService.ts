@@ -25,6 +25,10 @@ export const systemSettingsService = {
                 typeof data.videoMaxDurationSeconds === 'number' && data.videoMaxDurationSeconds > 0
                   ? data.videoMaxDurationSeconds
                   : DEFAULT_SYSTEM_SETTINGS.videoMaxDurationSeconds,
+              copyPromptPrefix:
+                typeof data.copyPromptPrefix === 'string'
+                  ? data.copyPromptPrefix
+                  : DEFAULT_SYSTEM_SETTINGS.copyPromptPrefix,
               updatedAt: data.updatedAt,
               updatedBy: data.updatedBy
             });
@@ -58,6 +62,10 @@ export const systemSettingsService = {
             typeof data.videoMaxDurationSeconds === 'number' && data.videoMaxDurationSeconds > 0
               ? data.videoMaxDurationSeconds
               : DEFAULT_SYSTEM_SETTINGS.videoMaxDurationSeconds,
+          copyPromptPrefix:
+            typeof data.copyPromptPrefix === 'string'
+              ? data.copyPromptPrefix
+              : DEFAULT_SYSTEM_SETTINGS.copyPromptPrefix,
           updatedAt: data.updatedAt,
           updatedBy: data.updatedBy
         };
@@ -88,5 +96,28 @@ export const systemSettingsService = {
       },
       { merge: true }
     );
+  },
+
+  /**
+   * Actualiza las opciones completas de configuración del sistema
+   */
+  async updateSettings(
+    updates: Partial<Pick<SystemSettings, 'videoMaxDurationSeconds' | 'copyPromptPrefix'>>,
+    updatedByEmail?: string
+  ): Promise<void> {
+    const docRef = doc(db, SYSTEM_COLLECTION, SETTINGS_DOC_ID);
+    const dataToUpdate: Record<string, any> = {
+      updatedAt: new Date().toISOString(),
+      updatedBy: updatedByEmail || 'admin'
+    };
+
+    if (typeof updates.videoMaxDurationSeconds === 'number') {
+      dataToUpdate.videoMaxDurationSeconds = Math.max(10, Math.min(600, Math.round(updates.videoMaxDurationSeconds)));
+    }
+    if (typeof updates.copyPromptPrefix === 'string') {
+      dataToUpdate.copyPromptPrefix = updates.copyPromptPrefix;
+    }
+
+    await setDoc(docRef, dataToUpdate, { merge: true });
   }
 };

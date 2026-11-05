@@ -72,6 +72,7 @@ export interface Ticket {
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
+  isUserUrgent?: boolean;
   
   // Company / Product / App
   companyName?: string;

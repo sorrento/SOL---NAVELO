@@ -34,7 +34,11 @@ import {
   ChevronRight,
   PackageCheck,
   BellOff,
-  Bot
+  Bot,
+  Maximize2,
+  Minimize2,
+  Building2,
+  Pencil
 } from 'lucide-react';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
@@ -47,9 +51,10 @@ import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { calculateTicketSla, formatDuration } from '../../utils/slaUtils';
-import { getFileTypeInfo, downloadFileCleanly } from '../../utils/fileUtils';
+import { getFileTypeInfo, downloadFileCleanly, copyImageToClipboard } from '../../utils/fileUtils';
 import { formatMarkdownArrows } from '../../utils/markdownUtils';
 import { ClarificationModal } from './ClarificationModal';
+import { OwnershipHistoryModal } from './OwnershipHistoryModal';
 import { systemSettingsService } from '../../services/systemSettingsService';
 import { DEFAULT_COPY_PROMPT_PREFIX } from '../../types/systemConfig';
 
@@ -83,11 +88,18 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const [isClarificationOpen, setIsClarificationOpen] = useState(false);
   const [clarificationModalMode, setClarificationModalMode] = useState<'create' | 'answer' | 'view'>('view');
   const [silentStatusNotify, setSilentStatusNotify] = useState(false);
+  const [isModalExpanded, setIsModalExpanded] = useState(false);
   const [isEditingConversationId, setIsEditingConversationId] = useState(false);
   const [conversationIdInput, setConversationIdInput] = useState('');
   const [copiedConversationId, setCopiedConversationId] = useState(false);
   const [isSavingConversationId, setIsSavingConversationId] = useState(false);
+  const [isOwnershipHistoryOpen, setIsOwnershipHistoryOpen] = useState(false);
   const backdropPointerRef = useRef({ startedOutside: false, endedOutside: false });
+
+  const currentSla = React.useMemo(() => {
+    if (!ticket) return null;
+    return calculateTicketSla(ticket, comments);
+  }, [ticket, comments]);
 
   useEffect(() => {
     ticketService.getCompanies().then(setCompaniesList);
@@ -338,42 +350,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const handleCopyImage = async (e: React.MouseEvent, attId: string, imageUrl: string) => {
     e.stopPropagation();
     try {
-      // 1. Descargar el archivo de imagen directamente (habilitado por CORS en el bucket)
-      const res = await fetch(imageUrl);
-      if (!res.ok) {
-        throw new Error(`Error HTTP ${res.status} al descargar imagen.`);
-      }
-      const sourceBlob = await res.blob();
-
-      // 2. Normalizar a PNG (el portapapeles del navegador exige estrictamente image/png)
-      let pngBlob: Blob | null = null;
-      if (sourceBlob.type === 'image/png') {
-        pngBlob = sourceBlob;
-      } else {
-        const imgBitmap = await createImageBitmap(sourceBlob);
-        const canvas = document.createElement('canvas');
-        canvas.width = imgBitmap.width;
-        canvas.height = imgBitmap.height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(imgBitmap, 0, 0);
-          pngBlob = await new Promise<Blob | null>((resolve) => {
-            canvas.toBlob((b) => resolve(b), 'image/png');
-          });
-        }
-      }
-
-      if (!pngBlob) {
-        throw new Error('No se pudo convertir la imagen a formato PNG.');
-      }
-
-      // 3. Escribir imagen binaria PNG en el portapapeles
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'image/png': pngBlob
-        })
-      ]);
-
+      await copyImageToClipboard(imageUrl);
       setCopiedImageId(attId);
       toast.success('¡Imagen copiada al portapapeles! Ya puedes pegarla (Ctrl+V)');
       setTimeout(() => setCopiedImageId(null), 2000);
@@ -415,14 +392,16 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
         <div
           style={{
             backgroundColor: '#ffffff',
-            borderRadius: '16px',
+            borderRadius: isModalExpanded ? '12px' : '16px',
             width: '100%',
-            maxWidth: '1050px',
-            maxHeight: '90vh',
+            maxWidth: isModalExpanded ? '96vw' : '1050px',
+            maxHeight: isModalExpanded ? '96vh' : '90vh',
+            height: isModalExpanded ? '96vh' : 'auto',
             display: 'flex',
             flexDirection: 'column',
             boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
-            overflow: 'hidden'
+            overflow: 'hidden',
+            transition: 'max-width 0.25s cubic-bezier(0.4, 0, 0.2, 1), max-height 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
           }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -530,7 +509,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                       gap: '4px'
                     }}
                   >
-                    🏢 {ticket.companyName} {currentUser.role === 'dev' && <span style={{ fontSize: '0.65rem', opacity: 0.7 }}>✏️</span>}
+                    <Building2 size={13} color="#0f766e" />
+                    <span>{ticket.companyName}</span>
+                    {currentUser.role === 'dev' && <Pencil size={10} color="#0f766e" style={{ opacity: 0.7 }} />}
                   </span>
                 ) : (
                   currentUser.role === 'dev' ? (
@@ -664,30 +645,27 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                             ? `${ticket.antigravityConversationId.slice(0, 8)}...${ticket.antigravityConversationId.slice(-6)}`
                             : ticket.antigravityConversationId}
                         </span>
-                        <span style={{ fontSize: '0.65rem', opacity: 0.6 }}>✏️</span>
+                        <Pencil size={10} color="#7c3aed" style={{ opacity: 0.7 }} />
                       </span>
 
                       <button
                         type="button"
                         onClick={handleCopyConversationId}
-                        title={`Copiar Conversation ID completo: ${ticket.antigravityConversationId}`}
+                        title={copiedConversationId ? 'Copiado al portapapeles' : `Copiar Conversation ID completo: ${ticket.antigravityConversationId}`}
                         style={{
                           background: copiedConversationId ? '#dcfce7' : '#ede9fe',
                           border: `1px solid ${copiedConversationId ? '#86efac' : '#c4b5fd'}`,
                           color: copiedConversationId ? '#15803d' : '#6d28d9',
-                          padding: '2px 5px',
+                          padding: '3px 5px',
                           borderRadius: '4px',
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '3px',
-                          fontSize: '0.65rem',
-                          fontWeight: 700,
+                          justifyContent: 'center',
                           transition: 'all 0.15s ease'
                         }}
                       >
                         {copiedConversationId ? <Check size={11} /> : <Copy size={11} />}
-                        <span>{copiedConversationId ? 'Copiado' : 'Copiar'}</span>
                       </button>
                     </div>
                   ) : (
@@ -1052,6 +1030,33 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Botón para expandir / contraer tamaño de la ventana modal */}
+              <button
+                type="button"
+                onClick={() => setIsModalExpanded(prev => !prev)}
+                title={isModalExpanded ? "Restaurar tamaño normal" : "Maximizar ventana de ticket"}
+                style={{
+                  background: isModalExpanded ? '#eff6ff' : 'none',
+                  border: isModalExpanded ? '1px solid #bfdbfe' : '1px solid transparent',
+                  cursor: 'pointer',
+                  color: isModalExpanded ? '#1d4ed8' : 'var(--text-muted)',
+                  padding: '4px',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  if (!isModalExpanded) e.currentTarget.style.backgroundColor = '#f1f5f9';
+                }}
+                onMouseLeave={(e) => {
+                  if (!isModalExpanded) e.currentTarget.style.backgroundColor = 'transparent';
+                }}
+              >
+                {isModalExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+              </button>
 
               <button
                 onClick={onClose}
@@ -1468,8 +1473,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               </div>
 
               {/* 5. SLA & Response Times Tracking */}
-              {(() => {
-                const sla = calculateTicketSla(ticket, comments);
+              {currentSla && (() => {
+                const sla = currentSla;
                 const metrics = [sla.taken, sla.firstSolution, sla.finalSolution];
 
                 return (
@@ -1561,8 +1566,29 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                           </span>
                         </div>
 
-                        <div style={{ fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.2rem' }}>
-                          Cronología: inicio → {sla.finalSolution.isCompleted ? 'resolución' : 'ahora'}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.2rem' }}>
+                          <span>Cronología: inicio → {sla.finalSolution.isCompleted ? 'resolución' : 'ahora'}</span>
+                          <button
+                            type="button"
+                            onClick={() => setIsOwnershipHistoryOpen(true)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: '#0284c7',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                              padding: '1px 4px',
+                              borderRadius: '4px',
+                              fontSize: '0.64rem',
+                              textDecoration: 'underline'
+                            }}
+                            title="Ver desglose detallado de eventos y tiempos"
+                          >
+                            🔍 Ver detalle de eventos ({sla.ownershipSegments.length})
+                          </button>
                         </div>
                         <div
                           role="img"
@@ -1889,6 +1915,21 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           isOpen={isClarificationOpen}
           mode={clarificationModalMode}
           onClose={() => setIsClarificationOpen(false)}
+        />
+      )}
+
+      {/* Ownership Segments Debug Modal */}
+      {isOwnershipHistoryOpen && currentSla && (
+        <OwnershipHistoryModal
+          isOpen={isOwnershipHistoryOpen}
+          onClose={() => setIsOwnershipHistoryOpen(false)}
+          ticket={ticket}
+          comments={comments}
+          segments={currentSla.ownershipSegments}
+          rawTotalElapsedMs={currentSla.rawTotalElapsedMs}
+          rawTotalFormatted={currentSla.rawTotalFormatted}
+          netDevFormatted={currentSla.netDevFormatted}
+          clientWaitFormatted={currentSla.clientWaitFormatted}
         />
       )}
     </>

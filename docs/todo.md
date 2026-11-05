@@ -1,1 +1,3 @@
-- dirigir a alguien en particular, lista inteligente o frecuente
+- que se pueda poner como subsección (por ejemplo Amadesam Lanchas o underwater)
+- que el resumen esté en castellano si  el  texto está en castellano (titulo del ticket)
+- que los botones tengan sólo icono y tooltip para que la barra no sea tan algta

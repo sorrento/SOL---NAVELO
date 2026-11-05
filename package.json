@@ -1,7 +1,7 @@
 {
   "name": "ticketator",
   "private": true,
-  "version": "1.0.70",
+  "version": "1.0.102",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,9 +14,12 @@
     "test:resend": "node scripts/test-resend.mjs"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "@hello-pangea/dnd": "^16.6.0",
     "clsx": "^2.1.1",
     "firebase": "^10.13.1",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.439.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

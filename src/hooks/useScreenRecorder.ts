@@ -51,6 +51,7 @@ export function useScreenRecorder() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
+  const audioDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
 
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -113,17 +114,14 @@ export function useScreenRecorder() {
     }
   };
 
-  // Medidor de volumen
-  const startVolumeMeter = (stream: MediaStream) => {
+  // Medidor de volumen y setup de audio
+  const startVolumeMeter = (audioCtx: AudioContext, stream: MediaStream) => {
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const analyser = ctx.createAnalyser();
+      const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
-      const source = ctx.createMediaStreamSource(stream);
+      const source = audioCtx.createMediaStreamSource(stream);
       source.connect(analyser);
 
-      audioContextRef.current = ctx;
       analyserRef.current = analyser;
 
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
@@ -153,6 +151,8 @@ export function useScreenRecorder() {
       audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
     }
+    audioDestinationRef.current = null;
+    analyserRef.current = null;
     setVolume(0);
   };
 
@@ -162,12 +162,32 @@ export function useScreenRecorder() {
       const displayStream = await ensureDisplayStream();
       chunksRef.current = [];
 
-      let combinedAudioTracks: MediaStreamTrack[] = [];
-      const displayAudio = displayStream.getAudioTracks();
-      if (displayAudio.length > 0) {
-        combinedAudioTracks.push(displayAudio[0]);
+      // Inicializar AudioContext para mezclar las pistas en un solo canal/track de salida
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const audioCtx = new AudioCtx();
+      audioContextRef.current = audioCtx;
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
       }
 
+      const audioDest = audioCtx.createMediaStreamDestination();
+      audioDestinationRef.current = audioDest;
+      let hasAudioSource = false;
+
+      // 1. Audio de pantalla / pestaña compartida si el usuario lo compartió
+      const displayAudio = displayStream.getAudioTracks();
+      if (displayAudio.length > 0) {
+        try {
+          const displayAudioStream = new MediaStream([displayAudio[0]]);
+          const displaySource = audioCtx.createMediaStreamSource(displayAudioStream);
+          displaySource.connect(audioDest);
+          hasAudioSource = true;
+        } catch (e) {
+          console.warn('No se pudo conectar audio de pantalla a la mezcla:', e);
+        }
+      }
+
+      // 2. Micrófono
       if (withMic) {
         try {
           const micStream = await navigator.mediaDevices.getUserMedia({
@@ -176,8 +196,10 @@ export function useScreenRecorder() {
           micStreamRef.current = micStream;
           const micTrack = micStream.getAudioTracks()[0];
           if (micTrack) {
-            combinedAudioTracks.push(micTrack);
-            startVolumeMeter(micStream);
+            const micSource = audioCtx.createMediaStreamSource(micStream);
+            micSource.connect(audioDest);
+            hasAudioSource = true;
+            startVolumeMeter(audioCtx, micStream);
           }
 
           // Iniciar reconocimiento de voz en paralelo
@@ -188,7 +210,8 @@ export function useScreenRecorder() {
               const recognition = new SpeechRecognition();
               recognition.continuous = true;
               recognition.interimResults = true;
-              recognition.lang = 'es-ES';
+              const langPref = localStorage.getItem('ticketator_dictation_lang') || 'es';
+              recognition.lang = langPref === 'en' ? 'en-US' : 'es-ES';
 
               recognition.onresult = (event: any) => {
                 let current = '';
@@ -213,9 +236,10 @@ export function useScreenRecorder() {
         }
       }
 
-      // Stream combinado
+      // Stream combinado: vídeo + pista de audio mezclada
       const videoTrack = displayStream.getVideoTracks()[0];
-      const combined = new MediaStream([videoTrack, ...combinedAudioTracks]);
+      const audioTracks = hasAudioSource ? audioDest.stream.getAudioTracks() : [];
+      const combined = new MediaStream([videoTrack, ...audioTracks]);
       combinedStreamRef.current = combined;
 
       // MediaRecorder con fallback de codecs

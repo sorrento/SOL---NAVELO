@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, ChevronDown, Check } from 'lucide-react';
+import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, ChevronDown, Check, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
@@ -66,7 +66,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 }) => {
   const { currentUser, isDev } = useAuth();
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'screen' | 'note'>('screen');
+  const [activeTab, setActiveTab] = useState<'screen' | 'note'>('note');
+  const [isUrgent, setIsUrgent] = useState<boolean>(false);
 
   // Dev user selection state
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
@@ -145,12 +146,17 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const [attachments, setAttachments] = useState<AttachedItem[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [dictationLang, setDictationLang] = useState<'es' | 'en'>(() => {
+    return (localStorage.getItem('ticketator_dictation_lang') as 'es' | 'en') || 'es';
+  });
   const [voiceAudioBlob, setVoiceAudioBlob] = useState<{ blob: Blob; url: string; duration: number } | null>(null);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const screenFileInputRef = useRef<HTMLInputElement | null>(null);
+  const noteFileInputRef = useRef<HTMLInputElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceTimerRef = useRef<number | null>(null);
@@ -163,7 +169,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.lang = 'en-US';
+      recognition.lang = dictationLang === 'es' ? 'es-ES' : 'en-US';
 
       let finalTranscriptAccumulator = '';
 
@@ -188,7 +194,15 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
       recognitionRef.current = recognition;
     }
-  }, []);
+
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch (e) { }
+      }
+    };
+  }, [dictationLang]);
 
   // Add files to attachments
   const addFilesToAttachments = (files: FileList | File[]) => {
@@ -208,9 +222,35 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     setAttachments((prev) => [...prev, ...newItems]);
   };
 
+  // Clear all attachments and reset file inputs
+  const clearAttachments = () => {
+    setAttachments((prev) => {
+      prev.forEach((item) => {
+        if (item.previewUrl) {
+          try {
+            URL.revokeObjectURL(item.previewUrl);
+          } catch (e) { }
+        }
+      });
+      return [];
+    });
+    if (screenFileInputRef.current) screenFileInputRef.current.value = '';
+    if (noteFileInputRef.current) noteFileInputRef.current.value = '';
+  };
+
   // Clipboard Paste Support (Ctrl+V)
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
+      // Don't intercept paste if user is typing in another input/textarea or editor outside this component
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const isSelf = containerRef.current?.contains(target);
+        const isEditable = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+        if (isEditable && !isSelf) {
+          return;
+        }
+      }
+
       const items = e.clipboardData?.items;
       if (!items) return;
 
@@ -365,7 +405,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         description: recordedResult.transcription || 'Screen recording submitted for team review.',
         transcription: recordedResult.transcription,
         category: 'bug',
-        priority: 'normal',
+        priority: isUrgent ? 'urgent' : 'normal',
+        isUserUrgent: isUrgent,
         status: 'abierto',
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
@@ -389,7 +430,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       await ticketService.createTicket(newTicket);
       onTicketCreated(newTicket);
       onResetRecord();
-      setAttachments([]);
+      clearAttachments();
+      setIsUrgent(false);
     } catch (err) {
       console.error('Error creating ticket from clip:', err);
       toast.error('An error occurred while submitting the screen clip.', 'Submission Error');
@@ -431,7 +473,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         rawInputText: inputText.trim(),
         transcription: inputText.trim(),
         category: 'bug',
-        priority: 'normal',
+        priority: isUrgent ? 'urgent' : 'normal',
+        isUserUrgent: isUrgent,
         status: 'abierto',
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
@@ -453,8 +496,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       onTicketCreated(newTicket);
 
       setInputText('');
-      setAttachments([]);
+      clearAttachments();
       removeVoiceAudio();
+      setIsUrgent(false);
     } catch (err) {
       console.error('Error creating smart ticket:', err);
       toast.error('An error occurred while processing the ticket.', 'Creation Failed');
@@ -464,64 +508,68 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   };
 
   // Reusable Dropzone
-  const renderDropzone = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-      <input
-        type="file"
-        ref={fileInputRef}
-        multiple
-        style={{ display: 'none' }}
-        onChange={(e) => {
-          if (e.target.files && e.target.files.length > 0) {
-            addFilesToAttachments(e.target.files);
-          }
-        }}
-      />
+  const renderDropzone = (variant: 'screen' | 'note') => {
+    const activeFileInputRef = variant === 'screen' ? screenFileInputRef : noteFileInputRef;
 
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setIsDraggingOver(true);
-        }}
-        onDragEnter={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setIsDraggingOver(true);
-        }}
-        onDragLeave={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setIsDraggingOver(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setIsDraggingOver(false);
-          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            addFilesToAttachments(e.dataTransfer.files);
-          }
-        }}
-        onClick={() => fileInputRef.current?.click()}
-        style={{
-          border: '2px dashed #94a3b8',
-          borderRadius: '10px',
-          padding: '0.9rem',
-          textAlign: 'center',
-          backgroundColor: isDraggingOver ? '#e0f2fe' : '#f8fafc',
-          borderColor: isDraggingOver ? 'var(--primary)' : '#cbd5e1',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-          userSelect: 'none'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 700, fontSize: '0.85rem' }}>
-          <Paperclip size={16} /> Drag & drop files / screenshots here or click
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+        <input
+          type="file"
+          ref={activeFileInputRef}
+          multiple
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              addFilesToAttachments(e.target.files);
+            }
+            e.target.value = '';
+          }}
+        />
+
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDraggingOver(true);
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDraggingOver(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDraggingOver(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDraggingOver(false);
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+              addFilesToAttachments(e.dataTransfer.files);
+            }
+          }}
+          onClick={() => activeFileInputRef.current?.click()}
+          style={{
+            border: '2px dashed #94a3b8',
+            borderRadius: '10px',
+            padding: '0.9rem',
+            textAlign: 'center',
+            backgroundColor: isDraggingOver ? '#e0f2fe' : '#f8fafc',
+            borderColor: isDraggingOver ? 'var(--primary)' : '#cbd5e1',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+            userSelect: 'none'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 700, fontSize: '0.85rem' }}>
+            <Paperclip size={16} /> Drag & drop files / screenshots here or click
+          </div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+            Supports multiple images, clipboard paste with <kbd style={{ background: '#e2e8f0', padding: '0.1rem 0.35rem', borderRadius: '4px', fontSize: '0.7rem' }}>Ctrl+V</kbd>, PDFs or logs
+          </div>
         </div>
-        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-          Supports multiple images, clipboard paste with <kbd style={{ background: '#e2e8f0', padding: '0.1rem 0.35rem', borderRadius: '4px', fontSize: '0.7rem' }}>Ctrl+V</kbd>, PDFs or logs
-        </div>
-      </div>
 
       {/* Grid of attachments */}
       {attachments.length > 0 && (
@@ -752,6 +800,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       )}
     </div>
   );
+};
 
   const filteredUsers = allUsers.filter((u) => {
     if (!userSearchTerm.trim()) return true;
@@ -784,7 +833,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* Dev User Selector */}
       {isDev && (
         <div style={{
@@ -1078,28 +1127,6 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '10px' }}>
         <button
           type="button"
-          onClick={() => setActiveTab('screen')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.4rem',
-            padding: '0.6rem 0.5rem',
-            fontSize: '0.85rem',
-            fontWeight: 700,
-            border: 'none',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            backgroundColor: activeTab === 'screen' ? 'white' : 'transparent',
-            color: activeTab === 'screen' ? 'var(--primary)' : 'var(--text-muted)',
-            boxShadow: activeTab === 'screen' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
-          }}
-        >
-          <Video size={16} /> Screen Clip ({maxDurationSeconds}s)
-        </button>
-
-        <button
-          type="button"
           onClick={() => setActiveTab('note')}
           style={{
             display: 'flex',
@@ -1119,6 +1146,104 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         >
           <Image size={16} /> Note / Files / Voice
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('screen')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.4rem',
+            padding: '0.6rem 0.5rem',
+            fontSize: '0.85rem',
+            fontWeight: 700,
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            backgroundColor: activeTab === 'screen' ? 'white' : 'transparent',
+            color: activeTab === 'screen' ? 'var(--primary)' : 'var(--text-muted)',
+            boxShadow: activeTab === 'screen' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
+          }}
+        >
+          <Video size={16} /> Screen Clip ({maxDurationSeconds}s)
+        </button>
+      </div>
+
+      {/* Switch de Urgencia */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '0.45rem 0.75rem',
+        backgroundColor: isUrgent ? '#fef2f2' : '#f8fafc',
+        border: `1px solid ${isUrgent ? '#fecaca' : '#e2e8f0'}`,
+        borderRadius: '8px',
+        transition: 'all 0.2s ease'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{
+            width: '8px',
+            height: '8px',
+            borderRadius: '50%',
+            backgroundColor: isUrgent ? '#dc2626' : '#94a3b8',
+            boxShadow: isUrgent ? '0 0 0 3px rgba(220, 38, 38, 0.2)' : 'none',
+            transition: 'all 0.2s ease',
+            flexShrink: 0
+          }} />
+          <span style={{
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            color: isUrgent ? '#991b1b' : '#334155',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px'
+          }}>
+            Urgente
+            {isUrgent && <span style={{ fontSize: '0.75rem' }}>🚨</span>}
+          </span>
+        </div>
+
+        {/* Switch Toggle */}
+        <label style={{
+          position: 'relative',
+          display: 'inline-block',
+          width: '36px',
+          height: '20px',
+          margin: 0,
+          cursor: 'pointer',
+          flexShrink: 0
+        }}>
+          <input
+            type="checkbox"
+            checked={isUrgent}
+            onChange={(e) => setIsUrgent(e.target.checked)}
+            style={{ opacity: 0, width: 0, height: 0, position: 'absolute' }}
+          />
+          <span style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: isUrgent ? '#dc2626' : '#cbd5e1',
+            borderRadius: '20px',
+            transition: 'all 0.2s ease'
+          }}>
+            <span style={{
+              position: 'absolute',
+              content: '""',
+              height: '14px',
+              width: '14px',
+              left: isUrgent ? '19px' : '3px',
+              bottom: '3px',
+              backgroundColor: 'white',
+              borderRadius: '50%',
+              transition: 'all 0.2s ease',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
+            }} />
+          </span>
+        </label>
       </div>
 
       {/* TAB 1: SCREEN RECORDER */}
@@ -1141,7 +1266,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             isPipOpen={isPipOpen}
           />
 
-          {renderDropzone()}
+          {renderDropzone('screen')}
 
           {recordedResult && (
             <button
@@ -1218,6 +1343,56 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                 </button>
               </div>
             )}
+
+            {/* Selector de Idioma ES / EN para Dictado */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', backgroundColor: '#e2e8f0', borderRadius: '6px', padding: '2px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDictationLang('es');
+                  localStorage.setItem('ticketator_dictation_lang', 'es');
+                }}
+                disabled={isRecordingVoice}
+                title="Dictar en Español (es-ES)"
+                style={{
+                  border: 'none',
+                  backgroundColor: dictationLang === 'es' ? '#ffffff' : 'transparent',
+                  color: dictationLang === 'es' ? '#0f172a' : '#64748b',
+                  fontWeight: dictationLang === 'es' ? 800 : 600,
+                  fontSize: '0.72rem',
+                  padding: '2px 8px',
+                  borderRadius: '4px',
+                  cursor: isRecordingVoice ? 'not-allowed' : 'pointer',
+                  boxShadow: dictationLang === 'es' ? '0 1px 2px rgba(0,0,0,0.1)' : 'none',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                ES
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDictationLang('en');
+                  localStorage.setItem('ticketator_dictation_lang', 'en');
+                }}
+                disabled={isRecordingVoice}
+                title="Dictate in English (en-US)"
+                style={{
+                  border: 'none',
+                  backgroundColor: dictationLang === 'en' ? '#ffffff' : 'transparent',
+                  color: dictationLang === 'en' ? '#0f172a' : '#64748b',
+                  fontWeight: dictationLang === 'en' ? 800 : 600,
+                  fontSize: '0.72rem',
+                  padding: '2px 8px',
+                  borderRadius: '4px',
+                  cursor: isRecordingVoice ? 'not-allowed' : 'pointer',
+                  boxShadow: dictationLang === 'en' ? '0 1px 2px rgba(0,0,0,0.1)' : 'none',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                EN
+              </button>
+            </div>
           </div>
 
           {/* Text Area */}
@@ -1274,7 +1449,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
           </div>
 
           {/* Dropzone */}
-          {renderDropzone()}
+          {renderDropzone('note')}
 
           {/* Submit Button */}
           <button

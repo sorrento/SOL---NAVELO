@@ -18,10 +18,11 @@ import {
 
 import { 
   ref, 
-  uploadBytes, 
+  uploadBytes,
+  uploadBytesResumable, 
   getDownloadURL 
 } from 'firebase/storage';
-import { db, storage } from '../config/firebase';
+import { db, storage, auth } from '../config/firebase';
 import { Ticket, TicketComment, TicketStatus, ClarificationRequest } from '../types/ticket';
 import { getTicketWaitingFor, getWaitingForAfterComment, getWaitingForAfterStatusChange } from '../utils/ticketFlow';
 import { uniqueCompanyNames } from '../utils/companyUtils';
@@ -73,99 +74,219 @@ export const ticketService = {
     return `TCK-${String(localCounter).padStart(4, '0')}`;
   },
 
-  // 1. Subir vídeo a Firebase Storage o local
+  /**
+   * Helper privado: Intento de subida directa a Firebase Storage con fast-failover (timeout de 7s).
+   * Si la red corporativa bloquea o congela la conexión, se aborta y pasa al fallback de backend.
+   */
+  async _uploadDirectToStorage(
+    storagePath: string, 
+    blobOrFile: Blob | File, 
+    contentType: string, 
+    timeoutMs: number = 7000
+  ): Promise<string> {
+    const storageRef = ref(storage, storagePath);
+    return new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const uploadTask = uploadBytesResumable(storageRef, blobOrFile, { contentType });
 
-  async uploadVideo(ticketId: string, videoBlob: Blob): Promise<{ videoUrl: string; storagePath: string }> {
-    if (isFirebaseOnline) {
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try { uploadTask.cancel(); } catch (_) {}
+          reject(new Error(`Timeout de subida directa a Firebase Storage (${timeoutMs}ms)`));
+        }
+      }, timeoutMs);
+
+      uploadTask.on(
+        'state_changed',
+        () => {},
+        (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          }
+        },
+        async () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            try {
+              const url = await getDownloadURL(uploadTask.snapshot.ref);
+              resolve(url);
+            } catch (urlErr) {
+              reject(urlErr);
+            }
+          }
+        }
+      );
+    });
+  },
+
+  /**
+   * Helper privado: Subida a través del Backend propio (Proxy Fallback).
+   * Evita bloqueos corporativos a dominios *.web.app y googleapis.com.
+   */
+  async _uploadViaBackend(
+    ticketId: string, 
+    fileOrBlob: File | Blob, 
+    fileName: string, 
+    type: 'video' | 'attachment' | 'audio'
+  ): Promise<{ url: string; storagePath: string; name: string; size: number; type: string }> {
+    const formData = new FormData();
+    formData.append('ticketId', ticketId);
+    formData.append('type', type);
+    formData.append('file', fileOrBlob, fileName);
+
+    const headers: Record<string, string> = {};
+    if (auth.currentUser) {
       try {
-        const storagePath = `tickets/${ticketId}/evidence_${Date.now()}.webm`;
-        const storageRef = ref(storage, storagePath);
-        const snapshot = await uploadBytes(storageRef, videoBlob, {
-          contentType: videoBlob.type || 'video/webm'
-        });
-        const videoUrl = await getDownloadURL(snapshot.ref);
-        return { videoUrl, storagePath };
-      } catch (err) {
-        console.warn('Fallo subida a Firebase Storage, recurriendo a local:', err);
+        const token = await auth.currentUser.getIdToken();
+        headers['Authorization'] = `Bearer ${token}`;
+      } catch (authErr) {
+        console.warn('No se pudo obtener token de autenticación para upload backend:', authErr);
       }
     }
 
-    const localUrl = URL.createObjectURL(videoBlob);
-    return {
-      videoUrl: localUrl,
-      storagePath: `local://tickets/${ticketId}/video.webm`
-    };
+    const apiEndpoints = [
+      'https://ticketator-api-zlkwvwa5la-uc.a.run.app/api/v1/upload',
+      'https://us-central1-artbpo.cloudfunctions.net/ticketator_uploadFile'
+    ];
+
+    let lastError = null;
+    for (const endpoint of apiEndpoints) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: formData
+        });
+        if (res.ok) {
+          const data = await res.json();
+          return {
+            url: data.url,
+            storagePath: data.storagePath,
+            name: data.name || fileName,
+            size: data.size || fileOrBlob.size,
+            type: data.type || fileOrBlob.type || 'application/octet-stream'
+          };
+        } else {
+          lastError = new Error(`Backend upload failed (${res.status} ${res.statusText}) en ${endpoint}`);
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    throw lastError || new Error('Fallo la subida a través del backend');
   },
 
-  // 2. Subir archivo adjunto o captura
+  // 1. Subir vídeo: Primero frontend directo, si falla o se congela -> Fallback Backend
+  async uploadVideo(ticketId: string, videoBlob: Blob): Promise<{ videoUrl: string; storagePath: string }> {
+    const storagePath = `tickets/${ticketId}/evidence_${Date.now()}.webm`;
+    const contentType = videoBlob.type || 'video/webm';
+
+    // 1. Intento directo frontend
+    if (isFirebaseOnline) {
+      try {
+        const videoUrl = await this._uploadDirectToStorage(storagePath, videoBlob, contentType, 7000);
+        return { videoUrl, storagePath };
+      } catch (directErr) {
+        console.warn('Subida directa de vídeo falló o excedió timeout (posible firewall). Conmutando a Backend Proxy...', directErr);
+      }
+    }
+
+    // 2. Fallback a Backend Proxy (evita bloqueos de red corporativa)
+    try {
+      const backendRes = await this._uploadViaBackend(ticketId, videoBlob, `evidence_${Date.now()}.webm`, 'video');
+      return {
+        videoUrl: backendRes.url,
+        storagePath: backendRes.storagePath
+      };
+    } catch (backendErr) {
+      console.error('Fallo definitivo de subida de vídeo tanto en cliente como en backend:', backendErr);
+      throw new Error('No se pudo subir el archivo de vídeo debido a restricciones de red. Por favor, reintenta o contacta a soporte.');
+    }
+  },
+
+  // 2. Subir archivo adjunto o captura: Frontend directo -> Backend Proxy -> Error claro
   async uploadAttachment(ticketId: string, file: File | Blob, customName?: string): Promise<{ url: string; storagePath: string; type: string; size: number; name: string }> {
     const fileName = (file as File).name || customName || `attachment_${Date.now()}`;
     const fileType = file.type || 'application/octet-stream';
     const fileSize = file.size;
+    const cleanFileName = fileName.replace(/\s+/g, '_');
+    const storagePath = `tickets/${ticketId}/attachments/${Date.now()}_${cleanFileName}`;
 
+    // 1. Intento directo frontend
     if (isFirebaseOnline) {
       try {
-        const storagePath = `tickets/${ticketId}/attachments/${Date.now()}_${fileName.replace(/\s+/g, '_')}`;
-        const storageRef = ref(storage, storagePath);
-        const snapshot = await uploadBytes(storageRef, file, { contentType: fileType });
-        const url = await getDownloadURL(snapshot.ref);
+        const url = await this._uploadDirectToStorage(storagePath, file, fileType, 7000);
         return { url, storagePath, type: fileType, size: fileSize, name: fileName };
-      } catch (err) {
-        console.warn('Fallo subida de adjunto a Firebase Storage:', err);
+      } catch (directErr) {
+        console.warn(`Subida directa de adjunto ${fileName} falló/timeout. Conmutando a Backend Proxy...`, directErr);
       }
     }
 
-    // Fallback: si es imagen y menor a 2MB, convertir a Data URL permanente para evitar ERR_FILE_NOT_FOUND al recargar
-    if (fileType.startsWith('image/') && fileSize < 2 * 1024 * 1024) {
-      try {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        return {
-          url: dataUrl,
-          storagePath: `local://tickets/${ticketId}/attachments/${fileName}`,
-          type: fileType,
-          size: fileSize,
-          name: fileName
-        };
-      } catch (_) {}
+    // 2. Fallback a Backend Proxy
+    try {
+      const backendRes = await this._uploadViaBackend(ticketId, file, fileName, 'attachment');
+      return {
+        url: backendRes.url,
+        storagePath: backendRes.storagePath,
+        type: backendRes.type,
+        size: backendRes.size,
+        name: backendRes.name
+      };
+    } catch (backendErr) {
+      console.warn('Fallback backend falló para adjunto:', backendErr);
+
+      // Si es una imagen pequeña (<2MB), guardamos en base64 permanente
+      if (fileType.startsWith('image/') && fileSize < 2 * 1024 * 1024) {
+        try {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          return {
+            url: dataUrl,
+            storagePath: `data://tickets/${ticketId}/attachments/${fileName}`,
+            type: fileType,
+            size: fileSize,
+            name: fileName
+          };
+        } catch (_) {}
+      }
+
+      throw new Error(`No se pudo subir el archivo adjunto "${fileName}" a la nube debido a restricciones de red.`);
     }
-
-    const localUrl = URL.createObjectURL(file);
-    return {
-      url: localUrl,
-      storagePath: `local://tickets/${ticketId}/attachments/${fileName}`,
-      type: fileType,
-      size: fileSize,
-      name: fileName
-    };
   },
-
 
   // 3. Subir pista de audio dictada
   async uploadAudio(ticketId: string, audioBlob: Blob): Promise<{ audioUrl: string; storagePath: string }> {
+    const storagePath = `tickets/${ticketId}/voice_${Date.now()}.webm`;
+    const contentType = audioBlob.type || 'audio/webm';
+
     if (isFirebaseOnline) {
       try {
-        const storagePath = `tickets/${ticketId}/voice_${Date.now()}.webm`;
-        const storageRef = ref(storage, storagePath);
-        const snapshot = await uploadBytes(storageRef, audioBlob, {
-          contentType: audioBlob.type || 'audio/webm'
-        });
-        const audioUrl = await getDownloadURL(snapshot.ref);
+        const audioUrl = await this._uploadDirectToStorage(storagePath, audioBlob, contentType, 7000);
         return { audioUrl, storagePath };
-      } catch (err) {
-        console.warn('Fallo subida de audio a Firebase Storage:', err);
+      } catch (directErr) {
+        console.warn('Subida directa de audio falló/timeout. Conmutando a Backend Proxy...', directErr);
       }
     }
 
-    const localUrl = URL.createObjectURL(audioBlob);
-    return {
-      audioUrl: localUrl,
-      storagePath: `local://tickets/${ticketId}/voice.webm`
-    };
+    try {
+      const backendRes = await this._uploadViaBackend(ticketId, audioBlob, `voice_${Date.now()}.webm`, 'audio');
+      return {
+        audioUrl: backendRes.url,
+        storagePath: backendRes.storagePath
+      };
+    } catch (backendErr) {
+      console.error('Fallo en subida de audio:', backendErr);
+      throw new Error('No se pudo guardar la nota de voz debido a restricciones de red.');
+    }
   },
 
   // 4. Crear Ticket
@@ -1025,6 +1146,23 @@ export const ticketService = {
     window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId } }));
   },
 
+  async getComments(ticketId: string): Promise<TicketComment[]> {
+    if (isFirebaseOnline) {
+      try {
+        const q = query(collection(db, 'tickets', ticketId, 'comments'), orderBy('createdAt', 'asc'));
+        const snapshot = await getDocs(q);
+        const list: TicketComment[] = [];
+        snapshot.forEach(docSnap => {
+          list.push({ ...docSnap.data(), id: docSnap.id } as TicketComment);
+        });
+        return list;
+      } catch (e) {
+        console.warn('Error obteniendo comentarios de Firestore:', e);
+      }
+    }
+    return this.getLocalComments(ticketId);
+  },
+
   subscribeComments(ticketId: string, callback: (comments: TicketComment[]) => void): () => void {
     if (isFirebaseOnline) {
       try {
@@ -1289,3 +1427,5 @@ export const ticketService = {
     }
   }
 };
+
+

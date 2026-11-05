@@ -208,6 +208,7 @@ export function App() {
         onToggleView={setActiveDevView}
         onOpenCreateTicket={() => setIsCreateTicketModalOpen(true)}
         archivedTickets={archivedTickets}
+        allTickets={tickets}
         onSelectTicket={(t) => setSelectedTicket(t)}
       />
 

@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot, Eye, EyeOff } from 'lucide-react';
+import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot, Eye, EyeOff, FileText } from 'lucide-react';
 import { UserManagementModal } from '../admin/UserManagementModal';
 import { ProjectNotificationModal } from '../admin/ProjectNotificationModal';
 import { SystemSettingsModal } from '../admin/SystemSettingsModal';
 import { ArchivedTicketsModal } from '../admin/ArchivedTicketsModal';
 import { McpConnectModal } from '../admin/McpConnectModal';
+import { ReleaseNotesModal } from '../admin/ReleaseNotesModal';
 import { userService } from '../../services/userService';
 import { UserProfile, DEV_ADMIN_EMAIL } from '../../types/user';
 import { UserAvatar } from '../common/UserAvatar';
+import { uniqueCompanyNames } from '../../utils/companyUtils';
 import { APP_VERSION, BUILD_TIME } from '../../config/version';
 import { isUserAuthorizedForEmailer } from '../../types/emailer';
 import { isUserAuthorizedForPeerBalance } from '../../types/peerBalance';
@@ -21,10 +23,18 @@ interface HeaderProps {
   onToggleView: (view: 'kanban' | 'list' | 'emailer' | 'peer-balance') => void;
   onOpenCreateTicket?: () => void;
   archivedTickets?: Ticket[];
+  allTickets?: Ticket[];
   onSelectTicket?: (ticket: Ticket) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpenCreateTicket, archivedTickets = [], onSelectTicket }) => {
+export const Header: React.FC<HeaderProps> = ({ 
+  activeView, 
+  onToggleView, 
+  onOpenCreateTicket, 
+  archivedTickets = [], 
+  allTickets = [],
+  onSelectTicket 
+}) => {
   const {
     currentUser,
     isDev,
@@ -43,6 +53,7 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
   const [isSystemSettingsModalOpen, setIsSystemSettingsModalOpen] = useState(false);
   const [isArchivedModalOpen, setIsArchivedModalOpen] = useState(false);
   const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
+  const [isReleaseNotesModalOpen, setIsReleaseNotesModalOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
   // Escuchar usuarios pendientes si es dev
@@ -414,6 +425,38 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
               </button>
             )}
 
+            {/* Release Notes & PDF Generator para Devs */}
+            {isDev && (
+              <button
+                type="button"
+                onClick={() => setIsReleaseNotesModalOpen(true)}
+                title="Generar Release Notes & PDF para clientes/despliegues"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.45rem 0.85rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  backgroundColor: '#f5f3ff',
+                  color: '#6d28d9',
+                  border: '1px solid #ddd6fe',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = '#ede9fe';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = '#f5f3ff';
+                }}
+              >
+                <FileText size={15} color="#7c3aed" />
+                <span>Release Notes</span>
+              </button>
+            )}
+
             {/* Tickets Archivados (Papelera) para Devs / brain@npr.cl */}
             {isDev && (
               <button
@@ -645,6 +688,16 @@ export const Header: React.FC<HeaderProps> = ({ activeView, onToggleView, onOpen
         isOpen={isMcpModalOpen}
         onClose={() => setIsMcpModalOpen(false)}
       />
+
+      {/* Release Notes & PDF Modal */}
+      {isDev && (
+        <ReleaseNotesModal
+          isOpen={isReleaseNotesModalOpen}
+          onClose={() => setIsReleaseNotesModalOpen(false)}
+          allTickets={allTickets}
+          companies={uniqueCompanyNames(allTickets.map(t => t.companyName))}
+        />
+      )}
     </>
   );
 };

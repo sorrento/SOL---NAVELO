@@ -44,6 +44,7 @@ export async function processTicketWithGemini(params: {
   audioUrl?: string;
   attachments?: Array<{ url: string; type?: string }>;
   knownCompanies?: string[];
+  skipCompanyPrediction?: boolean;
 }): Promise<AIAnalysisResult> {
   // Modelos candidatos compatibles con las nuevas claves de Google Generative AI
   const modelCandidates = [
@@ -102,7 +103,8 @@ export async function processTicketWithGemini(params: {
   const prompt = buildTriagePrompt({
     rawText: params.rawText,
     transcription: params.transcription,
-    knownCompanies: params.knownCompanies
+    knownCompanies: params.knownCompanies,
+    skipCompanyPrediction: params.skipCompanyPrediction
   });
 
   const genAI = new GoogleGenerativeAI(apiKey);
@@ -146,4 +148,119 @@ export async function processTicketWithGemini(params: {
     priority: 'normal'
   };
 }
+
+export interface GenerateReleaseNotesParams {
+  projectName: string;
+  fromVersion: string;
+  toVersion: string;
+  language: string;
+  tickets: Array<{
+    id: string;
+    title: string;
+    category?: string;
+    description?: string;
+    deployVersion?: string;
+  }>;
+}
+
+export interface ReleaseNotesAIResult {
+  summary: string;
+  improvements: string[];
+  bugFixes: string[];
+  otherChanges: string[];
+  markdownFull: string;
+}
+
+export async function generateReleaseNotesWithGemini(
+  params: GenerateReleaseNotesParams
+): Promise<ReleaseNotesAIResult> {
+  const modelCandidates = [
+    configuredModel,
+    'gemini-3.7-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite'
+  ].filter((val, idx, arr) => arr.indexOf(val) === idx);
+
+  const lang = params.language || 'es';
+  const isSpanish = lang.toLowerCase().startsWith('es');
+  const langName = isSpanish ? 'Spanish (Español)' : (lang.toLowerCase().startsWith('en') ? 'English' : lang);
+
+  const ticketsText = params.tickets.map(t => 
+    `- Ticket #${t.id} [${(t.category || 'other').toUpperCase()}]: ${t.title}\n  Version: ${t.deployVersion || 'N/A'}\n  Description: ${t.description ? t.description.slice(0, 300) : ''}`
+  ).join('\n\n');
+
+  const prompt = `You are a software release manager and technical writer.
+Generate comprehensive and executive release notes for the product/project "${params.projectName}".
+Version range: from "${params.fromVersion}" to "${params.toVersion}".
+Target Language: MUST BE ENTIRELY IN ${langName}.
+
+Tickets included in this release range:
+${ticketsText}
+
+INSTRUCTIONS:
+1. "summary": Provide a clear, executive, high-level overview (1-3 paragraphs) summarizing the main achievements, theme, and business/technical value of this release range.
+2. "improvements": Array of key improvements, new features, UI enhancements or optimizations, written clearly and highlighting the user/business benefit. Reference ticket IDs if applicable (e.g. "[#123] ...").
+3. "bugFixes": Array of bugs resolved, stability improvements, or resolved errors, explaining what was fixed clearly. Reference ticket IDs if applicable.
+4. "otherChanges": Array of other technical, configuration, or operational updates (can be empty if none).
+5. "markdownFull": A beautifully formatted, professional Markdown document containing the entire report (Title, Badges/Header info, Executive Summary, New Features & Enhancements, Bug Fixes, and Detailed Ticket Matrix).
+
+OUTPUT FORMAT:
+Respond with a strict raw JSON object with the keys:
+{
+  "summary": "...",
+  "improvements": ["...", "..."],
+  "bugFixes": ["...", "..."],
+  "otherChanges": ["..."],
+  "markdownFull": "..."
+}
+Return ONLY the raw JSON without markdown code blocks.`;
+
+  if (!apiKey) {
+    console.warn('⚠️ GEMINI_API_KEY not set for release notes generation.');
+    return {
+      summary: `Release summary for ${params.projectName} (${params.fromVersion} -> ${params.toVersion}). Total tickets: ${params.tickets.length}.`,
+      improvements: params.tickets.filter(t => t.category === 'feature').map(t => `#${t.id}: ${t.title}`),
+      bugFixes: params.tickets.filter(t => t.category === 'bug').map(t => `#${t.id}: ${t.title}`),
+      otherChanges: params.tickets.filter(t => t.category !== 'feature' && t.category !== 'bug').map(t => `#${t.id}: ${t.title}`),
+      markdownFull: `# Release Notes - ${params.projectName}\n\n**Range:** ${params.fromVersion} to ${params.toVersion}\n\nTotal tickets: ${params.tickets.length}`
+    };
+  }
+
+  const genAI = new GoogleGenerativeAI(apiKey);
+
+  for (const modelName of modelCandidates) {
+    try {
+      console.log(`🧠 [ReleaseNotes] Invoking ${modelName}...`);
+      const model = genAI.getGenerativeModel({ model: modelName });
+      const result = await model.generateContent(prompt);
+      const response = await result.response;
+      const text = response.text() || '';
+
+      const cleanedJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
+      const parsed = JSON.parse(cleanedJson);
+
+      return {
+        summary: parsed.summary || 'Summary generated.',
+        improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
+        bugFixes: Array.isArray(parsed.bugFixes) ? parsed.bugFixes : [],
+        otherChanges: Array.isArray(parsed.otherChanges) ? parsed.otherChanges : [],
+        markdownFull: parsed.markdownFull || ''
+      };
+    } catch (err: any) {
+      console.warn(`⚠️ [ReleaseNotes] Failed with ${modelName}:`, err?.message || err);
+    }
+  }
+
+  // Fallback
+  return {
+    summary: `Release notes for ${params.projectName} spanning versions ${params.fromVersion} to ${params.toVersion}. Including ${params.tickets.length} tickets.`,
+    improvements: params.tickets.filter(t => t.category === 'feature').map(t => `#${t.id}: ${t.title}`),
+    bugFixes: params.tickets.filter(t => t.category === 'bug').map(t => `#${t.id}: ${t.title}`),
+    otherChanges: params.tickets.filter(t => t.category !== 'feature' && t.category !== 'bug').map(t => `#${t.id}: ${t.title}`),
+    markdownFull: `# Release Notes: ${params.projectName}\n\nFrom **${params.fromVersion}** to **${params.toVersion}**`
+  };
+}
+
 

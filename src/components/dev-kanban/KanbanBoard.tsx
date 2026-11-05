@@ -981,6 +981,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                       {colTickets.map((ticket, index) => {
                         const isWaitingDev = isTicketWaitingDev(ticket);
                         const isNotClosed = ticket.status !== 'resuelto' && ticket.status !== 'cerrado';
+                        const isUrgent = ticket.isUserUrgent || ticket.priority === 'urgent';
+
+                        // Borde izquierdo: Urgente (rojo) prima sobre Espera Dev (ámbar)
+                        let borderLeftStyle = '1px solid #e2e8f0';
+                        if (isUrgent && isNotClosed) {
+                          borderLeftStyle = '4px solid #ef4444';
+                        } else if (isWaitingDev && isNotClosed) {
+                          borderLeftStyle = '4px solid #f59e0b';
+                        }
 
                         return (
                           <Draggable key={ticket.id} draggableId={ticket.id} index={index}>
@@ -998,7 +1007,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                     ? '0 10px 15px -3px rgba(0, 0, 0, 0.2)'
                                     : '0 1px 3px rgba(0, 0, 0, 0.05)',
                                   border: '1px solid #e2e8f0',
-                                  borderLeft: isWaitingDev && isNotClosed ? '4px solid #f59e0b' : '1px solid #e2e8f0',
+                                  borderLeft: borderLeftStyle,
                                   cursor: 'grab',
                                   userSelect: 'none',
                                   position: 'relative',
@@ -1009,6 +1018,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                 {/* Top Header: Empresa (protagonista), #id discreto, Badges clave y delete */}
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', gap: '6px' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, overflow: 'hidden' }}>
+                                    {/* Puntito de urgente en kanban */}
+                                    {isUrgent && (
+                                      <span
+                                        title="Ticket Urgente"
+                                        style={{
+                                          width: '8px',
+                                          height: '8px',
+                                          borderRadius: '50%',
+                                          backgroundColor: '#dc2626',
+                                          boxShadow: '0 0 0 2px #fee2e2',
+                                          flexShrink: 0
+                                        }}
+                                      />
+                                    )}
                                     {/* Empresa destacada como protagonista */}
                                     <span style={{
                                       fontSize: '0.8rem',
@@ -1090,20 +1113,46 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                       );
                                     })()}
 
-                                    {/* Prioridad solo si es urgente o alta */}
-                                    {ticket.priority && ticket.priority !== 'normal' && (
-                                      <span style={{
-                                        fontSize: '0.62rem',
-                                        fontWeight: 800,
-                                        padding: '0.08rem 0.32rem',
-                                        borderRadius: '4px',
-                                        textTransform: 'uppercase',
-                                        backgroundColor: ticket.priority === 'urgent' ? '#fee2e2' : '#ffedd5',
-                                        color: ticket.priority === 'urgent' ? '#dc2626' : '#c2410c'
-                                      }}>
-                                        {ticket.priority}
+                                    {/* Prioridad: Distinción entre Urgente (usuario) vs Alta (IA) con puntito sobrio */}
+                                    {isUrgent ? (
+                                      <span
+                                        title="Urgente indicado por el usuario"
+                                        style={{
+                                          fontSize: '0.62rem',
+                                          fontWeight: 800,
+                                          padding: '0.08rem 0.35rem',
+                                          borderRadius: '4px',
+                                          textTransform: 'uppercase',
+                                          backgroundColor: '#fee2e2',
+                                          color: '#dc2626',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '4px'
+                                        }}
+                                      >
+                                        <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#dc2626', display: 'inline-block' }} />
+                                        URGENTE
                                       </span>
-                                    )}
+                                    ) : ticket.priority === 'high' ? (
+                                      <span
+                                        title="Prioridad Alta (clasificada por IA)"
+                                        style={{
+                                          fontSize: '0.62rem',
+                                          fontWeight: 800,
+                                          padding: '0.08rem 0.35rem',
+                                          borderRadius: '4px',
+                                          textTransform: 'uppercase',
+                                          backgroundColor: '#ffedd5',
+                                          color: '#c2410c',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '4px'
+                                        }}
+                                      >
+                                        <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#ea580c', display: 'inline-block' }} />
+                                        ALTA IA
+                                      </span>
+                                    ) : null}
 
                                     {isDev && (
                                       <button

@@ -1,8 +1,10 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
+import { randomUUID } from 'crypto';
+import * as Busboy from 'busboy';
 import { sendEmailNotification } from './resend_service';
-import { processTicketWithGemini } from './gemini_service';
+import { processTicketWithGemini, generateReleaseNotesWithGemini } from './gemini_service';
 
 const app = admin.initializeApp();
 // Database connection to 'ticketator' Firestore database
@@ -140,6 +142,11 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
       console.warn('Could not load companies from Firestore:', errComp);
     }
 
+    // Check if the user already set a project / company explicitly
+    const rawComp = (rawTicket.companyName || '').trim();
+    const isInternalComp = rawComp.toLowerCase() === 'npr' || rawComp.toLowerCase() === 'npr core' || rawComp.toLowerCase() === 'ticketator dev';
+    const hasUserCompany = !!(!isInternalComp && rawComp);
+
     const aiResult = await processTicketWithGemini({
       rawText: rawTicket.rawInputText || rawTicket.description,
       transcription: rawTicket.transcription,
@@ -147,69 +154,76 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
       imageUrl: rawTicket.imageUrl,
       audioUrl: rawTicket.audioUrl,
       attachments: rawTicket.attachments,
-      knownCompanies
+      knownCompanies,
+      skipCompanyPrediction: hasUserCompany
     });
 
     finalTitle = aiResult.title;
     finalDescription = aiResult.description;
     finalCategory = aiResult.category;
-    finalPriority = aiResult.priority;
-    finalTranscription = aiResult.transcription;
-    // Resolve Company / App:
-    // If current rawTicket.companyName is internal ("npr", "npr core", "ticketator dev"), treat it as empty
-    const rawComp = (rawTicket.companyName || '').trim();
-    const isInternalComp = rawComp.toLowerCase() === 'npr' || rawComp.toLowerCase() === 'npr core' || rawComp.toLowerCase() === 'ticketator dev';
-    let resolvedCompany = (!isInternalComp && rawComp) ? rawComp : undefined;
-
-    // 1. If Gemini AI detected a valid company, use it!
-    if (aiResult.companyName && aiResult.companyName.toLowerCase() !== 'unknown') {
-      resolvedCompany = aiResult.companyName;
-      try {
-        const cleanId = resolvedCompany.toLowerCase().replace(/[^a-z0-9]/g, '_');
-        await db.collection('companies').doc(cleanId).set({
-          id: cleanId,
-          name: resolvedCompany,
-          createdAt: new Date().toISOString()
-        }, { merge: true });
-      } catch (_) {}
+    // Si el usuario marcó explícitamente el ticket como urgente, preservar 'urgent'
+    if (rawTicket.isUserUrgent || rawTicket.priority === 'urgent') {
+      finalPriority = 'urgent';
+    } else {
+      finalPriority = aiResult.priority;
     }
+    finalTranscription = aiResult.transcription;
 
-    // 2. Fallback: If company is still undefined and user has an authorId or authorEmail,
-    // find the company used in their most recent ticket that has a valid external company.
-    if (!resolvedCompany) {
-      try {
-        const authorEmail = (rawTicket.authorEmail || '').trim().toLowerCase();
-        const authorId = rawTicket.authorId;
+    // Resolve Company / App:
+    // If the user already fixed a company, respect it and NEVER overwrite or predict.
+    let resolvedCompany: string | undefined = hasUserCompany ? rawComp : undefined;
 
-        let querySnapshot: FirebaseFirestore.QuerySnapshot | null = null;
-        if (authorEmail) {
-          querySnapshot = await db.collection('tickets')
-            .where('authorEmail', '==', authorEmail)
-            .get();
-        } else if (authorId) {
-          querySnapshot = await db.collection('tickets')
-            .where('authorId', '==', authorId)
-            .get();
-        }
+    if (!hasUserCompany) {
+      // 1. If Gemini AI detected a valid company, use it!
+      if (aiResult.companyName && aiResult.companyName.toLowerCase() !== 'unknown') {
+        resolvedCompany = aiResult.companyName;
+        try {
+          const cleanId = resolvedCompany.toLowerCase().replace(/[^a-z0-9]/g, '_');
+          await db.collection('companies').doc(cleanId).set({
+            id: cleanId,
+            name: resolvedCompany,
+            createdAt: new Date().toISOString()
+          }, { merge: true });
+        } catch (_) {}
+      }
 
-        if (querySnapshot && !querySnapshot.empty) {
-          // Sort by createdAt descending in memory (avoid composite index requirement)
-          const validTickets = querySnapshot.docs
-            .map(d => d.data())
-            .filter(t => {
-              if (t.id === ticketId) return false;
-              const c = (t.companyName || '').trim().toLowerCase();
-              return c && c !== 'npr' && c !== 'npr core' && c !== 'ticketator dev';
-            })
-            .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      // 2. Fallback: If company is still undefined and user has an authorId or authorEmail,
+      // find the company used in their most recent ticket that has a valid external company.
+      if (!resolvedCompany) {
+        try {
+          const authorEmail = (rawTicket.authorEmail || '').trim().toLowerCase();
+          const authorId = rawTicket.authorId;
 
-          if (validTickets.length > 0 && validTickets[0].companyName) {
-            resolvedCompany = validTickets[0].companyName.trim();
-            console.log(`ℹ️ [Ticketator] Company fallback resolved from last ticket for ${authorEmail || authorId}: "${resolvedCompany}"`);
+          let querySnapshot: FirebaseFirestore.QuerySnapshot | null = null;
+          if (authorEmail) {
+            querySnapshot = await db.collection('tickets')
+              .where('authorEmail', '==', authorEmail)
+              .get();
+          } else if (authorId) {
+            querySnapshot = await db.collection('tickets')
+              .where('authorId', '==', authorId)
+              .get();
           }
+
+          if (querySnapshot && !querySnapshot.empty) {
+            // Sort by createdAt descending in memory (avoid composite index requirement)
+            const validTickets = querySnapshot.docs
+              .map(d => d.data())
+              .filter(t => {
+                if (t.id === ticketId) return false;
+                const c = (t.companyName || '').trim().toLowerCase();
+                return c && c !== 'npr' && c !== 'npr core' && c !== 'ticketator dev';
+              })
+              .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+            if (validTickets.length > 0 && validTickets[0].companyName) {
+              resolvedCompany = validTickets[0].companyName.trim();
+              console.log(`ℹ️ [Ticketator] Company fallback resolved from last ticket for ${authorEmail || authorId}: "${resolvedCompany}"`);
+            }
+          }
+        } catch (fallbackErr) {
+          console.warn('Could not retrieve fallback company from previous tickets:', fallbackErr);
         }
-      } catch (fallbackErr) {
-        console.warn('Could not retrieve fallback company from previous tickets:', fallbackErr);
       }
     }
 
@@ -241,10 +255,12 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
   const projectCc = await getProjectCcEmails(finalCompanyName);
 
   // Send email via Resend
+  const isUrgentTicket = rawTicket.isUserUrgent || rawTicket.priority === 'urgent' || finalPriority === 'urgent';
+  const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
   const emailPrefix = finalCompanyName ? `[Ticketator | ${finalCompanyName}]` : '[Ticketator]';
   await sendEmailNotification(
     recipients,
-    `${emailPrefix} New Ticket #${ticketId}: ${finalTitle}`,
+    `${alertEmojiPrefix}${emailPrefix} New Ticket #${ticketId}: ${finalTitle}`,
     `
       <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
         <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px;">
@@ -336,6 +352,40 @@ export const ticketator_processTicketHttp = functions.https.onRequest(async (req
   }
 });
 
+// Endpoint para generar Release Notes con IA
+export const ticketator_generateReleaseNotesHttp = functions.https.onRequest(async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    res.status(204).send('');
+    return;
+  }
+
+  try {
+    const { projectName, fromVersion, toVersion, language, tickets } = req.body;
+    if (!projectName || !fromVersion || !toVersion || !Array.isArray(tickets)) {
+      res.status(400).json({ error: 'projectName, fromVersion, toVersion and tickets array are required' });
+      return;
+    }
+
+    console.log(`🚀 [HTTP Request] Generating Release Notes for ${projectName} (${fromVersion} -> ${toVersion}) with ${tickets.length} tickets...`);
+    const result = await generateReleaseNotesWithGemini({
+      projectName,
+      fromVersion,
+      toVersion,
+      language: language || 'es',
+      tickets
+    });
+
+    res.status(200).json({ success: true, ...result });
+  } catch (error: any) {
+    console.error('Error generating release notes via HTTP:', error);
+    res.status(500).json({ error: error?.message || 'Internal error' });
+  }
+});
+
 // Proxy de imagen para permitir copiar imágenes al portapapeles sin restricciones de CORS del bucket
 export const ticketator_getImageProxy = functions.https.onRequest(async (req, res) => {
   res.set('Access-Control-Allow-Origin', '*');
@@ -369,6 +419,114 @@ export const ticketator_getImageProxy = functions.https.onRequest(async (req, re
   } catch (err: any) {
     console.error('Error proxying image:', err);
     res.status(500).send('Failed to proxy image');
+  }
+});
+
+// Endpoint HTTPS de subida segura para redes corporativas (Firebase Cloud Functions)
+export const ticketator_uploadFile = functions.runWith({
+  timeoutSeconds: 120,
+  memory: '512MB'
+}).https.onRequest(async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (req.method === 'OPTIONS') {
+    res.status(204).send('');
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method Not Allowed' });
+    return;
+  }
+
+  try {
+    const busboy = Busboy({ headers: req.headers, limits: { fileSize: 100 * 1024 * 1024 } });
+    const fields: Record<string, string> = {};
+    let fileBuffer: Buffer | null = null;
+    let fileName = '';
+    let fileMime = '';
+
+    busboy.on('field', (fieldname, val) => {
+      fields[fieldname] = val;
+    });
+
+    busboy.on('file', (fieldname, fileStream, info) => {
+      fileName = info.filename;
+      fileMime = info.mimeType;
+      const chunks: Buffer[] = [];
+      fileStream.on('data', (data) => chunks.push(data));
+      fileStream.on('end', () => {
+        fileBuffer = Buffer.concat(chunks);
+      });
+    });
+
+    busboy.on('finish', async () => {
+      try {
+        if (!fileBuffer) {
+          res.status(400).json({ error: 'BadRequest', message: 'No file uploaded' });
+          return;
+        }
+
+        const ticketId = fields.ticketId || 'temp';
+        const uploadType = fields.type || 'attachment';
+        const cleanFileName = (fileName || `file_${Date.now()}`).replace(/\s+/g, '_');
+
+        let storagePath = '';
+        if (uploadType === 'video') {
+          storagePath = `tickets/${ticketId}/evidence_${Date.now()}_${cleanFileName}`;
+        } else if (uploadType === 'audio') {
+          storagePath = `tickets/${ticketId}/voice_${Date.now()}_${cleanFileName}`;
+        } else {
+          storagePath = `tickets/${ticketId}/attachments/${Date.now()}_${cleanFileName}`;
+        }
+
+        const bucket = admin.storage().bucket('ticketator');
+        const fileRef = bucket.file(storagePath);
+        const downloadToken = randomUUID();
+
+        await fileRef.save(fileBuffer, {
+          contentType: fileMime || 'application/octet-stream',
+          resumable: false,
+          metadata: {
+            contentType: fileMime || 'application/octet-stream',
+            metadata: {
+              firebaseStorageDownloadTokens: downloadToken
+            }
+          }
+        });
+
+        const downloadUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(storagePath)}?alt=media&token=${downloadToken}`;
+
+        res.status(200).json({
+          success: true,
+          url: downloadUrl,
+          storagePath,
+          name: fileName || cleanFileName,
+          size: fileBuffer.length,
+          type: fileMime || 'application/octet-stream'
+        });
+      } catch (err: any) {
+        console.error('Error saving file in Cloud Function:', err);
+        res.status(500).json({ error: 'UploadError', message: err.message });
+      }
+    });
+
+    busboy.on('error', (err: any) => {
+      console.error('Busboy parsing error:', err);
+      res.status(500).json({ error: 'UploadError', message: err.message });
+    });
+
+    // En Cloud Functions v1, req.rawBody contiene el buffer del body
+    if ((req as any).rawBody) {
+      busboy.end((req as any).rawBody);
+    } else {
+      req.pipe(busboy);
+    }
+  } catch (err: any) {
+    console.error('General error handling upload:', err);
+    res.status(500).json({ error: 'InternalError', message: err.message });
   }
 });
 
@@ -429,10 +587,12 @@ export const ticketator_onTicketUpdated = functions
 
       const projectCc = await getProjectCcEmails(after.companyName);
 
+      const isUrgentTicket = after.isUserUrgent || after.priority === 'urgent';
+      const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
       const emailPrefix = after.companyName ? `[Ticketator | ${after.companyName}]` : '[Ticketator]';
       await sendEmailNotification(
         recipients,
-        `${emailPrefix} Ticket #${ticketId} Status: ${formatStatusName(before.status)} -> ${formatStatusName(after.status)}`,
+        `${alertEmojiPrefix}${emailPrefix} Ticket #${ticketId} Status: ${formatStatusName(before.status)} -> ${formatStatusName(after.status)}`,
         `
           <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
             <div style="border-bottom: 2px solid #7c3aed; padding-bottom: 12px; margin-bottom: 16px;">
@@ -523,10 +683,12 @@ export const ticketator_onCommentCreated = functions
       return;
     }
 
+    const isUrgentTicket = ticket.isUserUrgent || ticket.priority === 'urgent';
+    const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
     const emailPrefix = ticket.companyName ? `[Ticketator | ${ticket.companyName}]` : '[Ticketator]';
     const subject = hasStatusChange
-      ? `${emailPrefix} [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
-      : `${emailPrefix} New comment on #${ticketId}: ${ticket.title || ''}`;
+      ? `${alertEmojiPrefix}${emailPrefix} [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
+      : `${alertEmojiPrefix}${emailPrefix} New comment on #${ticketId}: ${ticket.title || ''}`;
 
     const projectCc = await getProjectCcEmails(ticket.companyName);
 

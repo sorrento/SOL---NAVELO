@@ -24,5 +24,6 @@ if (!admin.apps.length) {
 // Conectar a la base de datos 'ticketator' (idéntico al frontend)
 export const db = getFirestore(app, 'ticketator');
 export const auth = admin.auth(app);
+export const storage = admin.storage(app);
 export default admin;
 

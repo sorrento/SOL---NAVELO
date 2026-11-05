@@ -34,7 +34,7 @@ import { emailService } from '../../services/emailService';
 import { Ticket } from '../../types/ticket';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 import { renderStatusIcon } from '../../utils/statusIcons';
-import { getFileTypeInfo, downloadFileCleanly } from '../../utils/fileUtils';
+import { getFileTypeInfo, downloadFileCleanly, copyImageToClipboard } from '../../utils/fileUtils';
 import { formatMarkdownArrows } from '../../utils/markdownUtils';
 
 interface CommentSectionProps {
@@ -57,11 +57,33 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
   const [copiedCommentId, setCopiedCommentId] = useState<string | null>(null);
+  const [copiedImageKey, setCopiedImageKey] = useState<string | null>(null);
   const [silentNotify, setSilentNotify] = useState(false);
+  const [isEditorExpanded, setIsEditorExpanded] = useState(false);
 
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const expandedCommentsEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const expandedTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-ajustar altura del textarea en línea
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      const scrollHeight = textareaRef.current.scrollHeight;
+      textareaRef.current.style.height = `${Math.min(Math.max(scrollHeight, 72), 240)}px`;
+    }
+  }, [content]);
+
+  // Focus en el editor expandido al abrirse
+  useEffect(() => {
+    if (isEditorExpanded) {
+      setTimeout(() => {
+        expandedTextareaRef.current?.focus();
+      }, 50);
+    }
+  }, [isEditorExpanded]);
 
   // Auto-scroll al último comentario de entrada o al añadir uno nuevo
   useEffect(() => {
@@ -164,8 +186,26 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
       .filter(a => a.type.startsWith('image/'))
       .map(a => ({ url: a.url, name: a.name, size: a.size }));
     
+    const clickedAtt = commentAttachments[clickedIndex];
+    const targetIdx = clickedAtt
+      ? images.findIndex(img => img.url === clickedAtt.url)
+      : 0;
+
     setLightboxImages(images);
-    setActiveImageIndex(clickedIndex);
+    setActiveImageIndex(targetIdx >= 0 ? targetIdx : 0);
+  };
+
+  const handleCopyImage = async (e: React.MouseEvent, key: string, imageUrl: string) => {
+    e.stopPropagation();
+    try {
+      await copyImageToClipboard(imageUrl);
+      setCopiedImageKey(key);
+      toast.success('¡Imagen copiada al portapapeles! Ya puedes pegarla (Ctrl+V)');
+      setTimeout(() => setCopiedImageKey(null), 2000);
+    } catch (err: any) {
+      console.error('Error al copiar imagen al portapapeles:', err);
+      toast.error('No se pudo copiar la imagen: ' + (err?.message || 'Error de portapapeles'));
+    }
   };
 
   const handleSend = async (e?: React.FormEvent | React.KeyboardEvent) => {
@@ -463,6 +503,8 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                       {cmt.attachments.map((att, attIdx) => {
                         const isImage = att.type.startsWith('image/');
                         if (isImage) {
+                          const itemKey = `${cmt.id || 'cmt'}_${att.id || attIdx}`;
+                          const isCopied = copiedImageKey === itemKey;
                           return (
                             <div
                               key={att.id || attIdx}
@@ -484,20 +526,51 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                                 alt={att.name}
                                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                               />
-                              <div style={{
-                                position: 'absolute',
-                                inset: 0,
-                                backgroundColor: 'rgba(0,0,0,0.25)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                opacity: 0,
-                                transition: 'opacity 0.15s'
-                              }}
-                              onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
-                              onMouseLeave={(e) => (e.currentTarget.style.opacity = '0')}
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  inset: 0,
+                                  backgroundColor: 'rgba(0,0,0,0.3)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  justifyContent: 'space-between',
+                                  padding: '4px',
+                                  opacity: 0,
+                                  transition: 'opacity 0.15s'
+                                }}
+                                onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
+                                onMouseLeave={(e) => (e.currentTarget.style.opacity = '0')}
                               >
-                                <ZoomIn size={14} color="#ffffff" />
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '4px' }}>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleCopyImage(e, itemKey, att.url)}
+                                    title="Copiar imagen al portapapeles"
+                                    style={{
+                                      backgroundColor: isCopied ? 'rgba(34, 197, 94, 0.9)' : 'rgba(255, 255, 255, 0.25)',
+                                      color: 'white',
+                                      border: 'none',
+                                      padding: '3px',
+                                      borderRadius: '4px',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      cursor: 'pointer',
+                                      transition: 'background-color 0.15s'
+                                    }}
+                                    onMouseEnter={(e) => {
+                                      if (!isCopied) e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.45)';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                      if (!isCopied) e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)';
+                                    }}
+                                  >
+                                    {isCopied ? <Check size={12} /> : <Copy size={12} />}
+                                  </button>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', paddingBottom: '2px' }}>
+                                  <ZoomIn size={14} color="#ffffff" />
+                                </div>
                               </div>
                             </div>
                           );
@@ -666,6 +739,35 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               <Paperclip size={13} />
               <span>Adjuntar{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ''}</span>
             </button>
+
+            {/* Expand Editor Button */}
+            <button
+              type="button"
+              onClick={() => setIsEditorExpanded(true)}
+              title="Expandir área de redacción a vista amplia"
+              style={{
+                background: 'none',
+                border: '1px solid var(--border)',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                padding: '4px 6px',
+                color: 'var(--text-muted)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transition: 'all 0.15s ease'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = 'var(--primary)';
+                e.currentTarget.style.backgroundColor = '#f1f5f9';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = 'var(--text-muted)';
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              <Maximize2 size={13} />
+            </button>
           </div>
 
           {/* Quick status change dropdown with comment */}
@@ -738,6 +840,8 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
         {isPreview ? (
           <div style={{
             minHeight: '80px',
+            maxHeight: '240px',
+            overflowY: 'auto',
             padding: '0.75rem',
             backgroundColor: '#f8fafc',
             border: '1px solid var(--border)',
@@ -752,13 +856,23 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           </div>
         ) : (
           <textarea
+            ref={textareaRef}
             className="form-textarea"
             rows={3}
             placeholder="Escribe un comentario, resolución o respuesta... (Arrastra archivos o pega con Ctrl+V)"
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => {
+              setContent(e.target.value);
+            }}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
+            style={{
+              resize: 'none',
+              overflowY: 'auto',
+              minHeight: '72px',
+              maxHeight: '240px',
+              transition: 'border-color 0.15s ease'
+            }}
           />
         )}
 
@@ -1185,6 +1299,8 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                           {cmt.attachments.map((att, attIdx) => {
                             const isImage = att.type.startsWith('image/');
                             if (isImage) {
+                              const itemKey = `exp_${cmt.id || 'cmt'}_${att.id || attIdx}`;
+                              const isCopied = copiedImageKey === itemKey;
                               return (
                                 <div
                                   key={att.id || attIdx}
@@ -1206,6 +1322,52 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                                     alt={att.name}
                                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                   />
+                                  <div
+                                    style={{
+                                      position: 'absolute',
+                                      inset: 0,
+                                      backgroundColor: 'rgba(0,0,0,0.3)',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      justifyContent: 'space-between',
+                                      padding: '5px',
+                                      opacity: 0,
+                                      transition: 'opacity 0.15s'
+                                    }}
+                                    onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
+                                    onMouseLeave={(e) => (e.currentTarget.style.opacity = '0')}
+                                  >
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '4px' }}>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => handleCopyImage(e, itemKey, att.url)}
+                                        title="Copiar imagen al portapapeles"
+                                        style={{
+                                          backgroundColor: isCopied ? 'rgba(34, 197, 94, 0.9)' : 'rgba(255, 255, 255, 0.25)',
+                                          color: 'white',
+                                          border: 'none',
+                                          padding: '4px',
+                                          borderRadius: '4px',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: 'pointer',
+                                          transition: 'background-color 0.15s'
+                                        }}
+                                        onMouseEnter={(e) => {
+                                          if (!isCopied) e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.45)';
+                                        }}
+                                        onMouseLeave={(e) => {
+                                          if (!isCopied) e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)';
+                                        }}
+                                      >
+                                        {isCopied ? <Check size={13} /> : <Copy size={13} />}
+                                      </button>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', paddingBottom: '3px' }}>
+                                      <ZoomIn size={16} color="#ffffff" />
+                                    </div>
+                                  </div>
                                 </div>
                               );
                             }
@@ -1267,6 +1429,387 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               >
                 Volver
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal Grande para Redactar Comentario Extenso */}
+      {isEditorExpanded && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '1.5rem'
+          }}
+          onClick={() => setIsEditorExpanded(false)}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '14px',
+              maxWidth: '960px',
+              width: '100%',
+              height: '88vh',
+              maxHeight: '920px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              border: '1px solid #cbd5e1',
+              position: 'relative'
+            }}
+          >
+            {/* Drag & Drop Visual Overlay en modo expandido */}
+            {isDraggingOver && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  backgroundColor: 'rgba(238, 242, 255, 0.94)',
+                  border: '2px dashed #6366f1',
+                  borderRadius: '14px',
+                  zIndex: 50,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  color: '#4f46e5',
+                  pointerEvents: 'none'
+                }}
+              >
+                <Paperclip size={36} style={{ animation: 'bounce 1s infinite' }} />
+                <span style={{ fontSize: '1rem', fontWeight: 700 }}>
+                  Suelta los archivos aquí para adjuntarlos al comentario
+                </span>
+                <span style={{ fontSize: '0.8rem', color: '#6366f1', opacity: 0.85 }}>
+                  Imágenes, documentos, hojas de cálculo o archivos de registro
+                </span>
+              </div>
+            )}
+
+            {/* Header del Editor Expandido */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '1rem 1.5rem',
+              borderBottom: '1px solid #e2e8f0',
+              backgroundColor: '#f8fafc'
+            }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <MessageSquare size={18} color="var(--primary)" />
+                  <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
+                    Redactar Comentario / Respuesta Amplia
+                  </h3>
+                  <span style={{ color: '#94a3b8', fontSize: '0.8rem', fontFamily: 'monospace' }}>
+                    #{ticket.id}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontWeight: 600, color: '#94a3b8', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>Ticket:</span>
+                  <span style={{ maxWidth: '650px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500, color: '#475569' }}>
+                    {ticket.title}
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsPreview(prev => !prev)}
+                  style={{
+                    backgroundColor: isPreview ? '#e0f2fe' : '#ffffff',
+                    color: isPreview ? 'var(--primary)' : '#475569',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    padding: '5px 10px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {isPreview ? <Edit3 size={13} /> : <Eye size={13} />}
+                  <span>{isPreview ? 'Editar' : 'Previsualizar'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsEditorExpanded(false)}
+                  title="Minimizar (conserva el texto escrito)"
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    color: '#475569',
+                    padding: '5px 10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600
+                  }}
+                >
+                  <Minimize2 size={14} />
+                  <span>Minimizar</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Barra de opciones de estado y archivos en editor expandido */}
+            <div style={{
+              padding: '0.65rem 1.5rem',
+              backgroundColor: '#f1f5f9',
+              borderBottom: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.6rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  style={{
+                    background: selectedFiles.length > 0 ? '#f0fdf4' : '#ffffff',
+                    border: selectedFiles.length > 0 ? '1px solid #86efac' : '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    padding: '4px 10px',
+                    color: selectedFiles.length > 0 ? '#16a34a' : '#475569',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600
+                  }}
+                >
+                  <Paperclip size={13} />
+                  <span>Adjuntar archivos{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMdModal(true)}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: '#64748b',
+                    padding: '4px 8px'
+                  }}
+                >
+                  Guía MD
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                  Cambiar estado a:
+                </span>
+                <select
+                  value={selectedStatus}
+                  onChange={(e) => setSelectedStatus(e.target.value as TicketStatus | 'keep')}
+                  style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                    backgroundColor: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#f5f3ff' : '#ffffff',
+                    color: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#6d28d9' : '#1e293b',
+                    cursor: 'pointer',
+                    outline: 'none'
+                  }}
+                >
+                  <option value="keep">Mantener ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
+                  <option value="abierto">Abierto (Open)</option>
+                  {isDev && <option value="en_revision">En Revisión (In Review)</option>}
+                  {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
+                  {isDev && <option value="pendiente_despliegue">Pendiente Despliegue (Ready to Deploy)</option>}
+                  {isDev && <option value="validar_usuario">Validar Usuario (User Validation)</option>}
+                  <option value="resuelto">Resuelto (Resolved)</option>
+                  {isDev && <option value="cerrado">Cerrado (Closed)</option>}
+                </select>
+              </div>
+            </div>
+
+            {/* Archivos seleccionados chips */}
+            {selectedFiles.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', padding: '0.5rem 1.5rem', backgroundColor: '#f8fafc', borderBottom: '1px dashed #cbd5e1' }}>
+                {selectedFiles.map((f, i) => (
+                  <span
+                    key={i}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      fontSize: '0.72rem',
+                      color: '#334155'
+                    }}
+                  >
+                    {f.type.startsWith('image/') ? <ImageIcon size={12} color="#0284c7" /> : <FileText size={12} color="#64748b" />}
+                    <span style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {f.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFile(i)}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: '1px', display: 'flex', alignItems: 'center' }}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Cuerpo del Editor Expandido */}
+            <div style={{ flex: 1, padding: '1.25rem 1.5rem', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+              {isPreview ? (
+                <div style={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  padding: '1.25rem',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  fontSize: '0.92rem',
+                  lineHeight: '1.6'
+                }} className="markdown-body">
+                  {content.trim() ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{formatMarkdownArrows(content)}</ReactMarkdown>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)' }}>Escribe algo para ver la previsualización...</span>
+                  )}
+                </div>
+              ) : (
+                <textarea
+                  ref={expandedTextareaRef}
+                  placeholder="Escribe aquí tu comentario, respuesta técnica o solución... (Soporta Markdown, arrastrar archivos o pegar imágenes con Ctrl+V)"
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSend(e);
+                      setIsEditorExpanded(false);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setIsEditorExpanded(false);
+                    }
+                  }}
+                  onPaste={handlePaste}
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                  style={{
+                    flex: 1,
+                    width: '100%',
+                    padding: '1rem',
+                    fontSize: '0.95rem',
+                    fontFamily: 'inherit',
+                    lineHeight: '1.6',
+                    border: '1.5px solid #cbd5e1',
+                    borderRadius: '8px',
+                    outline: 'none',
+                    resize: 'none',
+                    backgroundColor: '#ffffff',
+                    color: '#0f172a'
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Footer de acción del Editor Expandido */}
+            <div style={{
+              padding: '0.85rem 1.5rem',
+              backgroundColor: '#ffffff',
+              borderTop: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem'
+            }}>
+              <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                Tip: Presiona <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 5px' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 5px' }}>Enter</kbd> para enviar directamente.
+              </span>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <label
+                  title="Si está marcado, se guardará el comentario o cambio de estado sin enviar notificación por email"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '0.75rem',
+                    color: silentNotify ? '#d97706' : '#64748b',
+                    fontWeight: silentNotify ? 700 : 500,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    padding: '4px 8px',
+                    borderRadius: '5px',
+                    backgroundColor: silentNotify ? '#fffbeb' : 'transparent',
+                    border: silentNotify ? '1px solid #fde68a' : '1px solid transparent'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={silentNotify}
+                    onChange={(e) => setSilentNotify(e.target.checked)}
+                    style={{ cursor: 'pointer', accentColor: '#d97706' }}
+                  />
+                  <BellOff size={13} color={silentNotify ? '#d97706' : '#94a3b8'} />
+                  <span>No avisar (sin email)</span>
+                </label>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setIsEditorExpanded(false)}
+                  style={{ fontSize: '0.85rem', padding: '0.45rem 1rem' }}
+                >
+                  Cerrar
+                </button>
+
+                <button
+                  type="button"
+                  disabled={(!content.trim() && selectedFiles.length === 0) || submitting}
+                  onClick={async (e) => {
+                    await handleSend(e);
+                    setIsEditorExpanded(false);
+                  }}
+                  className="btn btn-primary"
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', padding: '0.45rem 1.25rem' }}
+                >
+                  <Send size={14} />
+                  {submitting ? 'Enviando...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Enviar y Cambiar Estado' : 'Comentar'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -159,7 +159,8 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
     });
 
     finalTitle = aiResult.title;
-    finalDescription = aiResult.description;
+    // Preservar la descripción original del usuario (rawInputText / transcription / description)
+    finalDescription = rawTicket.rawInputText || rawTicket.transcription || rawTicket.description || '';
     finalCategory = aiResult.category;
     // Si el usuario marcó explícitamente el ticket como urgente, preservar 'urgent'
     if (rawTicket.isUserUrgent || rawTicket.priority === 'urgent') {
@@ -280,8 +281,8 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
         <p style="margin: 6px 0;"><strong>Priority:</strong> <span style="font-weight: bold; color: ${finalPriority === 'urgent' ? '#dc2626' : finalPriority === 'high' ? '#ea580c' : '#2563eb'}">${formatPriorityName(finalPriority)}</span></p>
         <p style="margin: 6px 0;"><strong>Category:</strong> ${formatCategoryName(finalCategory)}</p>
         
-        <h4 style="margin: 16px 0 6px 0; color: #334155;">AI-Generated Summary & Description:</h4>
-        <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #0284c7; border-radius: 4px; margin: 8px 0; line-height: 1.5; color: #1e293b;">
+        <h4 style="margin: 16px 0 6px 0; color: #334155;">Ticket Description / User Note:</h4>
+        <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #0284c7; border-radius: 4px; margin: 8px 0; line-height: 1.5; color: #1e293b; white-space: pre-wrap;">
           ${finalDescription}
         </div>
 

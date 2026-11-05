@@ -3,6 +3,8 @@ desplegar api y mcp en cloud run
 npm run deploy:cloudrun
 ```
 
+.\deploy.ps1 -OnlyFunctions
+
 🌐 Endpoints Públicos de Producción
 1. Ticketator API (Cloud Run)
 URL Base: https://ticketator-api-zlkwvwa5la-uc.a.run.app

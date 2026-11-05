@@ -41,12 +41,11 @@ ${companyDetectionInstruction}
 
 TASK:
 Generate a strict JSON object with the following keys:
-1. "title": A technical, clear, concise, professional title (max 10 words) accurately summarizing the issue in English.
-2. "description": A detailed, structured, professional Markdown description in English (steps to reproduce deduced, observed symptom, impact).
-3. "transcription": The clean, grammatically corrected transcription of what the user dictated (if voice audio was provided).
-4. "companyName": Name of the deduced company or app (${params.skipCompanyPrediction ? 'MUST BE null' : 'string or null'}).
-5. "category": Classify strictly into one of: "bug", "feature", "support".
-6. "priority": Classify strictly into one of: "normal", "high", "urgent" (use urgent if blocking billing, production, or checkout; high for major issues; normal for general items).
+1. "title": A technical, clear, concise, professional title (max 10 words) accurately summarizing the issue. It MUST be written in the exact same language as the user input/transcription (e.g. Spanish if the user writes/dictates in Spanish).
+2. "transcription": The clean, grammatically corrected transcription of what the user dictated (if voice audio was provided).
+3. "companyName": Name of the deduced company or app (${params.skipCompanyPrediction ? 'MUST BE null' : 'string or null'}).
+4. "category": Classify strictly into one of: "bug", "feature", "support".
+5. "priority": Classify strictly into one of: "normal", "high", "urgent" (use urgent if blocking billing, production, or checkout; high for major issues; normal for general items).
 
 Return ONLY the raw JSON object without markdown code fences or additional commentary.`;
 }

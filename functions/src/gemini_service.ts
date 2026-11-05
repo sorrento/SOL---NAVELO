@@ -6,7 +6,7 @@ const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 export interface AIAnalysisResult {
   title: string;
-  description: string;
+  description?: string;
   transcription?: string;
   companyName?: string;
   category: 'bug' | 'feature' | 'support';
@@ -129,7 +129,7 @@ export async function processTicketWithGemini(params: {
       console.log(`✅ Success with ${modelName}: "${parsed.title}" [${parsed.priority}] (Company: ${deducedCompany || 'Not detected'})`);
       return {
         title: parsed.title || 'Reported Issue',
-        description: parsed.description || params.rawText || 'No additional description provided.',
+        description: params.rawText || '',
         transcription: parsed.transcription || params.transcription || params.rawText || '',
         companyName: deducedCompany,
         category: ['bug', 'feature', 'support'].includes(parsed.category) ? parsed.category : 'bug',

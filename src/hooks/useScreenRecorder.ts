@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import fixWebmDuration from 'fix-webm-duration';
 import { extractKeyFrameFromVideo } from '../utils/videoFrameExtractor';
 import { systemSettingsService } from '../services/systemSettingsService';
 import { DEFAULT_SYSTEM_SETTINGS } from '../types/systemConfig';
@@ -276,18 +277,32 @@ export function useScreenRecorder() {
           micStreamRef.current = null;
         }
 
-        const fullBlob = new Blob(chunksRef.current, { type: mimeType });
-        const finalDuration = (Date.now() - startTimeRef.current) / 1000;
-        const videoUrl = URL.createObjectURL(fullBlob);
+        const rawBlob = new Blob(chunksRef.current, { type: mimeType });
+        const durationMs = Date.now() - startTimeRef.current;
+        const finalDuration = durationMs / 1000;
+
+        let fixedBlob = rawBlob;
+        try {
+          // Si el contenedor es WebM, inyectamos la duración exacta en las cabeceras EBML
+          // para evitar que la barra de reproducción retroceda o muestre Infinity/duración errónea.
+          if (mimeType.includes('webm')) {
+            fixedBlob = await fixWebmDuration(rawBlob, durationMs, { logger: false });
+          }
+        } catch (fixErr) {
+          console.warn('No se pudo inyectar la duración en los metadatos WebM:', fixErr);
+          fixedBlob = rawBlob;
+        }
+
+        const videoUrl = URL.createObjectURL(fixedBlob);
 
         // Extraer frame clave del vídeo (al segundo ~2.5 o mitad del clip)
-        const frameData = await extractKeyFrameFromVideo(fullBlob, 2.5);
+        const frameData = await extractKeyFrameFromVideo(fixedBlob, 2.5);
 
         const maxSec = maxDurationRef.current;
         const result: RecorderResult = {
-          blob: fullBlob,
+          blob: fixedBlob,
           duration: Math.min(maxSec, finalDuration),
-          size: fullBlob.size,
+          size: fixedBlob.size,
           url: videoUrl,
           transcription: speechTranscriptRef.current.trim() || undefined,
           thumbnailBlob: frameData?.blob,

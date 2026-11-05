@@ -1082,6 +1082,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   <video
                     src={ticket.videoUrl}
                     controls
+                    preload="metadata"
                     style={{ width: '100%', maxHeight: '220px', backgroundColor: '#0f172a', borderRadius: '8px' }}
                   />
                 </div>

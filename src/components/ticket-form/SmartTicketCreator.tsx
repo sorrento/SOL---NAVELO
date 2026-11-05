@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, ChevronDown, Check, AlertTriangle } from 'lucide-react';
+import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, ChevronDown, Check, AlertTriangle, Maximize2, Minimize2, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
@@ -153,14 +153,35 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const [voiceSeconds, setVoiceSeconds] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [isDescriptionModalOpen, setIsDescriptionModalOpen] = useState(false);
 
   const screenFileInputRef = useRef<HTMLInputElement | null>(null);
   const noteFileInputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const modalTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceTimerRef = useRef<number | null>(null);
   const recognitionRef = useRef<any>(null);
+
+  // Auto-ajustar altura del textarea de nota
+  useEffect(() => {
+    if (noteTextareaRef.current) {
+      noteTextareaRef.current.style.height = 'auto';
+      const scrollHeight = noteTextareaRef.current.scrollHeight;
+      noteTextareaRef.current.style.height = `${Math.min(Math.max(scrollHeight, 80), 320)}px`;
+    }
+  }, [inputText]);
+
+  // Focus en el textarea de la modal al abrirse
+  useEffect(() => {
+    if (isDescriptionModalOpen) {
+      setTimeout(() => {
+        modalTextareaRef.current?.focus();
+      }, 50);
+    }
+  }, [isDescriptionModalOpen]);
 
   // Browser Voice Dictation Support (Web Speech API)
   useEffect(() => {
@@ -1398,11 +1419,23 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
           {/* Text Area */}
           <div style={{ position: 'relative' }}>
             <textarea
+              ref={noteTextareaRef}
               className="form-textarea"
               rows={3}
               placeholder="Describe what is happening or use the voice dictation above. AI will infer the title, category, and priority..."
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
+              onPaste={(e) => {
+                if (e.clipboardData) {
+                  const pastedText = e.clipboardData.getData('text');
+                  if (pastedText) {
+                    const lineCount = (pastedText.match(/\n/g) || []).length + 1;
+                    if (pastedText.length > 500 || lineCount > 6) {
+                      setIsDescriptionModalOpen(true);
+                    }
+                  }
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
@@ -1411,18 +1444,15 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                   }
                 }
               }}
-              style={{ width: '100%', resize: 'vertical', minHeight: '80px', paddingRight: '2rem' }}
+              style={{ width: '100%', resize: 'none', minHeight: '80px', maxHeight: '320px', overflowY: 'auto', paddingRight: '4.5rem' }}
             />
 
-            {inputText && (
+            <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <button
                 type="button"
-                onClick={() => setInputText('')}
-                title="Clear text"
+                onClick={() => setIsDescriptionModalOpen(true)}
+                title="Expandir a pantalla completa"
                 style={{
-                  position: 'absolute',
-                  top: '8px',
-                  right: '8px',
                   background: 'none',
                   border: 'none',
                   color: '#94a3b8',
@@ -1434,12 +1464,36 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                   justifyContent: 'center',
                   transition: 'color 0.15s'
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+                onMouseEnter={(e) => (e.currentTarget.style.color = '#0284c7')}
                 onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
               >
-                <Trash2 size={14} />
+                <Maximize2 size={15} />
               </button>
-            )}
+
+              {inputText && (
+                <button
+                  type="button"
+                  onClick={() => setInputText('')}
+                  title="Clear text"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#94a3b8',
+                    cursor: 'pointer',
+                    padding: '4px',
+                    borderRadius: '4px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'color 0.15s'
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-0.35rem', marginBottom: '0.1rem' }}>
@@ -1486,6 +1540,148 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
           onClose={() => setActiveImageIndex(null)}
           onNavigate={(newIdx) => setActiveImageIndex(newIdx)}
         />
+      )}
+
+      {/* Modal Grande para Redacción Amplia de la Descripción */}
+      {isDescriptionModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '1.5rem'
+          }}
+          onClick={() => setIsDescriptionModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '920px',
+              height: '85vh',
+              maxHeight: '820px',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              border: '1px solid #cbd5e1',
+              overflow: 'hidden'
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                padding: '1rem 1.5rem',
+                borderBottom: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                backgroundColor: '#f8fafc'
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Sparkles size={18} color="#0284c7" />
+                  Descripción detallada del ticket
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                  Pega o edita cómodamente textos largos, registros o instrucciones paso a paso.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsDescriptionModalOpen(false)}
+                  title="Minimizar (conserva el texto escrito)"
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    color: '#475569',
+                    padding: '6px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <Minimize2 size={14} />
+                  <span>Minimizar</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ flex: 1, padding: '1.25rem 1.5rem', display: 'flex', flexDirection: 'column' }}>
+              <textarea
+                ref={modalTextareaRef}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsDescriptionModalOpen(false);
+                  }
+                }}
+                placeholder="Describe qué está ocurriendo, pega trazas de error, registros o detalles adicionales..."
+                style={{
+                  flex: 1,
+                  width: '100%',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '10px',
+                  padding: '1rem',
+                  fontSize: '0.95rem',
+                  lineHeight: '1.5',
+                  fontFamily: 'inherit',
+                  color: '#1e293b',
+                  resize: 'none',
+                  outline: 'none',
+                  boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.05)'
+                }}
+              />
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              style={{
+                padding: '0.9rem 1.5rem',
+                borderTop: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                backgroundColor: '#f8fafc'
+              }}
+            >
+              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                Pulsa <kbd style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 5px' }}>Esc</kbd> para minimizar
+              </span>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setIsDescriptionModalOpen(false)}
+                style={{
+                  fontSize: '0.85rem',
+                  padding: '0.5rem 1.25rem',
+                  fontWeight: 600,
+                  backgroundColor: '#0284c7'
+                }}
+              >
+                Listo, guardar en formulario
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

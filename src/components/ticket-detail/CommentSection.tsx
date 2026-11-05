@@ -72,7 +72,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
       const scrollHeight = textareaRef.current.scrollHeight;
-      textareaRef.current.style.height = `${Math.min(Math.max(scrollHeight, 72), 240)}px`;
+      textareaRef.current.style.height = `${Math.min(Math.max(scrollHeight, 72), 320)}px`;
     }
   }, [content]);
 
@@ -140,10 +140,20 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
     }
   };
 
-  // Handle image paste from clipboard
+  // Handle image and text paste from clipboard
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (e.clipboardData && e.clipboardData.files.length > 0) {
       addFiles(e.clipboardData.files);
+    }
+    // Auto-expand to large modal if pasted text is long (>500 chars or >6 lines)
+    if (e.clipboardData) {
+      const pastedText = e.clipboardData.getData('text');
+      if (pastedText) {
+        const lineCount = (pastedText.match(/\n/g) || []).length + 1;
+        if (pastedText.length > 500 || lineCount > 6) {
+          setIsEditorExpanded(true);
+        }
+      }
     }
   };
 
@@ -870,7 +880,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               resize: 'none',
               overflowY: 'auto',
               minHeight: '72px',
-              maxHeight: '240px',
+              maxHeight: '320px',
               transition: 'border-color 0.15s ease'
             }}
           />

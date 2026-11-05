@@ -27,13 +27,13 @@ interface HeaderProps {
   onSelectTicket?: (ticket: Ticket) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ 
-  activeView, 
-  onToggleView, 
-  onOpenCreateTicket, 
-  archivedTickets = [], 
+export const Header: React.FC<HeaderProps> = ({
+  activeView,
+  onToggleView,
+  onOpenCreateTicket,
+  archivedTickets = [],
   allTickets = [],
-  onSelectTicket 
+  onSelectTicket
 }) => {
   const {
     currentUser,
@@ -199,461 +199,471 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Header Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-            {/* View Switcher for Dev / Authorized Emailer / Authorized Peer Balance */}
-            {(isDev || canAccessEmailer || canAccessPeerBalance) && (
-              <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
-                {isDev && (
-                  <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
+              {/* View Switcher for Dev / Authorized Emailer / Authorized Peer Balance */}
+              {(isDev || canAccessEmailer || canAccessPeerBalance) && (
+                <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
+                  {isDev && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onToggleView('kanban')}
+                        title="Vista Tablero Kanban"
+                        aria-label="Vista Tablero Kanban"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '0.45rem',
+                          border: 'none',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          backgroundColor: activeView === 'kanban' ? 'white' : 'transparent',
+                          color: activeView === 'kanban' ? 'var(--primary)' : 'var(--text-muted)',
+                          boxShadow: activeView === 'kanban' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                        }}
+                      >
+                        <LayoutDashboard size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleView('list')}
+                        title="Vista Listado de Tickets"
+                        aria-label="Vista Listado de Tickets"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '0.45rem',
+                          border: 'none',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          backgroundColor: activeView === 'list' ? 'white' : 'transparent',
+                          color: activeView === 'list' ? 'var(--primary)' : 'var(--text-muted)',
+                          boxShadow: activeView === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                        }}
+                      >
+                        <Layers size={16} />
+                      </button>
+                    </>
+                  )}
+
+                  {canAccessEmailer && (
                     <button
                       type="button"
-                      onClick={() => onToggleView('kanban')}
+                      onClick={() => onToggleView('emailer')}
+                      title="Reportes NPR (Generador de correos de estado)"
+                      aria-label="Reportes NPR"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.35rem 0.75rem',
-                        fontSize: '0.8rem',
-                        fontWeight: 700,
+                        justifyContent: 'center',
+                        padding: '0.45rem',
                         border: 'none',
                         borderRadius: '6px',
                         cursor: 'pointer',
-                        backgroundColor: activeView === 'kanban' ? 'white' : 'transparent',
-                        color: activeView === 'kanban' ? 'var(--primary)' : 'var(--text-muted)',
-                        boxShadow: activeView === 'kanban' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                        backgroundColor: activeView === 'emailer' ? '#0284c7' : 'transparent',
+                        color: activeView === 'emailer' ? '#ffffff' : '#0369a1',
+                        boxShadow: activeView === 'emailer' ? '0 1px 3px rgba(2, 132, 199, 0.3)' : 'none'
                       }}
                     >
-                      <LayoutDashboard size={14} /> Kanban
+                      <Mail size={16} />
                     </button>
+                  )}
+
+                  {canAccessPeerBalance && (
                     <button
                       type="button"
-                      onClick={() => onToggleView('list')}
+                      onClick={() => onToggleView('peer-balance')}
+                      title="Balance y Neteo de Horas entre Socios"
+                      aria-label="Balance y Neteo"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.35rem 0.75rem',
-                        fontSize: '0.8rem',
-                        fontWeight: 700,
+                        justifyContent: 'center',
+                        padding: '0.45rem',
                         border: 'none',
                         borderRadius: '6px',
                         cursor: 'pointer',
-                        backgroundColor: activeView === 'list' ? 'white' : 'transparent',
-                        color: activeView === 'list' ? 'var(--primary)' : 'var(--text-muted)',
-                        boxShadow: activeView === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                        backgroundColor: activeView === 'peer-balance' ? '#0f172a' : 'transparent',
+                        color: activeView === 'peer-balance' ? '#38bdf8' : '#334155',
+                        boxShadow: activeView === 'peer-balance' ? '0 1px 3px rgba(15, 23, 42, 0.4)' : 'none'
                       }}
                     >
-                      <Layers size={14} /> Listado
+                      <Scale size={16} />
                     </button>
-                  </>
-                )}
+                  )}
+                </div>
+              )}
 
-                {canAccessEmailer && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleView('emailer')}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      padding: '0.35rem 0.75rem',
-                      fontSize: '0.8rem',
-                      fontWeight: 700,
-                      border: 'none',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      backgroundColor: activeView === 'emailer' ? '#0284c7' : 'transparent',
-                      color: activeView === 'emailer' ? '#ffffff' : '#0369a1',
-                      boxShadow: activeView === 'emailer' ? '0 1px 3px rgba(2, 132, 199, 0.3)' : 'none'
-                    }}
-                  >
-                    <Mail size={14} /> Reportes NPR
-                  </button>
-                )}
+              {/* New Ticket Button for Dev */}
+              {isDev && onOpenCreateTicket && (
+                <button
+                  type="button"
+                  onClick={onOpenCreateTicket}
+                  title="Crear Nuevo Ticket"
+                  aria-label="Crear Nuevo Ticket"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0.45rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    backgroundColor: '#0284c7',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#0369a1')}
+                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#0284c7')}
+                >
+                  <Plus size={16} />
+                </button>
+              )}
 
-                {canAccessPeerBalance && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleView('peer-balance')}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      padding: '0.35rem 0.75rem',
-                      fontSize: '0.8rem',
-                      fontWeight: 700,
-                      border: 'none',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      backgroundColor: activeView === 'peer-balance' ? '#0f172a' : 'transparent',
-                      color: activeView === 'peer-balance' ? '#38bdf8' : '#334155',
-                      boxShadow: activeView === 'peer-balance' ? '0 1px 3px rgba(15, 23, 42, 0.4)' : 'none'
-                    }}
-                  >
-                    <Scale size={14} /> Balance & Neteo
-                  </button>
-                )}
-              </div>
-            )}
+              {/* Notificaciones / Copia a Socios por Proyecto */}
+              {canAccessProjectNotif && (
+                <button
+                  type="button"
+                  onClick={() => setIsProjectNotifModalOpen(true)}
+                  title="Configurar copia a socios por proyecto"
+                  aria-label="Configurar copia a socios por proyecto"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0.45rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    backgroundColor: '#f8fafc',
+                    color: '#0369a1',
+                    border: '1px solid #bae6fd',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#e0f2fe';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#f8fafc';
+                  }}
+                >
+                  <Bell size={16} color="#0284c7" />
+                </button>
+              )}
 
-            {/* New Ticket Button for Dev */}
-            {isDev && onOpenCreateTicket && (
+              {/* User Management Button for Dev (o cuando se está impersonando) */}
+              {(isDev || isImpersonating) && (
+                <button
+                  type="button"
+                  onClick={() => setIsUserModalOpen(true)}
+                  title={pendingCount > 0 ? `Gestión de Usuarios (${pendingCount} pendiente${pendingCount > 1 ? 's' : ''})` : "Gestión de Usuarios"}
+                  aria-label="Gestión de Usuarios"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0.45rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    backgroundColor: pendingCount > 0 ? '#fef3c7' : '#f8fafc',
+                    color: pendingCount > 0 ? '#b45309' : '#334155',
+                    border: pendingCount > 0 ? '1px solid #fde68a' : '1px solid var(--border)',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    position: 'relative'
+                  }}
+                >
+                  <Users size={16} />
+                  {pendingCount > 0 && (
+                    <span style={{
+                      position: 'absolute',
+                      top: '-4px',
+                      right: '-4px',
+                      backgroundColor: '#dc2626',
+                      color: 'white',
+                      fontSize: '0.65rem',
+                      fontWeight: 800,
+                    padding: '0.05rem 0.35rem',
+                      borderRadius: '9999px',
+                      lineHeight: '1'
+                    }}>
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {/* Ajustes del Sistema / Duración de Vídeo & Prompts */}
+              {canAccessSystemSettings && (
+                <button
+                  type="button"
+                  onClick={() => setIsSystemSettingsModalOpen(true)}
+                  title="Configurar ajustes del sistema (duración de vídeo, prompts de análisis)"
+                  aria-label="Ajustes del sistema"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0.45rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    backgroundColor: '#f8fafc',
+                    color: '#475569',
+                    border: '1px solid var(--border)',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#e2e8f0';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#f8fafc';
+                  }}
+                >
+                  <Sliders size={16} color="#0284c7" />
+                </button>
+              )}
+
+              {/* Release Notes & PDF Generator para Devs */}
+              {isDev && (
+                <button
+                  type="button"
+                  onClick={() => setIsReleaseNotesModalOpen(true)}
+                  title="Generar Release Notes & PDF para clientes/despliegues"
+                  aria-label="Release Notes & PDF"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0.45rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    backgroundColor: '#f5f3ff',
+                    color: '#6d28d9',
+                    border: '1px solid #ddd6fe',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#ede9fe';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#f5f3ff';
+                  }}
+                >
+                  <FileText size={16} color="#7c3aed" />
+                </button>
+              )}
+
+              {/* Tickets Archivados (Papelera) para Devs / brain@npr.cl */}
+              {isDev && (
+                <button
+                  type="button"
+                  onClick={() => setIsArchivedModalOpen(true)}
+                  title={archivedTickets.length > 0 ? `Papelera (${archivedTickets.length} tickets archivados)` : "Papelera (tickets archivados)"}
+                  aria-label="Papelera"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0.45rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    backgroundColor: archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc',
+                    color: archivedTickets.length > 0 ? '#c2410c' : '#64748b',
+                    border: archivedTickets.length > 0 ? '1px solid #fed7aa' : '1px solid var(--border)',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                    position: 'relative'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#ffedd5';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc';
+                  }}
+                >
+                  <Archive size={16} color="#ea580c" />
+                  {archivedTickets.length > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: '-4px',
+                        right: '-4px',
+                        backgroundColor: '#ea580c',
+                        color: 'white',
+                        fontSize: '0.65rem',
+                        fontWeight: 800,
+                        padding: '0.05rem 0.35rem',
+                        borderRadius: '9999px',
+                        lineHeight: '1'
+                      }}
+                    >
+                      {archivedTickets.length}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {/* Connect AI Agent Button (Available for all authenticated users) */}
               <button
                 type="button"
-                onClick={onOpenCreateTicket}
+                onClick={() => setIsMcpModalOpen(true)}
+                title="Conectar Asistente IA vía Model Context Protocol (MCP)"
+                aria-label="MCP Agent"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.45rem 0.85rem',
+                  justifyContent: 'center',
+                  padding: '0.45rem',
                   fontSize: '0.8rem',
                   fontWeight: 700,
-                  backgroundColor: '#0284c7',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#0369a1')}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#0284c7')}
-              >
-                <Plus size={15} />
-                <span>Nuevo Ticket</span>
-              </button>
-            )}
-
-            {/* Notificaciones / Copia a Socios por Proyecto */}
-            {canAccessProjectNotif && (
-              <button
-                type="button"
-                onClick={() => setIsProjectNotifModalOpen(true)}
-                title="Configurar copia a socios por proyecto"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  padding: '0.45rem 0.85rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  backgroundColor: '#f8fafc',
-                  color: '#0369a1',
-                  border: '1px solid #bae6fd',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#e0f2fe';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#f8fafc';
-                }}
-              >
-                <Bell size={15} color="#0284c7" />
-                <span>Copia Socios</span>
-              </button>
-            )}
-
-            {/* User Management Button for Dev (o cuando se está impersonando) */}
-            {(isDev || isImpersonating) && (
-              <button
-                type="button"
-                onClick={() => setIsUserModalOpen(true)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  padding: '0.45rem 0.85rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  backgroundColor: pendingCount > 0 ? '#fef3c7' : '#f8fafc',
-                  color: pendingCount > 0 ? '#b45309' : '#334155',
-                  border: pendingCount > 0 ? '1px solid #fde68a' : '1px solid var(--border)',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  position: 'relative'
-                }}
-              >
-                <Users size={15} />
-                <span>Users</span>
-                {pendingCount > 0 && (
-                  <span style={{
-                    backgroundColor: '#dc2626',
-                    color: 'white',
-                    fontSize: '0.7rem',
-                    fontWeight: 800,
-                    padding: '0.1rem 0.4rem',
-                    borderRadius: '9999px'
-                  }}>
-                    {pendingCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {/* Ajustes del Sistema / Duración de Vídeo & Prompts */}
-            {canAccessSystemSettings && (
-              <button
-                type="button"
-                onClick={() => setIsSystemSettingsModalOpen(true)}
-                title="Configurar ajustes del sistema (duración de vídeo, prompts de análisis)"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  padding: '0.45rem 0.85rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  backgroundColor: '#f8fafc',
-                  color: '#475569',
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#e2e8f0';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#f8fafc';
-                }}
-              >
-                <Sliders size={15} color="#0284c7" />
-                <span>Config Sistema</span>
-              </button>
-            )}
-
-            {/* Release Notes & PDF Generator para Devs */}
-            {isDev && (
-              <button
-                type="button"
-                onClick={() => setIsReleaseNotesModalOpen(true)}
-                title="Generar Release Notes & PDF para clientes/despliegues"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  padding: '0.45rem 0.85rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  backgroundColor: '#f5f3ff',
-                  color: '#6d28d9',
-                  border: '1px solid #ddd6fe',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#ede9fe';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#f5f3ff';
-                }}
-              >
-                <FileText size={15} color="#7c3aed" />
-                <span>Release Notes</span>
-              </button>
-            )}
-
-            {/* Tickets Archivados (Papelera) para Devs / brain@npr.cl */}
-            {isDev && (
-              <button
-                type="button"
-                onClick={() => setIsArchivedModalOpen(true)}
-                title="Ver tickets archivados en papelera"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  padding: '0.45rem 0.85rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  backgroundColor: archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc',
-                  color: archivedTickets.length > 0 ? '#c2410c' : '#64748b',
-                  border: archivedTickets.length > 0 ? '1px solid #fed7aa' : '1px solid var(--border)',
+                  backgroundColor: '#ffffff',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '8px',
                   cursor: 'pointer',
                   transition: 'all 0.15s ease',
-                  position: 'relative'
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#ffedd5';
+                  e.currentTarget.style.backgroundColor = '#f8fafc';
+                  e.currentTarget.style.borderColor = '#94a3b8';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc';
+                  e.currentTarget.style.backgroundColor = '#ffffff';
+                  e.currentTarget.style.borderColor = '#cbd5e1';
                 }}
               >
-                <Archive size={15} color="#ea580c" />
-                <span>Papelera</span>
-                {archivedTickets.length > 0 && (
-                  <span
-                    style={{
-                      backgroundColor: '#ea580c',
-                      color: 'white',
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      padding: '0.1rem 0.4rem',
-                      borderRadius: '9999px',
-                      lineHeight: '1'
-                    }}
-                  >
-                    {archivedTickets.length}
-                  </span>
-                )}
+                <Bot size={16} strokeWidth={2.2} color="#0f172a" />
               </button>
-            )}
 
-            {/* Connect AI Agent Button (Available for all authenticated users) */}
-            <button
-              type="button"
-              onClick={() => setIsMcpModalOpen(true)}
-              title="Connect AI Assistant via Model Context Protocol (MCP)"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.45rem 0.85rem',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                border: '1px solid #cbd5e1',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = '#f8fafc';
-                e.currentTarget.style.borderColor = '#94a3b8';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = '#ffffff';
-                e.currentTarget.style.borderColor = '#cbd5e1';
-              }}
-            >
-              <Bot size={15} strokeWidth={2.2} color="#0f172a" />
-              <span>MCP Agent</span>
-            </button>
-
-            {/* Current User Profile */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.65rem',
-              backgroundColor: '#f8fafc',
-              padding: '0.3rem 0.75rem',
-              borderRadius: '10px',
-              border: '1px solid var(--border)'
-            }}>
-              <UserAvatar
-                avatar={currentUser?.avatar}
-                name={currentUser?.name || currentUser?.email || ''}
-                size={28}
-              />
-
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                    {currentUser?.name || currentUser?.email}
-                  </span>
-                  <span style={{
-                    fontSize: '0.65rem',
-                    fontWeight: 700,
-                    padding: '0.1rem 0.35rem',
-                    borderRadius: '4px',
-                    backgroundColor: isDev ? '#ede9fe' : '#e0f2fe',
-                    color: isDev ? '#6d28d9' : '#0369a1'
-                  }}>
-                    {isDev ? 'DEV' : 'USER'}
-                  </span>
-                </div>
-                {currentUser?.companyName && (
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                    {currentUser.companyName}
-                  </span>
-                )}
-              </div>
-
-              {/* Logout Button */}
-              <button
-                type="button"
-                onClick={() => signOut()}
-                title="Sign Out"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#94a3b8',
-                  cursor: 'pointer',
-                  padding: '0.25rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  marginLeft: '0.25rem'
-                }}
-                onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
-                onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
-              >
-                <LogOut size={16} />
-              </button>
-            </div>
-
-            {/* Development Mock Switcher strictly on localhost */}
-            {import.meta.env.DEV && isMockMode && (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '::1')) && (
+              {/* Current User Profile - Alineado a la derecha */}
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.4rem',
-                backgroundColor: '#fffbeb',
-                padding: '0.25rem 0.5rem',
-                borderRadius: '6px',
-                border: '1px dashed #f59e0b'
+                gap: '0.65rem',
+                backgroundColor: '#f8fafc',
+                padding: '0.3rem 0.75rem',
+                borderRadius: '10px',
+              border: '1px solid var(--border)',
+                marginLeft: '0.5rem'
               }}>
-                <span style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 700 }}>
-                  [Mock Dev]:
-                </span>
-                <select
-                  value={currentUser?.id}
-                  onChange={(e) => {
-                    const target = availableMockUsers.find((u) => u.id === e.target.value);
-                    if (target) setMockUser(target);
-                  }}
-                  style={{
-                    border: 'none',
-                    backgroundColor: 'transparent',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    color: '#b45309',
-                    cursor: 'pointer',
-                    outline: 'none'
-                  }}
-                >
-                  {availableMockUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.role})
-                    </option>
-                  ))}
-                </select>
+                <UserAvatar
+                  avatar={currentUser?.avatar}
+                  name={currentUser?.name || currentUser?.email || ''}
+                  size={28}
+                />
+
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                      {currentUser?.name || currentUser?.email}
+                    </span>
+                    <span style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 700,
+                      padding: '0.1rem 0.35rem',
+                      borderRadius: '4px',
+                      backgroundColor: isDev ? '#ede9fe' : '#e0f2fe',
+                      color: isDev ? '#6d28d9' : '#0369a1'
+                    }}>
+                      {isDev ? 'DEV' : 'USER'}
+                    </span>
+                  </div>
+                  {currentUser?.companyName && (
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                      {currentUser.companyName}
+                    </span>
+                  )}
+                </div>
+
+                {/* Logout Button */}
                 <button
                   type="button"
-                  onClick={() => toggleMockMode(false)}
-                  title="Exit dev simulation"
+                  onClick={() => signOut()}
+                  title="Sign Out"
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#b45309',
+                    color: '#94a3b8',
                     cursor: 'pointer',
-                    fontSize: '0.7rem',
-                    fontWeight: 800
+                    padding: '0.25rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    marginLeft: '0.25rem'
                   }}
+                  onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
+                  onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
                 >
-                  ✕ Real
+                  <LogOut size={16} />
                 </button>
               </div>
-            )}
+
+              {/* Development Mock Switcher strictly on localhost */}
+              {import.meta.env.DEV && isMockMode && (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '::1')) && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  backgroundColor: '#fffbeb',
+                  padding: '0.25rem 0.5rem',
+                  borderRadius: '6px',
+                  border: '1px dashed #f59e0b'
+                }}>
+                  <span style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 700 }}>
+                    [Mock Dev]:
+                  </span>
+                  <select
+                    value={currentUser?.id}
+                    onChange={(e) => {
+                      const target = availableMockUsers.find((u) => u.id === e.target.value);
+                      if (target) setMockUser(target);
+                    }}
+                    style={{
+                      border: 'none',
+                      backgroundColor: 'transparent',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: '#b45309',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    {availableMockUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.role})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => toggleMockMode(false)}
+                    title="Exit dev simulation"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#b45309',
+                      cursor: 'pointer',
+                      fontSize: '0.7rem',
+                      fontWeight: 800
+                    }}
+                  >
+                    ✕ Real
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
       </header>
 
       {/* User Management Modal */}

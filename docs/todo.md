@@ -1,3 +1,1 @@
-- que se pueda poner como subsección (por ejemplo Amadesam Lanchas o underwater)
-- que el resumen esté en castellano si  el  texto está en castellano (titulo del ticket)
-- que los botones tengan sólo icono y tooltip para que la barra no sea tan algta
+- [x] que se pueda poner como subsección (por ejemplo Amadesam Lanchas o underwater o agencias). Al crear el ticket, que salga las burbujitas y selector similar a como se elige el proyecto, pero que estén vinculadas al proyecto.

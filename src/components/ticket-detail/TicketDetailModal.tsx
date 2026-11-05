@@ -511,6 +511,19 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   >
                     <Building2 size={13} color="#0f766e" />
                     <span>{ticket.companyName}</span>
+                    {ticket.subSection && (
+                      <span style={{
+                        marginLeft: '4px',
+                        padding: '1px 6px',
+                        borderRadius: '4px',
+                        backgroundColor: '#0f766e',
+                        color: '#ffffff',
+                        fontSize: '0.68rem',
+                        fontWeight: 700
+                      }}>
+                        {ticket.subSection}
+                      </span>
+                    )}
                     {currentUser.role === 'dev' && <Pencil size={10} color="#0f766e" style={{ opacity: 0.7 }} />}
                   </span>
                 ) : (

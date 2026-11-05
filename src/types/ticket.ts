@@ -76,6 +76,7 @@ export interface Ticket {
   
   // Company / Product / App
   companyName?: string;
+  subSection?: string;
   
   // Author
   authorId: string;

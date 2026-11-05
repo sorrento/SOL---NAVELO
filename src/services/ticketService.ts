@@ -12,7 +12,8 @@ import {
   orderBy,
   where,
   runTransaction,
-  writeBatch
+  writeBatch,
+  arrayUnion
 } from 'firebase/firestore';
 
 
@@ -1274,6 +1275,113 @@ export const ticketService = {
 
     const companies = await this.getCompanies();
     localStorage.setItem('ticketator_companies', JSON.stringify(uniqueCompanyNames([...companies, cleanName])));
+  },
+
+  async getSubSections(projectName: string): Promise<string[]> {
+    const cleanProject = projectName.trim();
+    if (!cleanProject) return [];
+
+    const norm = cleanProject.toLowerCase();
+    const subSet = new Set<string>();
+
+    // 1. From Firestore company doc
+    if (isFirebaseOnline) {
+      try {
+        const companyDocId = cleanProject.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        const companySnap = await getDoc(doc(db, 'companies', companyDocId));
+        if (companySnap.exists()) {
+          const data = companySnap.data();
+          if (Array.isArray(data?.subSections)) {
+            data.subSections.forEach((s: any) => {
+              if (typeof s === 'string' && s.trim()) subSet.add(s.trim());
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('Error obteniendo subsecciones de Firestore company:', e);
+      }
+    }
+
+    // 2. LocalStorage cache for company subsections
+    try {
+      const localMap = JSON.parse(localStorage.getItem('ticketator_subsections') || '{}');
+      if (Array.isArray(localMap[norm])) {
+        localMap[norm].forEach((s: string) => {
+          if (s && s.trim()) subSet.add(s.trim());
+        });
+      }
+    } catch {}
+
+    // 3. From tickets history
+    const tickets = isFirebaseOnline
+      ? await this.getTickets()
+      : this.getLocalTickets();
+
+    tickets.forEach(t => {
+      if ((t.companyName || '').trim().toLowerCase() === norm && t.subSection && t.subSection.trim()) {
+        subSet.add(t.subSection.trim());
+      }
+    });
+
+    return Array.from(subSet).sort((a, b) => a.localeCompare(b));
+  },
+
+  async addSubSection(projectName: string, subSection: string): Promise<void> {
+    const cleanProject = projectName.trim();
+    const cleanSub = subSection.trim();
+    if (!cleanProject || !cleanSub) return;
+
+    const norm = cleanProject.toLowerCase();
+
+    // 1. Update Firestore
+    if (isFirebaseOnline) {
+      try {
+        const companyDocId = cleanProject.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        await setDoc(doc(db, 'companies', companyDocId), {
+          id: companyDocId,
+          name: cleanProject,
+          subSections: arrayUnion(cleanSub),
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (e) {
+        console.warn('Error guardando subsección en Firestore:', e);
+      }
+    }
+
+    // 2. Update localStorage
+    try {
+      const localMap = JSON.parse(localStorage.getItem('ticketator_subsections') || '{}');
+      const existing: string[] = Array.isArray(localMap[norm]) ? localMap[norm] : [];
+      if (!existing.some(s => s.toLowerCase() === cleanSub.toLowerCase())) {
+        localMap[norm] = [...existing, cleanSub];
+        localStorage.setItem('ticketator_subsections', JSON.stringify(localMap));
+      }
+    } catch {}
+  },
+
+  async updateTicketSubSection(ticketId: string, subSection?: string): Promise<void> {
+    const clean = (subSection || '').trim();
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        await updateDoc(doc(db, 'tickets', ticketId), {
+          subSection: clean || null,
+          updatedAt
+        });
+      } catch (e) {
+        console.warn('Error actualizando subSección en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        return { ...t, subSection: clean || undefined, updatedAt };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
   },
 
   async updateTicketCompany(ticketId: string, companyName: string): Promise<void> {

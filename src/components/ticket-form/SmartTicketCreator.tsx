@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, ChevronDown, Check, AlertTriangle, Maximize2, Minimize2, X } from 'lucide-react';
+import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, Layers, ChevronDown, Check, AlertTriangle, Maximize2, Minimize2, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
@@ -81,6 +81,13 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const [newProjectName, setNewProjectName] = useState('');
   const [projectsLoading, setProjectsLoading] = useState(true);
 
+  // Subsections state
+  const [subSectionOptions, setSubSectionOptions] = useState<string[]>([]);
+  const [selectedSubSection, setSelectedSubSection] = useState('');
+  const [showNewSubSectionInput, setShowNewSubSectionInput] = useState(false);
+  const [newSubSectionName, setNewSubSectionName] = useState('');
+  const [subSectionsLoading, setSubSectionsLoading] = useState(false);
+
   const effectiveAuthor = (isDev && selectedUser) ? selectedUser : currentUser;
 
   // Fetch all users if dev
@@ -140,6 +147,40 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       active = false;
     };
   }, [effectiveAuthor?.id, effectiveAuthor?.companyName, effectiveAuthor?.email]);
+
+  // Fetch subsections when selected project changes
+  useEffect(() => {
+    let active = true;
+    const project = selectedProject.trim();
+    setSelectedSubSection('');
+    setShowNewSubSectionInput(false);
+    setNewSubSectionName('');
+
+    if (!project) {
+      setSubSectionOptions([]);
+      setSubSectionsLoading(false);
+      return;
+    }
+
+    setSubSectionsLoading(true);
+    ticketService.getSubSections(project)
+      .then((subs) => {
+        if (!active) return;
+        setSubSectionOptions(subs);
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error('Error cargando subsecciones:', err);
+        setSubSectionOptions([]);
+      })
+      .finally(() => {
+        if (active) setSubSectionsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedProject]);
 
   // Common state
   const [inputText, setInputText] = useState('');
@@ -420,6 +461,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         }
       }
 
+      const subSectionName = selectedSubSection.trim() || undefined;
+
       const newTicket: Ticket = {
         id: ticketId,
         title: 'Analyzing clip with AI...',
@@ -433,6 +476,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
         companyName: projectName,
+        subSection: subSectionName,
         videoUrl: uploadRes.videoUrl,
         videoStoragePath: uploadRes.storagePath,
         imageUrl: thumbnailUrl,
@@ -447,7 +491,12 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         updatedAt: new Date().toISOString()
       };
 
-      if (projectName) await ticketService.addCompany(projectName);
+      if (projectName) {
+        await ticketService.addCompany(projectName);
+        if (subSectionName) {
+          await ticketService.addSubSection(projectName, subSectionName);
+        }
+      }
       await ticketService.createTicket(newTicket);
       onTicketCreated(newTicket);
       onResetRecord();
@@ -487,6 +536,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         audioStoragePath = audRes.storagePath;
       }
 
+      const subSectionName = selectedSubSection.trim() || undefined;
+
       const newTicket: Ticket = {
         id: ticketId,
         title: 'Analyzing note with AI...',
@@ -501,6 +552,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
         companyName: projectName,
+        subSection: subSectionName,
         attachments: uploadedAttachments,
         audioUrl,
         audioStoragePath,
@@ -512,7 +564,12 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         updatedAt: new Date().toISOString()
       };
 
-      if (projectName) await ticketService.addCompany(projectName);
+      if (projectName) {
+        await ticketService.addCompany(projectName);
+        if (subSectionName) {
+          await ticketService.addSubSection(projectName, subSectionName);
+        }
+      }
       await ticketService.createTicket(newTicket);
       onTicketCreated(newTicket);
 
@@ -853,6 +910,22 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     setShowNewProjectInput(false);
   };
 
+  const addNewSubSection = () => {
+    const cleanSub = newSubSectionName.trim();
+    if (!cleanSub) return;
+
+    const existingSub = subSectionOptions.find(
+      (s) => s.toLocaleLowerCase() === cleanSub.toLocaleLowerCase()
+    );
+    const sub = existingSub || cleanSub;
+    setSelectedSubSection(sub);
+    setSubSectionOptions((current) => current.some(
+      (item) => item.toLocaleLowerCase() === sub.toLocaleLowerCase()
+    ) ? current : [...current, sub]);
+    setNewSubSectionName('');
+    setShowNewSubSectionInput(false);
+  };
+
   return (
     <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* Dev User Selector */}
@@ -1140,6 +1213,143 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             >
               Añadir
             </button>
+          </div>
+        )}
+
+        {/* Subsección vinculada al proyecto */}
+        {selectedProject && (
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem',
+            padding: '0.65rem 0.75rem',
+            backgroundColor: '#ffffff',
+            borderRadius: '8px',
+            border: '1px solid #e2e8f0',
+            marginTop: '0.25rem'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Layers size={15} color="#0d9488" /> Subsección / Área (opcional):
+              </label>
+              {selectedSubSection && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubSection('')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '0.72rem',
+                    color: '#64748b',
+                    cursor: 'pointer',
+                    textDecoration: 'underline'
+                  }}
+                >
+                  Quitar subsección
+                </button>
+              )}
+            </div>
+
+            {subSectionOptions.length > 0 ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {subSectionOptions.map((sub) => {
+                  const isSelected = selectedSubSection.toLocaleLowerCase() === sub.toLocaleLowerCase();
+                  return (
+                    <button
+                      key={sub}
+                      type="button"
+                      disabled={subSectionsLoading}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedSubSection(isSelected ? '' : sub)}
+                      style={{
+                        border: `1px solid ${isSelected ? '#0d9488' : '#cbd5e1'}`,
+                        borderRadius: '999px',
+                        padding: '0.35rem 0.7rem',
+                        backgroundColor: isSelected ? '#ccfbf1' : '#f8fafc',
+                        color: isSelected ? '#0f766e' : '#475569',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: subSectionsLoading ? 'not-allowed' : 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {sub}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <span style={{ fontSize: '0.73rem', color: '#64748b' }}>
+                {subSectionsLoading ? 'Cargando subsecciones...' : 'Sin subsecciones previas para este proyecto.'}
+              </span>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <select
+                className="form-select"
+                aria-label="Seleccionar subsección"
+                value={selectedSubSection}
+                onChange={(event) => setSelectedSubSection(event.target.value)}
+                disabled={subSectionsLoading}
+                style={{ flex: 1, fontSize: '0.78rem', padding: '0.35rem 0.55rem' }}
+              >
+                <option value="">(Ninguna subsección)</option>
+                {subSectionOptions.map((sub) => (
+                  <option key={sub} value={sub}>{sub}</option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setShowNewSubSectionInput((show) => !show)}
+                disabled={subSectionsLoading}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  whiteSpace: 'nowrap',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  padding: '0.4rem 0.6rem',
+                  backgroundColor: '#fff',
+                  color: '#0d9488',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: subSectionsLoading ? 'not-allowed' : 'pointer'
+                }}
+              >
+                <Plus size={13} /> Nueva
+              </button>
+            </div>
+
+            {showNewSubSectionInput && (
+              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.2rem' }}>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Ej: Lanchas, Underwater, Agencias..."
+                  value={newSubSectionName}
+                  onChange={(event) => setNewSubSectionName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      addNewSubSection();
+                    }
+                  }}
+                  autoFocus
+                  style={{ fontSize: '0.8rem', padding: '0.4rem 0.6rem' }}
+                />
+                <button
+                  type="button"
+                  onClick={addNewSubSection}
+                  disabled={!newSubSectionName.trim()}
+                  className="btn btn-primary"
+                  style={{ whiteSpace: 'nowrap', padding: '0.4rem 0.75rem', fontSize: '0.78rem', backgroundColor: '#0d9488', borderColor: '#0d9488' }}
+                >
+                  Añadir
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

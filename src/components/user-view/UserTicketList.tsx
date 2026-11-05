@@ -426,6 +426,25 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
               {ticket.companyName || 'General'}
             </span>
 
+            {/* Subsección vinculada si existe */}
+            {ticket.subSection && (
+              <span
+                title={`Subsección: ${ticket.subSection}`}
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  color: '#0f766e',
+                  backgroundColor: '#ccfbf1',
+                  border: '1px solid #99f6e4',
+                  borderRadius: '4px',
+                  padding: '1px 5px',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {ticket.subSection}
+              </span>
+            )}
+
             {/* Número de ticket sutil */}
             <span style={{
               fontSize: '0.72rem',

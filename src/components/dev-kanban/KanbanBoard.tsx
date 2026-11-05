@@ -36,6 +36,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
   const [isSearchFocused, setIsSearchFocused] = useState<boolean>(false);
   const [activityFilter, setActivityFilter] = useState<'all' | 'waiting_dev' | 'waiting_user'>('all');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
+  const [subSectionFilter, setSubSectionFilter] = useState<string>('all');
   const [showClosed, setShowClosed] = useState<boolean>(false);
   const [collapseDeploy, setCollapseDeploy] = useState<boolean>(true);
   const [collapseResolved, setCollapseResolved] = useState<boolean>(true);
@@ -126,6 +127,19 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
     return uniqueCompanyNames(tickets.map((ticket) => ticket.companyName));
   }, [tickets]);
 
+  // Extract unique subsections (filtered by selected company if one is chosen)
+  const availableSubSections = useMemo(() => {
+    const list = tickets
+      .filter(t => {
+        if (companyFilter === 'all') return true;
+        if (companyFilter === '__none__') return !t.companyName || !t.companyName.trim();
+        return normalizeCompanyName(t.companyName) === normalizeCompanyName(companyFilter);
+      })
+      .map(t => t.subSection)
+      .filter((s): s is string => !!(s && s.trim()));
+    return uniqueCompanyNames(list);
+  }, [tickets, companyFilter]);
+
   // Determina si el próximo paso del ticket corresponde al equipo dev.
   const isTicketWaitingDev = (t: Ticket): boolean => {
     if (t.status === 'resuelto' || t.status === 'cerrado') return false;
@@ -177,6 +191,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
       }
     }
 
+    // 1b. SubSection filter
+    if (subSectionFilter !== 'all') {
+      if (subSectionFilter === '__none__') {
+        if (t.subSection && t.subSection.trim()) return false;
+      } else {
+        if (normalizeCompanyName(t.subSection) !== normalizeCompanyName(subSectionFilter)) return false;
+      }
+    }
+
     // 2. Activity filter
     if (activityFilter === 'waiting_dev') {
       return isTicketWaitingDev(t);
@@ -203,6 +226,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
         return false;
       }
     }
+    if (subSectionFilter !== 'all') {
+      if (subSectionFilter === '__none__') {
+        if (t.subSection && t.subSection.trim()) return false;
+      } else if (normalizeCompanyName(t.subSection) !== normalizeCompanyName(subSectionFilter)) {
+        return false;
+      }
+    }
     return isTicketWaitingDev(t);
   }).length;
 
@@ -222,6 +252,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
         return false;
       }
     }
+    if (subSectionFilter !== 'all') {
+      if (subSectionFilter === '__none__') {
+        if (t.subSection && t.subSection.trim()) return false;
+      } else if (normalizeCompanyName(t.subSection) !== normalizeCompanyName(subSectionFilter)) {
+        return false;
+      }
+    }
     return !isTicketWaitingDev(t) && t.status !== 'resuelto' && t.status !== 'cerrado';
   }).length;
 
@@ -234,9 +271,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
       const authorMatch = (t.authorName || '').toLowerCase().includes(q) || (t.authorEmail || '').toLowerCase().includes(q);
       if (!idMatch && !titleMatch && !companyMatch && !authorMatch) return false;
     }
-    if (companyFilter === 'all') return true;
-    if (companyFilter === '__none__') return !t.companyName || !t.companyName.trim();
-    return normalizeCompanyName(t.companyName) === normalizeCompanyName(companyFilter);
+    if (companyFilter !== 'all') {
+      if (companyFilter === '__none__') {
+        if (t.companyName && t.companyName.trim()) return false;
+      } else if (normalizeCompanyName(t.companyName) !== normalizeCompanyName(companyFilter)) {
+        return false;
+      }
+    }
+    if (subSectionFilter !== 'all') {
+      if (subSectionFilter === '__none__') {
+        if (t.subSection && t.subSection.trim()) return false;
+      } else if (normalizeCompanyName(t.subSection) !== normalizeCompanyName(subSectionFilter)) {
+        return false;
+      }
+    }
+    return true;
   }).length;
 
   const closedTicketsCount = filteredTickets.filter(t => t.status === 'cerrado').length;
@@ -298,7 +347,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
           </div>
           <select
             value={companyFilter}
-            onChange={(e) => setCompanyFilter(e.target.value)}
+            onChange={(e) => {
+              setCompanyFilter(e.target.value);
+              setSubSectionFilter('all');
+            }}
             style={{
               padding: '0.35rem 0.65rem',
               borderRadius: '6px',
@@ -328,11 +380,52 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
             )}
           </select>
 
-          {companyFilter !== 'all' && (
+          {/* SubSection Filter Selector */}
+          {availableSubSections.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <select
+                value={subSectionFilter}
+                onChange={(e) => setSubSectionFilter(e.target.value)}
+                style={{
+                  padding: '0.35rem 0.65rem',
+                  borderRadius: '6px',
+                  border: subSectionFilter !== 'all' ? '1.5px solid #0d9488' : '1px solid #cbd5e1',
+                  backgroundColor: subSectionFilter !== 'all' ? '#ccfbf1' : '#ffffff',
+                  color: subSectionFilter !== 'all' ? '#0f766e' : '#334155',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  outline: 'none'
+                }}
+              >
+                <option value="all">Todas las subsecciones</option>
+                {availableSubSections.map((sub) => {
+                  const subCount = tickets.filter(t => {
+                    if (companyFilter !== 'all') {
+                      if (companyFilter === '__none__') {
+                        if (t.companyName && t.companyName.trim()) return false;
+                      } else if (normalizeCompanyName(t.companyName) !== normalizeCompanyName(companyFilter)) {
+                        return false;
+                      }
+                    }
+                    return normalizeCompanyName(t.subSection) === normalizeCompanyName(sub);
+                  }).length;
+                  return (
+                    <option key={sub} value={sub}>
+                      {sub} ({subCount})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
+
+          {(companyFilter !== 'all' || subSectionFilter !== 'all') && (
             <button
               type="button"
               onClick={() => {
                 setCompanyFilter('all');
+                setSubSectionFilter('all');
               }}
               style={{
                 background: 'none',
@@ -344,7 +437,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                 padding: '0 4px'
               }}
             >
-              Limpiar filtro
+              Limpiar filtros
             </button>
           )}
 
@@ -1048,6 +1141,26 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                       <Building2 size={13} color="#475569" style={{ flexShrink: 0 }} />
                                       {ticket.companyName || 'General'}
                                     </span>
+
+                                    {/* Subsección vinculada si existe */}
+                                    {ticket.subSection && (
+                                      <span
+                                        title={`Subsección: ${ticket.subSection}`}
+                                        style={{
+                                          fontSize: '0.68rem',
+                                          fontWeight: 700,
+                                          color: '#0f766e',
+                                          backgroundColor: '#ccfbf1',
+                                          border: '1px solid #99f6e4',
+                                          borderRadius: '4px',
+                                          padding: '1px 5px',
+                                          whiteSpace: 'nowrap',
+                                          flexShrink: 0
+                                        }}
+                                      >
+                                        {ticket.subSection}
+                                      </span>
+                                    )}
 
                                     {/* Número de ticket sutil */}
                                     <span style={{

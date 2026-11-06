@@ -1,1 +1,0 @@
-- [x] que se pueda poner como subsección (por ejemplo Amadesam Lanchas o underwater o agencias). Al crear el ticket, que salga las burbujitas y selector similar a como se elige el proyecto, pero que estén vinculadas al proyecto.

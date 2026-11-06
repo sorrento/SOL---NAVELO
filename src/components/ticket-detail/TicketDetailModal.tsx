@@ -89,6 +89,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const [clarificationModalMode, setClarificationModalMode] = useState<'create' | 'answer' | 'view'>('view');
   const [silentStatusNotify, setSilentStatusNotify] = useState(false);
   const [isModalExpanded, setIsModalExpanded] = useState(false);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleInput, setTitleInput] = useState('');
+  const [isSavingTitle, setIsSavingTitle] = useState(false);
   const [isEditingConversationId, setIsEditingConversationId] = useState(false);
   const [conversationIdInput, setConversationIdInput] = useState('');
   const [copiedConversationId, setCopiedConversationId] = useState(false);
@@ -114,6 +117,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   useEffect(() => {
     if (!ticket) return;
     setCompanyInput(ticket.companyName || '');
+    setTitleInput(ticket.title || '');
+    setIsEditingTitle(false);
     setConversationIdInput(ticket.antigravityConversationId || '');
     setIsEditingConversationId(false);
     const unsub = ticketService.subscribeComments(ticket.id, (list) => {
@@ -213,6 +218,29 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       toast.error('Error al guardar el Conversation ID');
     } finally {
       setIsSavingConversationId(false);
+    }
+  };
+
+  const handleSaveTitle = async () => {
+    if (!ticket) return;
+    const cleanTitle = titleInput.trim();
+    if (!cleanTitle) {
+      toast.error('El título no puede estar vacío');
+      return;
+    }
+    if (cleanTitle === ticket.title) {
+      setIsEditingTitle(false);
+      return;
+    }
+    setIsSavingTitle(true);
+    try {
+      await ticketService.updateTicketTitle(ticket.id, cleanTitle);
+      setIsEditingTitle(false);
+      toast.success('Título actualizado');
+    } catch (err) {
+      toast.error('Error al guardar el título');
+    } finally {
+      setIsSavingTitle(false);
     }
   };
 
@@ -412,9 +440,10 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'flex-start',
+            gap: '1rem',
             backgroundColor: '#ffffff'
           }}>
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--primary)', backgroundColor: 'var(--primary-light)', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>
                   #{ticket.id}
@@ -716,9 +745,114 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   )
                 )}
               </div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.25rem' }}>
-                {ticket.title}
-              </h2>
+              {isEditingTitle ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '0.25rem', width: '100%' }}>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={titleInput}
+                    onChange={(e) => setTitleInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSaveTitle();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setTitleInput(ticket.title);
+                        setIsEditingTitle(false);
+                      }
+                    }}
+                    placeholder="Título del ticket..."
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: '1.2rem',
+                      fontWeight: 700,
+                      color: 'var(--text-main)',
+                      backgroundColor: 'var(--bg-main, #ffffff)',
+                      border: '1.5px solid var(--primary)',
+                      borderRadius: '6px',
+                      padding: '4px 10px',
+                      outline: 'none'
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={isSavingTitle}
+                    onClick={handleSaveTitle}
+                    title="Guardar título (Enter)"
+                    style={{
+                      backgroundColor: 'var(--primary)',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '6px 8px',
+                      cursor: isSavingTitle ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'all 0.15s ease',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Check size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTitleInput(ticket.title);
+                      setIsEditingTitle(false);
+                    }}
+                    title="Cancelar (Esc)"
+                    style={{
+                      backgroundColor: '#f8fafc',
+                      color: '#64748b',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '6px 8px',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'all 0.15s ease',
+                      flexShrink: 0
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ) : (
+                <h2
+                  onClick={() => {
+                    setTitleInput(ticket.title);
+                    setIsEditingTitle(true);
+                  }}
+                  title="Haz clic para editar el título"
+                  style={{
+                    fontSize: '1.25rem',
+                    fontWeight: 800,
+                    color: 'var(--text-main)',
+                    marginTop: '0.25rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '2px 6px',
+                    marginLeft: '-6px',
+                    borderRadius: '6px',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(0, 0, 0, 0.04)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                  }}
+                >
+                  <span>{ticket.title}</span>
+                  <Pencil size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
+                </h2>
+              )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>

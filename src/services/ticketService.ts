@@ -1437,6 +1437,32 @@ export const ticketService = {
     window.dispatchEvent(new Event('ticketator_storage_updated'));
   },
 
+  async updateTicketTitle(ticketId: string, title: string): Promise<void> {
+    const clean = title.trim();
+    if (!clean) return;
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        await updateDoc(doc(db, 'tickets', ticketId), {
+          title: clean,
+          updatedAt
+        });
+      } catch (e) {
+        console.warn('Error actualizando título en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        return { ...t, title: clean, updatedAt };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
   // 12. Auto-cierre de tickets resueltos inactivos (> 3 días)
   // Se ejecuta como máximo 1 vez cada 24 horas (o al iniciar el día)
   async autoCloseResolvedTickets(tickets: Ticket[]): Promise<number> {

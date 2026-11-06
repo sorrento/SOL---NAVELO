@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Video, Image, Mic, MicOff, Sparkles, Send, Trash2, CheckCircle2, FileText, Paperclip, Plus, Download, User, Building2, Layers, ChevronDown, Check, AlertTriangle, Maximize2, Minimize2, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -74,6 +74,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(currentUser);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [highlightedUserIndex, setHighlightedUserIndex] = useState<number>(0);
+  const userItemRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const userDropdownRef = useRef<HTMLDivElement | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>([]);
   const [projectOptions, setProjectOptions] = useState<string[]>([]);
   const [selectedProject, setSelectedProject] = useState('');
@@ -890,6 +893,71 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     );
   });
 
+  const selectableUsers = useMemo(() => {
+    const list: UserProfile[] = [];
+    if (currentUser) {
+      list.push(currentUser);
+    }
+    const others = filteredUsers.filter((u) => u.id !== currentUser?.id);
+    list.push(...others);
+    return list;
+  }, [currentUser, filteredUsers]);
+
+  useEffect(() => {
+    setHighlightedUserIndex(0);
+  }, [userSearchTerm, userDropdownOpen]);
+
+  useEffect(() => {
+    if (highlightedUserIndex >= 0 && userItemRefs.current[highlightedUserIndex]) {
+      userItemRefs.current[highlightedUserIndex]?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [highlightedUserIndex]);
+
+  useEffect(() => {
+    if (!userDropdownOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userDropdownRef.current && !userDropdownRef.current.contains(e.target as Node)) {
+        setUserDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [userDropdownOpen]);
+
+  const handleUserSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightedUserIndex((prev) => {
+        if (selectableUsers.length === 0) return 0;
+        return prev < selectableUsers.length - 1 ? prev + 1 : prev;
+      });
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightedUserIndex((prev) => {
+        if (selectableUsers.length === 0) return 0;
+        return prev > 0 ? prev - 1 : 0;
+      });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (selectableUsers.length > 0) {
+        const indexToSelect =
+          highlightedUserIndex >= 0 && highlightedUserIndex < selectableUsers.length
+            ? highlightedUserIndex
+            : 0;
+        const userToSelect = selectableUsers[indexToSelect];
+        if (userToSelect) {
+          setSelectedUser(userToSelect);
+          setUserDropdownOpen(false);
+        }
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setUserDropdownOpen(false);
+    }
+  };
+
   const otherProjectOptions = projectOptions.filter((project) =>
     !recentProjects.some((recent) => recent.toLocaleLowerCase() === project.toLocaleLowerCase())
   );
@@ -949,7 +1017,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             </span>
           </div>
 
-          <div style={{ position: 'relative' }}>
+          <div ref={userDropdownRef} style={{ position: 'relative' }}>
             <button
               type="button"
               onClick={() => setUserDropdownOpen(!userDropdownOpen)}
@@ -1009,6 +1077,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                     placeholder="Buscar usuario o empresa..."
                     value={userSearchTerm}
                     onChange={(e) => setUserSearchTerm(e.target.value)}
+                    onKeyDown={handleUserSearchKeyDown}
                     autoFocus
                     style={{
                       width: '100%',
@@ -1025,21 +1094,26 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                   {/* Opción Dev Actual */}
                   {currentUser && (
                     <div
+                      ref={(el) => {
+                        userItemRefs.current[0] = el;
+                      }}
                       onClick={() => {
                         setSelectedUser(currentUser);
                         setUserDropdownOpen(false);
                       }}
+                      onMouseEnter={() => setHighlightedUserIndex(0)}
                       style={{
                         padding: '0.5rem 0.75rem',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         cursor: 'pointer',
-                        backgroundColor: selectedUser?.id === currentUser.id ? '#f0f9ff' : 'transparent',
-                        borderBottom: '1px dashed #e2e8f0'
+                        backgroundColor: highlightedUserIndex === 0
+                          ? '#e0f2fe'
+                          : (selectedUser?.id === currentUser.id ? '#f0f9ff' : 'transparent'),
+                        borderBottom: '1px dashed #e2e8f0',
+                        transition: 'background-color 0.1s ease'
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
-                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = selectedUser?.id === currentUser.id ? '#f0f9ff' : 'transparent')}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                         <UserAvatar avatar={currentUser.avatar} name={currentUser.name} size={22} />
@@ -1058,25 +1132,32 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
 
                   {filteredUsers
                     .filter(u => u.id !== currentUser?.id)
-                    .map((u) => {
+                    .map((u, i) => {
+                      const itemIndex = currentUser ? i + 1 : i;
                       const isSelected = selectedUser?.id === u.id;
+                      const isHighlighted = highlightedUserIndex === itemIndex;
                       return (
                         <div
                           key={u.id}
+                          ref={(el) => {
+                            userItemRefs.current[itemIndex] = el;
+                          }}
                           onClick={() => {
                             setSelectedUser(u);
                             setUserDropdownOpen(false);
                           }}
+                          onMouseEnter={() => setHighlightedUserIndex(itemIndex)}
                           style={{
                             padding: '0.45rem 0.75rem',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
                             cursor: 'pointer',
-                            backgroundColor: isSelected ? '#f0f9ff' : 'transparent'
+                            backgroundColor: isHighlighted
+                              ? '#e0f2fe'
+                              : (isSelected ? '#f0f9ff' : 'transparent'),
+                            transition: 'background-color 0.1s ease'
                           }}
-                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
-                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = isSelected ? '#f0f9ff' : 'transparent')}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
                             <UserAvatar avatar={u.avatar} name={u.name} size={22} />
@@ -1094,7 +1175,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                       );
                     })}
 
-                  {filteredUsers.length === 0 && (
+                  {selectableUsers.length === 0 && (
                     <div style={{ padding: '0.75rem', textAlign: 'center', fontSize: '0.75rem', color: '#94a3b8' }}>
                       No se encontraron usuarios
                     </div>

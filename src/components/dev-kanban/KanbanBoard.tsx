@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
@@ -38,6 +38,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
   const [activityFilter, setActivityFilter] = useState<'all' | 'waiting_dev' | 'waiting_user'>('all');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [subSectionFilter, setSubSectionFilter] = useState<string>('all');
+  const [configuredSubSections, setConfiguredSubSections] = useState<string[]>([]);
   const [showClosed, setShowClosed] = useState<boolean>(false);
   const [showBacklog, setShowBacklog] = useState<boolean>(false);
   const [collapseDeploy, setCollapseDeploy] = useState<boolean>(true);
@@ -129,9 +130,45 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
     return uniqueCompanyNames(tickets.map((ticket) => ticket.companyName));
   }, [tickets]);
 
+  // Fetch configured subsections for currently selected company
+  useEffect(() => {
+    let active = true;
+    if (companyFilter === 'all' || companyFilter === '__none__') {
+      setConfiguredSubSections([]);
+      return;
+    }
+
+    const loadCompanySubs = () => {
+      ticketService.getSubSections(companyFilter)
+        .then((subs) => {
+          if (active) setConfiguredSubSections(subs);
+        })
+        .catch(() => {
+          if (active) setConfiguredSubSections([]);
+        });
+    };
+
+    loadCompanySubs();
+
+    const handleSubSectionsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ projectName?: string }>;
+      if (!customEvent.detail?.projectName || normalizeCompanyName(customEvent.detail.projectName) === normalizeCompanyName(companyFilter)) {
+        loadCompanySubs();
+      }
+    };
+
+    window.addEventListener('ticketator_subsections_updated', handleSubSectionsUpdated);
+
+    return () => {
+      active = false;
+      window.removeEventListener('ticketator_subsections_updated', handleSubSectionsUpdated);
+    };
+  }, [companyFilter]);
+
   // Extract unique subsections (filtered by selected company if one is chosen)
+  // Combines both configured subsections from company catalog AND subsections found in existing tickets
   const availableSubSections = useMemo(() => {
-    const list = tickets
+    const listFromTickets = tickets
       .filter(t => {
         if (companyFilter === 'all') return true;
         if (companyFilter === '__none__') return !t.companyName || !t.companyName.trim();
@@ -139,12 +176,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
       })
       .map(t => t.subSection)
       .filter((s): s is string => !!(s && s.trim()));
-    return uniqueCompanyNames(list);
-  }, [tickets, companyFilter]);
+
+    const combined = [...configuredSubSections, ...listFromTickets];
+    return uniqueCompanyNames(combined);
+  }, [tickets, companyFilter, configuredSubSections]);
 
   // Determina si el próximo paso del ticket corresponde al equipo dev.
   const isTicketWaitingDev = (t: Ticket): boolean => {
-    if (t.status === 'resuelto' || t.status === 'cerrado') return false;
+    if (t.status === 'resuelto' || t.status === 'cerrado' || t.status === 'backlog') return false;
     return getTicketWaitingFor(t) === 'dev';
   };
 
@@ -387,8 +426,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
             )}
           </select>
 
-          {/* SubSection Filter Selector */}
-          {availableSubSections.length > 0 && (
+          {/* SubSection Filter Selector (sólo visible si hay una empresa seleccionada y dicha empresa tiene subtipos) */}
+          {companyFilter !== 'all' && availableSubSections.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <select
                 value={subSectionFilter}
@@ -1308,8 +1347,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                       );
                                     })()}
 
-                                    {/* Prioridad: Distinción entre Urgente (usuario) vs Alta (IA) con puntito sobrio */}
-                                    {isUrgent ? (
+                                    {/* Prioridad: Indicador de Urgente cuando el usuario lo marca */}
+                                    {isUrgent && (
                                       <span
                                         title="Urgente indicado por el usuario"
                                         style={{
@@ -1328,26 +1367,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                         <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#dc2626', display: 'inline-block' }} />
                                         URGENTE
                                       </span>
-                                    ) : ticket.priority === 'high' ? (
-                                      <span
-                                        title="Prioridad Alta (clasificada por IA)"
-                                        style={{
-                                          fontSize: '0.62rem',
-                                          fontWeight: 800,
-                                          padding: '0.08rem 0.35rem',
-                                          borderRadius: '4px',
-                                          textTransform: 'uppercase',
-                                          backgroundColor: '#ffedd5',
-                                          color: '#c2410c',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: '4px'
-                                        }}
-                                      >
-                                        <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#ea580c', display: 'inline-block' }} />
-                                        ALTA IA
-                                      </span>
-                                    ) : null}
+                                    )}
 
                                     {isDev && (
                                       <button

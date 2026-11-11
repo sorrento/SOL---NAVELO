@@ -166,7 +166,7 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
     if (rawTicket.isUserUrgent || rawTicket.priority === 'urgent') {
       finalPriority = 'urgent';
     } else {
-      finalPriority = aiResult.priority;
+      finalPriority = rawTicket.priority || 'normal';
     }
     finalTranscription = aiResult.transcription;
 

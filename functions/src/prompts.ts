@@ -45,7 +45,6 @@ Generate a strict JSON object with the following keys:
 2. "transcription": The clean, grammatically corrected transcription of what the user dictated (if voice audio was provided).
 3. "companyName": Name of the deduced company or app (${params.skipCompanyPrediction ? 'MUST BE null' : 'string or null'}).
 4. "category": Classify strictly into one of: "bug", "feature", "support".
-5. "priority": Classify strictly into one of: "normal", "high", "urgent" (use urgent if blocking billing, production, or checkout; high for major issues; normal for general items).
 
 Return ONLY the raw JSON object without markdown code fences or additional commentary.`;
 }

@@ -22,7 +22,8 @@ import {
   Trash2,
   Maximize2,
   Minimize2,
-  BellOff
+  BellOff,
+  HelpCircle
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -1543,44 +1544,43 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                 <button
                   type="button"
                   onClick={() => setIsPreview(prev => !prev)}
+                  title={isPreview ? "Editar (volver a modo redacción)" : "Previsualizar Markdown renderizado"}
+                  aria-label={isPreview ? "Editar" : "Previsualizar"}
                   style={{
                     backgroundColor: isPreview ? '#e0f2fe' : '#ffffff',
                     color: isPreview ? 'var(--primary)' : '#475569',
                     border: '1px solid #cbd5e1',
                     borderRadius: '6px',
-                    padding: '5px 10px',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
+                    padding: '6px 8px',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '5px',
-                    cursor: 'pointer'
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
                   }}
                 >
-                  {isPreview ? <Edit3 size={13} /> : <Eye size={13} />}
-                  <span>{isPreview ? 'Editar' : 'Previsualizar'}</span>
+                  {isPreview ? <Edit3 size={15} /> : <Eye size={15} />}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setIsEditorExpanded(false)}
                   title="Minimizar (conserva el texto escrito)"
+                  aria-label="Minimizar"
                   style={{
                     background: '#ffffff',
                     border: '1px solid #cbd5e1',
                     borderRadius: '6px',
                     cursor: 'pointer',
                     color: '#475569',
-                    padding: '5px 10px',
-                    display: 'flex',
+                    padding: '6px 8px',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '0.75rem',
-                    fontWeight: 600
+                    justifyContent: 'center',
+                    transition: 'all 0.15s ease'
                   }}
                 >
-                  <Minimize2 size={14} />
-                  <span>Minimizar</span>
+                  <Minimize2 size={15} />
                 </button>
               </div>
             </div>
@@ -1596,42 +1596,52 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               flexWrap: 'wrap',
               gap: '0.6rem'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  title={selectedFiles.length > 0 
+                    ? `Adjuntar más archivos (${selectedFiles.length} seleccionados)` 
+                    : "Adjuntar archivos o imágenes (también puedes arrastrar archivos o pegar con Ctrl+V)"}
+                  aria-label="Adjuntar archivos"
                   style={{
                     background: selectedFiles.length > 0 ? '#f0fdf4' : '#ffffff',
                     border: selectedFiles.length > 0 ? '1px solid #86efac' : '1px solid #cbd5e1',
                     borderRadius: '6px',
                     cursor: 'pointer',
-                    padding: '4px 10px',
+                    padding: selectedFiles.length > 0 ? '6px 10px' : '6px 8px',
                     color: selectedFiles.length > 0 ? '#16a34a' : '#475569',
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '5px',
+                    justifyContent: 'center',
+                    gap: '4px',
                     fontSize: '0.75rem',
-                    fontWeight: 600
+                    fontWeight: 700,
+                    transition: 'all 0.15s ease'
                   }}
                 >
-                  <Paperclip size={13} />
-                  <span>Adjuntar archivos{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ''}</span>
+                  <Paperclip size={15} />
+                  {selectedFiles.length > 0 && <span>({selectedFiles.length})</span>}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowMdModal(true)}
+                  title="Ver guía de formato Markdown"
+                  aria-label="Guía Markdown"
                   style={{
                     background: '#ffffff',
                     border: '1px solid #cbd5e1',
                     borderRadius: '6px',
                     cursor: 'pointer',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
                     color: '#64748b',
-                    padding: '4px 8px'
+                    padding: '6px 8px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.15s ease'
                   }}
                 >
-                  Guía MD
+                  <HelpCircle size={15} />
                 </button>
               </div>
 

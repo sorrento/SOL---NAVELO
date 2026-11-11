@@ -239,6 +239,33 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     }
   };
 
+  const handleDeleteCompanyDirect = async (companyToDelete: string) => {
+    if (!companyToDelete) return;
+    const confirmed = await confirm({
+      title: `¿Eliminar empresa "${companyToDelete}"?`,
+      message: `Esta acción quitará "${companyToDelete}" de la lista de empresas del sistema.\n\n¿Deseas desasignarla también de los tickets que la tengan asociada?`,
+      confirmText: 'Sí, desasignar de tickets',
+      cancelText: 'Sólo quitar de la lista',
+      type: 'danger'
+    });
+
+    try {
+      await ticketService.deleteCompany(companyToDelete, confirmed);
+      toast.success(
+        confirmed
+          ? `Empresa "${companyToDelete}" eliminada y desasignada`
+          : `Empresa "${companyToDelete}" eliminada de la lista`
+      );
+      ticketService.getCompanies().then(setCompaniesList);
+      if (ticket?.companyName === companyToDelete) {
+        setCompanyInput('');
+        setIsEditingCompany(false);
+      }
+    } catch (err) {
+      toast.error('Error al eliminar la empresa');
+    }
+  };
+
   const handleSaveSubSection = async (subToSave?: string) => {
     if (!ticket) return;
     const cleanSub = (subToSave !== undefined ? subToSave : subSectionInput).trim();
@@ -744,6 +771,10 @@ ${textContent}`;
                           if (custom && custom.trim()) {
                             handleSaveCompany(custom.trim());
                           }
+                        } else if (val === '__DELETE__') {
+                          if (ticket.companyName) {
+                            handleDeleteCompanyDirect(ticket.companyName);
+                          }
                         } else {
                           handleSaveCompany(val);
                         }
@@ -762,10 +793,34 @@ ${textContent}`;
                     >
                       <option value="">-- Unassigned (Select Company/App) --</option>
                       {companiesList.map((c) => (
-                        <option key={c} value={c}>🏢 {c}</option>
+                        <option key={c} value={c}>{c}</option>
                       ))}
                       <option value="__NEW__">➕ Add new Company/App...</option>
+                      {ticket.companyName && (
+                        <option value="__DELETE__" style={{ color: '#ef4444' }}>🗑️ Eliminar empresa "{ticket.companyName}" del sistema...</option>
+                      )}
                     </select>
+                    {ticket.companyName && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCompanyDirect(ticket.companyName!)}
+                        title={`Eliminar empresa "${ticket.companyName}" del sistema`}
+                        style={{
+                          backgroundColor: '#fee2e2',
+                          color: '#ef4444',
+                          border: '1px solid #fecaca',
+                          borderRadius: '4px',
+                          padding: '0.2rem 0.45rem',
+                          fontSize: '0.7rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setIsEditingCompany(false)}

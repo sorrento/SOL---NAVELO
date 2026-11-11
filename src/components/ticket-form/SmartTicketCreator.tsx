@@ -152,7 +152,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     };
   }, [effectiveAuthor?.id, effectiveAuthor?.companyName, effectiveAuthor?.email]);
 
-  // Fetch subsections when selected project changes
+  // Fetch subsections when selected project changes or when subsections update
   useEffect(() => {
     let active = true;
     const project = selectedProject.trim();
@@ -166,23 +166,37 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       return;
     }
 
-    setSubSectionsLoading(true);
-    ticketService.getSubSections(project)
-      .then((subs) => {
-        if (!active) return;
-        setSubSectionOptions(subs);
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error('Error cargando subsecciones:', err);
-        setSubSectionOptions([]);
-      })
-      .finally(() => {
-        if (active) setSubSectionsLoading(false);
-      });
+    const loadSubSections = () => {
+      setSubSectionsLoading(true);
+      ticketService.getSubSections(project)
+        .then((subs) => {
+          if (!active) return;
+          setSubSectionOptions(subs);
+        })
+        .catch((err) => {
+          if (!active) return;
+          console.error('Error cargando subsecciones:', err);
+          setSubSectionOptions([]);
+        })
+        .finally(() => {
+          if (active) setSubSectionsLoading(false);
+        });
+    };
+
+    loadSubSections();
+
+    const handleSubSectionsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ projectName?: string }>;
+      if (!customEvent.detail?.projectName || customEvent.detail.projectName.toLowerCase() === project.toLowerCase()) {
+        loadSubSections();
+      }
+    };
+
+    window.addEventListener('ticketator_subsections_updated', handleSubSectionsUpdated);
 
     return () => {
       active = false;
+      window.removeEventListener('ticketator_subsections_updated', handleSubSectionsUpdated);
     };
   }, [selectedProject]);
 
@@ -981,7 +995,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     setShowNewProjectInput(false);
   };
 
-  const addNewSubSection = () => {
+  const addNewSubSection = async () => {
     const cleanSub = newSubSectionName.trim();
     if (!cleanSub) return;
 
@@ -995,6 +1009,16 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     ) ? current : [...current, sub]);
     setNewSubSectionName('');
     setShowNewSubSectionInput(false);
+
+    // Persistir inmediatamente en la empresa seleccionada para que no se pierda
+    const project = selectedProject.trim();
+    if (project) {
+      try {
+        await ticketService.addSubSection(project, sub);
+      } catch (err) {
+        console.warn('Error guardando subsección:', err);
+      }
+    }
   };
 
   return (

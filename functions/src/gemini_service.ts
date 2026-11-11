@@ -126,14 +126,14 @@ export async function processTicketWithGemini(params: {
         ? parsed.companyName.trim()
         : undefined;
 
-      console.log(`✅ Success with ${modelName}: "${parsed.title}" [${parsed.priority}] (Company: ${deducedCompany || 'Not detected'})`);
+      console.log(`✅ Success with ${modelName}: "${parsed.title}" (Company: ${deducedCompany || 'Not detected'})`);
       return {
         title: parsed.title || 'Reported Issue',
         description: params.rawText || '',
         transcription: parsed.transcription || params.transcription || params.rawText || '',
         companyName: deducedCompany,
         category: ['bug', 'feature', 'support'].includes(parsed.category) ? parsed.category : 'bug',
-        priority: ['normal', 'high', 'urgent'].includes(parsed.priority) ? parsed.priority : 'normal'
+        priority: 'normal'
       };
     } catch (err: any) {
       console.warn(`⚠️ Failed with ${modelName} (${err?.message || err}). Trying next candidate...`);

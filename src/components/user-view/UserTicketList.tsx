@@ -535,8 +535,8 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
               {STATUS_CONFIG[ticket.status]?.label || ticket.status}
             </span>
 
-            {/* Prioridad con puntito discreto */}
-            {(ticket.isUserUrgent || ticket.priority === 'urgent') ? (
+            {/* Prioridad con puntito discreto para tickets urgentes */}
+            {(ticket.isUserUrgent || ticket.priority === 'urgent') && (
               <span style={{
                 fontSize: '0.65rem',
                 fontWeight: 800,
@@ -551,22 +551,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
                 <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#dc2626', display: 'inline-block' }} />
                 URGENTE
               </span>
-            ) : ticket.priority === 'high' ? (
-              <span style={{
-                fontSize: '0.65rem',
-                fontWeight: 800,
-                color: '#c2410c',
-                backgroundColor: '#ffedd5',
-                padding: '0.08rem 0.35rem',
-                borderRadius: '4px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}>
-                <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#ea580c', display: 'inline-block' }} />
-                ALTA IA
-              </span>
-            ) : null}
+            )}
 
             <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
               • {formatWaitingTime(ticket)}

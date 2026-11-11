@@ -8,7 +8,9 @@ import {
   Search,
   Sparkles,
   Info,
-  CheckCircle2
+  CheckCircle2,
+  Trash2,
+  Loader2
 } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { projectNotificationService } from '../../services/projectNotificationService';
@@ -18,6 +20,7 @@ import {
 } from '../../types/projectNotification';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
+import { useConfirm } from '../../context/ConfirmContext';
 
 interface ProjectNotificationModalProps {
   isOpen: boolean;
@@ -29,19 +32,51 @@ export const ProjectNotificationModal: React.FC<ProjectNotificationModalProps> =
   onClose
 }) => {
   const { toast } = useToast();
-  const { currentUser } = useAuth();
+  const { confirm } = useConfirm();
+  const { currentUser, isDev } = useAuth();
   const [companies, setCompanies] = useState<string[]>([]);
   const [settings, setSettings] = useState<Record<string, ProjectNotificationConfig>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [deletingCompany, setDeletingCompany] = useState<string | null>(null);
+
+  const loadCompaniesList = () => {
+    ticketService.getCompanies().then((list) => {
+      setCompanies(list);
+    });
+  };
 
   // Load companies
   useEffect(() => {
     if (!isOpen) return;
-    ticketService.getCompanies().then((list) => {
-      setCompanies(list);
-    });
+    loadCompaniesList();
   }, [isOpen]);
+
+  const handleDeleteCompany = async (companyName: string) => {
+    const confirmed = await confirm({
+      title: `¿Eliminar empresa "${companyName}"?`,
+      message: `Esta acción quitará "${companyName}" de la lista activa de empresas y selectores del sistema.\n\n¿Deseas desasignar también esta empresa de los tickets que la tengan asociada?`,
+      confirmText: 'Sí, desasignar de tickets',
+      cancelText: 'Sólo quitar de la lista',
+      type: 'danger'
+    });
+
+    setDeletingCompany(companyName);
+    try {
+      await ticketService.deleteCompany(companyName, confirmed);
+      toast.success(
+        confirmed
+          ? `Empresa "${companyName}" eliminada y desasignada de sus tickets`
+          : `Empresa "${companyName}" eliminada de la lista activa`,
+        'Empresa eliminada'
+      );
+      loadCompaniesList();
+    } catch (err) {
+      toast.error('Error al eliminar la empresa', 'Error');
+    } finally {
+      setDeletingCompany(null);
+    }
+  };
 
   // Subscribe to real-time notification configs
   useEffect(() => {
@@ -289,7 +324,7 @@ export const ProjectNotificationModal: React.FC<ProjectNotificationModalProps> =
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(180px, 1fr) 140px 140px',
+                gridTemplateColumns: 'minmax(180px, 1fr) 140px 140px 50px',
                 backgroundColor: '#f8fafc',
                 padding: '0.75rem 1rem',
                 borderBottom: '1px solid #e2e8f0',
@@ -309,6 +344,7 @@ export const ProjectNotificationModal: React.FC<ProjectNotificationModalProps> =
                   </div>
                 </div>
               ))}
+              <div style={{ textAlign: 'center' }}>Acción</div>
             </div>
 
             {/* Empty State */}
@@ -330,13 +366,14 @@ export const ProjectNotificationModal: React.FC<ProjectNotificationModalProps> =
               const cleanId = company.toLowerCase().trim().replace(/[^a-z0-9]/g, '_');
               const config = settings[cleanId];
               const ccList = (config?.ccEmails || []).map((e) => e.toLowerCase());
+              const isDeletingThis = deletingCompany === company;
 
               return (
                 <div
                   key={company}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'minmax(180px, 1fr) 140px 140px',
+                    gridTemplateColumns: 'minmax(180px, 1fr) 140px 140px 50px',
                     alignItems: 'center',
                     padding: '0.75rem 1rem',
                     backgroundColor: index % 2 === 0 ? '#ffffff' : '#fafafa',
@@ -427,6 +464,42 @@ export const ProjectNotificationModal: React.FC<ProjectNotificationModalProps> =
                       </div>
                     );
                   })}
+
+                  {/* Delete Button */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      disabled={isDeletingThis}
+                      onClick={() => handleDeleteCompany(company)}
+                      title={`Eliminar empresa "${company}" de la lista`}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#94a3b8',
+                        cursor: isDeletingThis ? 'not-allowed' : 'pointer',
+                        padding: '6px',
+                        borderRadius: '6px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transition: 'all 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!isDeletingThis) {
+                          e.currentTarget.style.color = '#ef4444';
+                          e.currentTarget.style.backgroundColor = '#fee2e2';
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!isDeletingThis) {
+                          e.currentTarget.style.color = '#94a3b8';
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                        }
+                      }}
+                    >
+                      {isDeletingThis ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />}
+                    </button>
+                  </div>
                 </div>
               );
             })}

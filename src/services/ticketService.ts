@@ -13,7 +13,8 @@ import {
   where,
   runTransaction,
   writeBatch,
-  arrayUnion
+  arrayUnion,
+  arrayRemove
 } from 'firebase/firestore';
 
 
@@ -1229,6 +1230,17 @@ export const ticketService = {
 
   async getCompanies(): Promise<string[]> {
     const defaultCompanies = ['ArtBPO', 'Ticketator', 'CRM Comercial', 'Portal Clientes', 'Facturación'];
+    const deletedCompanies = new Set<string>();
+    try {
+      const storedDeleted = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
+      if (Array.isArray(storedDeleted)) {
+        storedDeleted.forEach(d => { if (d) deletedCompanies.add(d.toLowerCase().trim()); });
+      }
+    } catch {}
+
+    const filterActive = (names: string[]): string[] =>
+      names.filter(n => n && !deletedCompanies.has(n.toLowerCase().trim()));
+
     if (isFirebaseOnline) {
       try {
         const q = query(collection(db, 'companies'), orderBy('name', 'asc'));
@@ -1239,7 +1251,7 @@ export const ticketService = {
           if (data.name) list.push(data.name);
         });
         if (list.length > 0) {
-          return uniqueCompanyNames([...defaultCompanies, ...list]);
+          return uniqueCompanyNames(filterActive([...defaultCompanies, ...list]));
         }
       } catch (e) {
         console.warn('Error obteniendo empresas de Firestore:', e);
@@ -1250,15 +1262,22 @@ export const ticketService = {
     if (local) {
       try {
         const parsed = JSON.parse(local);
-        return uniqueCompanyNames([...defaultCompanies, ...parsed]);
+        return uniqueCompanyNames(filterActive([...defaultCompanies, ...parsed]));
       } catch {}
     }
-    return uniqueCompanyNames(defaultCompanies);
+    return uniqueCompanyNames(filterActive(defaultCompanies));
   },
 
   async addCompany(name: string): Promise<void> {
     const cleanName = name.trim();
     if (!cleanName) return;
+
+    // Quitar de la lista de eliminadas si se vuelve a crear
+    try {
+      const storedDeleted: string[] = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
+      const updatedDeleted = storedDeleted.filter(d => d.toLowerCase().trim() !== cleanName.toLowerCase());
+      localStorage.setItem('ticketator_deleted_companies', JSON.stringify(updatedDeleted));
+    } catch {}
 
     if (isFirebaseOnline) {
       try {
@@ -1275,6 +1294,74 @@ export const ticketService = {
 
     const companies = await this.getCompanies();
     localStorage.setItem('ticketator_companies', JSON.stringify(uniqueCompanyNames([...companies, cleanName])));
+  },
+
+  async deleteCompany(name: string, unassignFromTickets: boolean = false): Promise<void> {
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    const norm = cleanName.toLowerCase();
+
+    // 1. Guardar en blacklist local
+    try {
+      const storedDeleted: string[] = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
+      if (!storedDeleted.some(d => d.toLowerCase().trim() === norm)) {
+        storedDeleted.push(cleanName);
+        localStorage.setItem('ticketator_deleted_companies', JSON.stringify(storedDeleted));
+      }
+    } catch {}
+
+    // 2. Limpiar de localStorage ticketator_companies
+    try {
+      const local = localStorage.getItem('ticketator_companies');
+      if (local) {
+        const parsed: string[] = JSON.parse(local);
+        const filtered = parsed.filter(c => c.toLowerCase().trim() !== norm);
+        localStorage.setItem('ticketator_companies', JSON.stringify(filtered));
+      }
+    } catch {}
+
+    // 3. Eliminar de Firestore colección companies
+    if (isFirebaseOnline) {
+      try {
+        const companyDocId = norm.replace(/[^a-z0-9]/g, '_');
+        await deleteDoc(doc(db, 'companies', companyDocId));
+      } catch (e) {
+        console.warn('Error eliminando empresa de Firestore:', e);
+      }
+    }
+
+    // 4. Si se solicita desasignar de los tickets existentes
+    if (unassignFromTickets) {
+      const updatedAt = new Date().toISOString();
+      if (isFirebaseOnline) {
+        try {
+          const ticketsSnap = await getDocs(collection(db, 'tickets'));
+          const batch = writeBatch(db);
+          let count = 0;
+          ticketsSnap.forEach(snap => {
+            const data = snap.data();
+            if ((data.companyName || '').toLowerCase().trim() === norm) {
+              batch.update(snap.ref, { companyName: null, updatedAt });
+              count++;
+            }
+          });
+          if (count > 0) {
+            await batch.commit();
+          }
+        } catch (e) {
+          console.warn('Error desasignando empresa de tickets en Firestore:', e);
+        }
+      }
+
+      const tickets = this.getLocalTickets().map(t => {
+        if ((t.companyName || '').toLowerCase().trim() === norm) {
+          return { ...t, companyName: undefined, updatedAt };
+        }
+        return t;
+      });
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+      window.dispatchEvent(new Event('ticketator_storage_updated'));
+    }
   },
 
   async getSubSections(projectName: string): Promise<string[]> {
@@ -1357,6 +1444,44 @@ export const ticketService = {
         localStorage.setItem('ticketator_subsections', JSON.stringify(localMap));
       }
     } catch {}
+
+    window.dispatchEvent(new CustomEvent('ticketator_subsections_updated', {
+      detail: { projectName: cleanProject, subSection: cleanSub }
+    }));
+  },
+
+  async deleteSubSection(projectName: string, subSection: string): Promise<void> {
+    const cleanProject = projectName.trim();
+    const cleanSub = subSection.trim();
+    if (!cleanProject || !cleanSub) return;
+
+    const norm = cleanProject.toLowerCase();
+
+    // 1. Remove from Firestore
+    if (isFirebaseOnline) {
+      try {
+        const companyDocId = cleanProject.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        await updateDoc(doc(db, 'companies', companyDocId), {
+          subSections: arrayRemove(cleanSub),
+          updatedAt: new Date().toISOString()
+        });
+      } catch (e) {
+        console.warn('Error eliminando subsección en Firestore:', e);
+      }
+    }
+
+    // 2. Remove from localStorage
+    try {
+      const localMap = JSON.parse(localStorage.getItem('ticketator_subsections') || '{}');
+      if (Array.isArray(localMap[norm])) {
+        localMap[norm] = localMap[norm].filter((s: string) => s.toLowerCase() !== cleanSub.toLowerCase());
+        localStorage.setItem('ticketator_subsections', JSON.stringify(localMap));
+      }
+    } catch {}
+
+    window.dispatchEvent(new CustomEvent('ticketator_subsections_updated', {
+      detail: { projectName: cleanProject, subSection: cleanSub, deleted: true }
+    }));
   },
 
   async updateTicketSubSection(ticketId: string, subSection?: string): Promise<void> {

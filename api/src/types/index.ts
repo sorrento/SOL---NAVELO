@@ -35,7 +35,8 @@ export type TicketStatus =
   | 'requiere_info'
   | 'validar_usuario'
   | 'resuelto'
-  | 'cerrado';
+  | 'cerrado'
+  | 'backlog';
 
 export interface TicketTask {
   id: string;

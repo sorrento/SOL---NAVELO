@@ -68,6 +68,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'screen' | 'note'>('note');
   const [isUrgent, setIsUrgent] = useState<boolean>(false);
+  const [isBacklog, setIsBacklog] = useState<boolean>(false);
 
   // Dev user selection state
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
@@ -474,7 +475,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         category: 'bug',
         priority: isUrgent ? 'urgent' : 'normal',
         isUserUrgent: isUrgent,
-        status: 'abierto',
+        status: (isDev && isBacklog) ? 'backlog' : 'abierto',
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
@@ -505,6 +506,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       onResetRecord();
       clearAttachments();
       setIsUrgent(false);
+      setIsBacklog(false);
     } catch (err) {
       console.error('Error creating ticket from clip:', err);
       toast.error('An error occurred while submitting the screen clip.', 'Submission Error');
@@ -550,7 +552,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         category: 'bug',
         priority: isUrgent ? 'urgent' : 'normal',
         isUserUrgent: isUrgent,
-        status: 'abierto',
+        status: (isDev && isBacklog) ? 'backlog' : 'abierto',
         authorId: effectiveAuthor.id,
         authorName: effectiveAuthor.name,
         authorEmail: effectiveAuthor.email,
@@ -580,6 +582,7 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       clearAttachments();
       removeVoiceAudio();
       setIsUrgent(false);
+      setIsBacklog(false);
     } catch (err) {
       console.error('Error creating smart ticket:', err);
       toast.error('An error occurred while processing the ticket.', 'Creation Failed');
@@ -652,47 +655,202 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
           </div>
         </div>
 
-      {/* Grid of attachments */}
-      {attachments.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: '0.5rem', marginTop: '0.25rem' }}>
-          {attachments.map((att) => {
-            const isImage = att.type.startsWith('image/') || !!att.previewUrl;
-            const imgAttachments = attachments
-              .filter(a => a.type.startsWith('image/') || !!a.previewUrl)
-              .map(a => ({ url: a.previewUrl, name: a.name, size: a.size }));
-            const imgIndex = isImage ? imgAttachments.findIndex(a => a.url === att.previewUrl) : -1;
+        {/* Grid of attachments */}
+        {attachments.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: '0.5rem', marginTop: '0.25rem' }}>
+            {attachments.map((att) => {
+              const isImage = att.type.startsWith('image/') || !!att.previewUrl;
+              const imgAttachments = attachments
+                .filter(a => a.type.startsWith('image/') || !!a.previewUrl)
+                .map(a => ({ url: a.previewUrl, name: a.name, size: a.size }));
+              const imgIndex = isImage ? imgAttachments.findIndex(a => a.url === att.previewUrl) : -1;
 
-            if (isImage) {
+              if (isImage) {
+                return (
+                  <div
+                    key={att.id}
+                    onClick={() => {
+                      if (imgIndex !== -1) setActiveImageIndex(imgIndex);
+                    }}
+                    style={{
+                      position: 'relative',
+                      width: '100%',
+                      aspectRatio: '1 / 1',
+                      borderRadius: '8px',
+                      overflow: 'hidden',
+                      cursor: 'pointer',
+                      border: '1px solid var(--border)',
+                      backgroundColor: '#0f172a'
+                    }}
+                  >
+                    <img
+                      src={att.previewUrl}
+                      alt={att.name}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        display: 'block',
+                        transition: 'transform 0.25s ease'
+                      }}
+                    />
+
+                    {/* Remove button */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeAttachment(att.id);
+                      }}
+                      title="Remove file"
+                      style={{
+                        position: 'absolute',
+                        top: '4px',
+                        right: '4px',
+                        backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: '50%',
+                        width: '20px',
+                        height: '20px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        zIndex: 3,
+                        fontSize: '11px',
+                        lineHeight: 1
+                      }}
+                    >
+                      ✕
+                    </button>
+
+                    {/* Hover Overlay */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        padding: '0.4rem',
+                        opacity: 0,
+                        transition: 'opacity 0.2s ease',
+                        color: 'white',
+                        zIndex: 2
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.opacity = '1';
+                        const img = e.currentTarget.previousElementSibling?.previousElementSibling as HTMLElement;
+                        if (img) img.style.transform = 'scale(1.05)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.opacity = '0';
+                        const img = e.currentTarget.previousElementSibling?.previousElementSibling as HTMLElement;
+                        if (img) img.style.transform = 'scale(1)';
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                        <a
+                          href={att.previewUrl}
+                          download={att.name}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title="Download image"
+                          style={{
+                            backgroundColor: 'rgba(255, 255, 255, 0.25)',
+                            color: 'white',
+                            padding: '3px',
+                            borderRadius: '4px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'background-color 0.15s'
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.45)')}
+                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)')}
+                        >
+                          <Download size={12} />
+                        </a>
+                      </div>
+
+                      <div style={{
+                        fontSize: '0.65rem',
+                        fontWeight: 600,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        textShadow: '0 1px 2px rgba(0,0,0,0.8)'
+                      }}>
+                        {att.name}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              const fileInfo = getFileTypeInfo(att.name, att.type);
+              const FileIconComponent = fileInfo.icon;
+
               return (
                 <div
                   key={att.id}
-                  onClick={() => {
-                    if (imgIndex !== -1) setActiveImageIndex(imgIndex);
-                  }}
                   style={{
                     position: 'relative',
-                    width: '100%',
-                    aspectRatio: '1 / 1',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
-                    cursor: 'pointer',
+                    backgroundColor: '#ffffff',
                     border: '1px solid var(--border)',
-                    backgroundColor: '#0f172a'
+                    borderRadius: '8px',
+                    padding: '0.4rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    aspectRatio: '1 / 1',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
                   }}
                 >
-                  <img
-                    src={att.previewUrl}
-                    alt={att.name}
+                  {/* File extension badge */}
+                  <div
                     style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      display: 'block',
-                      transition: 'transform 0.25s ease'
+                      position: 'absolute',
+                      top: '4px',
+                      left: '4px',
+                      fontSize: '0.52rem',
+                      fontWeight: 800,
+                      color: fileInfo.color,
+                      backgroundColor: fileInfo.bgLight,
+                      padding: '1px 4px',
+                      borderRadius: '3px',
+                      letterSpacing: '0.04em',
+                      border: `1px solid ${fileInfo.color}30`
                     }}
-                  />
+                  >
+                    {fileInfo.label}
+                  </div>
 
-                  {/* Remove button */}
+                  <div
+                    style={{
+                      backgroundColor: fileInfo.bgLight,
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginBottom: '0.2rem'
+                    }}
+                  >
+                    <FileIconComponent size={20} color={fileInfo.color} strokeWidth={2} />
+                  </div>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-main)', fontWeight: 600, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                    {att.name}
+                  </span>
+                  <span style={{ fontSize: '0.58rem', color: '#94a3b8' }}>
+                    {(att.size / 1024).toFixed(0)} KB
+                  </span>
+
                   <button
                     type="button"
                     onClick={(e) => {
@@ -702,186 +860,31 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
                     title="Remove file"
                     style={{
                       position: 'absolute',
-                      top: '4px',
-                      right: '4px',
+                      top: '3px',
+                      right: '3px',
                       backgroundColor: 'rgba(239, 68, 68, 0.9)',
                       color: 'white',
                       border: 'none',
                       borderRadius: '50%',
-                      width: '20px',
-                      height: '20px',
+                      width: '18px',
+                      height: '18px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'pointer',
-                      zIndex: 3,
-                      fontSize: '11px',
-                      lineHeight: 1
+                      fontSize: '10px'
                     }}
                   >
                     ✕
                   </button>
-
-                  {/* Hover Overlay */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      backgroundColor: 'rgba(15, 23, 42, 0.7)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      padding: '0.4rem',
-                      opacity: 0,
-                      transition: 'opacity 0.2s ease',
-                      color: 'white',
-                      zIndex: 2
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.opacity = '1';
-                      const img = e.currentTarget.previousElementSibling?.previousElementSibling as HTMLElement;
-                      if (img) img.style.transform = 'scale(1.05)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.opacity = '0';
-                      const img = e.currentTarget.previousElementSibling?.previousElementSibling as HTMLElement;
-                      if (img) img.style.transform = 'scale(1)';
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                      <a
-                        href={att.previewUrl}
-                        download={att.name}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title="Download image"
-                        style={{
-                          backgroundColor: 'rgba(255, 255, 255, 0.25)',
-                          color: 'white',
-                          padding: '3px',
-                          borderRadius: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          transition: 'background-color 0.15s'
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.45)')}
-                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.25)')}
-                      >
-                        <Download size={12} />
-                      </a>
-                    </div>
-
-                    <div style={{
-                      fontSize: '0.65rem',
-                      fontWeight: 600,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      textShadow: '0 1px 2px rgba(0,0,0,0.8)'
-                    }}>
-                      {att.name}
-                    </div>
-                  </div>
                 </div>
               );
-            }
-
-            const fileInfo = getFileTypeInfo(att.name, att.type);
-            const FileIconComponent = fileInfo.icon;
-
-            return (
-              <div
-                key={att.id}
-                style={{
-                  position: 'relative',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                  padding: '0.4rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  aspectRatio: '1 / 1',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
-                }}
-              >
-                {/* File extension badge */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '4px',
-                    left: '4px',
-                    fontSize: '0.52rem',
-                    fontWeight: 800,
-                    color: fileInfo.color,
-                    backgroundColor: fileInfo.bgLight,
-                    padding: '1px 4px',
-                    borderRadius: '3px',
-                    letterSpacing: '0.04em',
-                    border: `1px solid ${fileInfo.color}30`
-                  }}
-                >
-                  {fileInfo.label}
-                </div>
-
-                <div
-                  style={{
-                    backgroundColor: fileInfo.bgLight,
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginBottom: '0.2rem'
-                  }}
-                >
-                  <FileIconComponent size={20} color={fileInfo.color} strokeWidth={2} />
-                </div>
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-main)', fontWeight: 600, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
-                  {att.name}
-                </span>
-                <span style={{ fontSize: '0.58rem', color: '#94a3b8' }}>
-                  {(att.size / 1024).toFixed(0)} KB
-                </span>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    removeAttachment(att.id);
-                  }}
-                  title="Remove file"
-                  style={{
-                    position: 'absolute',
-                    top: '3px',
-                    right: '3px',
-                    backgroundColor: 'rgba(239, 68, 68, 0.9)',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '50%',
-                    width: '18px',
-                    height: '18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    fontSize: '10px'
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const filteredUsers = allUsers.filter((u) => {
     if (!userSearchTerm.trim()) return true;
@@ -1499,82 +1502,6 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         </button>
       </div>
 
-      {/* Switch de Urgencia */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0.45rem 0.75rem',
-        backgroundColor: isUrgent ? '#fef2f2' : '#f8fafc',
-        border: `1px solid ${isUrgent ? '#fecaca' : '#e2e8f0'}`,
-        borderRadius: '8px',
-        transition: 'all 0.2s ease'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{
-            width: '8px',
-            height: '8px',
-            borderRadius: '50%',
-            backgroundColor: isUrgent ? '#dc2626' : '#94a3b8',
-            boxShadow: isUrgent ? '0 0 0 3px rgba(220, 38, 38, 0.2)' : 'none',
-            transition: 'all 0.2s ease',
-            flexShrink: 0
-          }} />
-          <span style={{
-            fontSize: '0.82rem',
-            fontWeight: 700,
-            color: isUrgent ? '#991b1b' : '#334155',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px'
-          }}>
-            Urgente
-            {isUrgent && <span style={{ fontSize: '0.75rem' }}>🚨</span>}
-          </span>
-        </div>
-
-        {/* Switch Toggle */}
-        <label style={{
-          position: 'relative',
-          display: 'inline-block',
-          width: '36px',
-          height: '20px',
-          margin: 0,
-          cursor: 'pointer',
-          flexShrink: 0
-        }}>
-          <input
-            type="checkbox"
-            checked={isUrgent}
-            onChange={(e) => setIsUrgent(e.target.checked)}
-            style={{ opacity: 0, width: 0, height: 0, position: 'absolute' }}
-          />
-          <span style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: isUrgent ? '#dc2626' : '#cbd5e1',
-            borderRadius: '20px',
-            transition: 'all 0.2s ease'
-          }}>
-            <span style={{
-              position: 'absolute',
-              content: '""',
-              height: '14px',
-              width: '14px',
-              left: isUrgent ? '19px' : '3px',
-              bottom: '3px',
-              backgroundColor: 'white',
-              borderRadius: '50%',
-              transition: 'all 0.2s ease',
-              boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
-            }} />
-          </span>
-        </label>
-      </div>
-
       {/* TAB 1: SCREEN RECORDER */}
       {activeTab === 'screen' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -1598,23 +1525,127 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
           {renderDropzone('screen')}
 
           {recordedResult && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleSubmitScreenClip}
-              disabled={submitting || projectsLoading}
-              style={{
-                width: '100%',
-                padding: '0.85rem',
-                fontSize: '1rem',
-                fontWeight: 800,
-                background: 'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
-                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)'
-              }}
-            >
-              <Sparkles size={18} />
-              {submitting ? 'Processing with AI...' : '🚀 Create Ticket with AI'}
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.25rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '1rem' }}>
+                {isDev && (
+                  <label style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    cursor: 'pointer',
+                    userSelect: 'none'
+                  }}>
+                    <div style={{
+                      position: 'relative',
+                      width: '32px',
+                      height: '18px',
+                      backgroundColor: isBacklog ? '#64748b' : '#cbd5e1',
+                      borderRadius: '20px',
+                      transition: 'all 0.2s ease',
+                      flexShrink: 0
+                    }}>
+                      <input
+                        type="checkbox"
+                        checked={isBacklog}
+                        onChange={(e) => {
+                          const val = e.target.checked;
+                          setIsBacklog(val);
+                          if (val) setIsUrgent(false);
+                        }}
+                        style={{ opacity: 0, width: 0, height: 0, position: 'absolute' }}
+                      />
+                      <div style={{
+                        position: 'absolute',
+                        height: '12px',
+                        width: '12px',
+                        left: isBacklog ? '17px' : '3px',
+                        bottom: '3px',
+                        backgroundColor: 'white',
+                        borderRadius: '50%',
+                        transition: 'all 0.2s ease',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
+                      }} />
+                    </div>
+                    <span style={{
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      color: isBacklog ? '#475569' : '#64748b'
+                    }}>
+                      Backlog
+                    </span>
+                  </label>
+                )}
+
+                <label style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  cursor: 'pointer',
+                  userSelect: 'none'
+                }}>
+                  <div style={{
+                    position: 'relative',
+                    width: '32px',
+                    height: '18px',
+                    backgroundColor: isUrgent ? '#dc2626' : '#cbd5e1',
+                    borderRadius: '20px',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}>
+                    <input
+                      type="checkbox"
+                      checked={isUrgent}
+                      onChange={(e) => {
+                        const val = e.target.checked;
+                        setIsUrgent(val);
+                        if (val) setIsBacklog(false);
+                      }}
+                      style={{ opacity: 0, width: 0, height: 0, position: 'absolute' }}
+                    />
+                    <div style={{
+                      position: 'absolute',
+                      height: '12px',
+                      width: '12px',
+                      left: isUrgent ? '17px' : '3px',
+                      bottom: '3px',
+                      backgroundColor: 'white',
+                      borderRadius: '50%',
+                      transition: 'all 0.2s ease',
+                      boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
+                    }} />
+                  </div>
+                  <span style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    color: isUrgent ? '#dc2626' : '#64748b'
+                  }}>
+                    Urgente
+                  </span>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleSubmitScreenClip}
+                disabled={submitting || projectsLoading}
+                style={{
+                  width: '100%',
+                  padding: '0.85rem',
+                  fontSize: '1rem',
+                  fontWeight: 800,
+                  background: isUrgent
+                    ? 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)'
+                    : 'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
+                  boxShadow: isUrgent
+                    ? '0 4px 12px rgba(220, 38, 38, 0.3)'
+                    : '0 4px 12px rgba(2, 132, 199, 0.25)'
+                }}
+              >
+                <Sparkles size={18} />
+                {submitting ? 'Processing with AI...' : isUrgent ? 'Create Urgent Ticket with AI' : '🚀 Create Ticket with AI'}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -1804,9 +1835,109 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-0.35rem', marginBottom: '0.1rem' }}>
-            <span style={{ fontSize: '0.75rem', color: '#94a3b8', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              Press <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '1px 5px', fontSize: '0.7rem', color: '#64748b', fontFamily: 'inherit' }}>Ctrl</kbd> + <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '1px 5px', fontSize: '0.7rem', color: '#64748b', fontFamily: 'inherit' }}>Enter</kbd> to submit
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '-0.35rem', marginBottom: '0.1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+              {/* Switch compacto de Backlog (Solo Dev) */}
+              {isDev && (
+                <label style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  cursor: 'pointer',
+                  userSelect: 'none'
+                }}>
+                  <div style={{
+                    position: 'relative',
+                    width: '32px',
+                    height: '18px',
+                    backgroundColor: isBacklog ? '#64748b' : '#cbd5e1',
+                    borderRadius: '20px',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}>
+                    <input
+                      type="checkbox"
+                      checked={isBacklog}
+                      onChange={(e) => {
+                        const val = e.target.checked;
+                        setIsBacklog(val);
+                        if (val) setIsUrgent(false);
+                      }}
+                      style={{ opacity: 0, width: 0, height: 0, position: 'absolute' }}
+                    />
+                    <div style={{
+                      position: 'absolute',
+                      height: '12px',
+                      width: '12px',
+                      left: isBacklog ? '17px' : '3px',
+                      bottom: '3px',
+                      backgroundColor: 'white',
+                      borderRadius: '50%',
+                      transition: 'all 0.2s ease',
+                      boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
+                    }} />
+                  </div>
+                  <span style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    color: isBacklog ? '#475569' : '#64748b'
+                  }}>
+                    Backlog
+                  </span>
+                </label>
+              )}
+
+              {/* Switch compacto de Urgente */}
+              <label style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                cursor: 'pointer',
+                userSelect: 'none'
+              }}>
+                <div style={{
+                  position: 'relative',
+                  width: '32px',
+                  height: '18px',
+                  backgroundColor: isUrgent ? '#dc2626' : '#cbd5e1',
+                  borderRadius: '20px',
+                  transition: 'all 0.2s ease',
+                  flexShrink: 0
+                }}>
+                  <input
+                    type="checkbox"
+                    checked={isUrgent}
+                    onChange={(e) => {
+                      const val = e.target.checked;
+                      setIsUrgent(val);
+                      if (val) setIsBacklog(false);
+                    }}
+                    style={{ opacity: 0, width: 0, height: 0, position: 'absolute' }}
+                  />
+                  <div style={{
+                    position: 'absolute',
+                    height: '12px',
+                    width: '12px',
+                    left: isUrgent ? '17px' : '3px',
+                    bottom: '3px',
+                    backgroundColor: 'white',
+                    borderRadius: '50%',
+                    transition: 'all 0.2s ease',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
+                  }} />
+                </div>
+                <span style={{
+                  fontSize: '0.76rem',
+                  fontWeight: 600,
+                  color: isUrgent ? '#dc2626' : '#64748b'
+                }}>
+                  Urgente
+                </span>
+              </label>
+            </div>
+
+            <span style={{ fontSize: '0.68rem', color: '#94a3b8', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+              Press <kbd style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '3px', padding: '0px 4px', fontSize: '0.65rem', color: '#94a3b8', fontFamily: 'inherit' }}>Ctrl</kbd> + <kbd style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '3px', padding: '0px 4px', fontSize: '0.65rem', color: '#94a3b8', fontFamily: 'inherit' }}>Enter</kbd> to submit
             </span>
           </div>
 
@@ -1822,8 +1953,12 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
               padding: '0.85rem',
               fontSize: '0.95rem',
               fontWeight: 800,
-              background: 'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
-              boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)',
+              background: isUrgent
+                ? 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)'
+                : 'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
+              boxShadow: isUrgent
+                ? '0 4px 12px rgba(220, 38, 38, 0.3)'
+                : '0 4px 12px rgba(2, 132, 199, 0.25)',
               marginTop: '0.5rem',
               display: 'inline-flex',
               alignItems: 'center',
@@ -1832,7 +1967,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
             }}
           >
             <Sparkles size={16} />
-            {submitting ? 'Processing with AI...' : `Create Smart Ticket (${attachments.length} attachment${attachments.length === 1 ? '' : 's'})`}
+            {submitting
+              ? 'Processing with AI...'
+              : `${isUrgent ? 'Create Urgent Ticket' : 'Create Smart Ticket'} (${attachments.length} attachment${attachments.length === 1 ? '' : 's'})`}
           </button>
         </form>
       )}

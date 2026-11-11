@@ -291,7 +291,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
         map[s].push(t);
       });
 
-      const order = ['validar_usuario', 'requiere_info', 'pendiente_despliegue', 'en_revision', 'abierto'];
+      const order = ['validar_usuario', 'requiere_info', 'pendiente_despliegue', 'en_revision', 'abierto', 'backlog'];
       const presentOrder = order.filter(s => map[s] && map[s].length > 0)
         .concat(Object.keys(map).filter(s => !order.includes(s)));
 

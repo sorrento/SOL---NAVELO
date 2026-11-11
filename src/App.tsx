@@ -28,6 +28,7 @@ export function App() {
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance'>('kanban');
   const [isCreateTicketModalOpen, setIsCreateTicketModalOpen] = useState(false);
+  const [mobileUserTab, setMobileUserTab] = useState<'create' | 'list'>('create');
 
   const recorder = useScreenRecorder();
   const pip = usePipWidget();
@@ -213,67 +214,88 @@ export function App() {
       />
 
       {/* Main Content */}
-      <main style={{ maxWidth: '100%', width: '100%', margin: '0 auto', padding: '1.25rem 1.5rem', flex: 1, boxSizing: 'border-box' }}>
+      <main className="main-content-container">
         {activeDevView === 'peer-balance' && isUserAuthorizedForPeerBalance(currentUser?.email) ? (
           <PeerBalanceMainView />
         ) : activeDevView === 'emailer' && isUserAuthorizedForEmailer(currentUser?.email) ? (
           <EmailerMainView />
         ) : !isDev ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(360px, 490px) 1fr', gap: '1.5rem', alignItems: 'start' }}>
-            {/* Smart Ticket Creator */}
-            <div className="card" style={{ padding: '1.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-                <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Sparkles size={18} color="var(--primary)" /> Smart Ticket Creator
-                </h2>
-              </div>
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-                Open the floating widget to record your screen ({recorder.maxDurationSeconds}s) or paste a screenshot with notes/voice.
-              </p>
-
-              <SmartTicketCreator
-                recorderState={recorder.state}
-                remaining={recorder.remaining}
-                progress={recorder.progress}
-                volume={recorder.volume}
-                hasStream={recorder.hasStream}
-                streamTrackLabel={recorder.streamTrackLabel}
-                recordedResult={recorder.recordedResult}
-                maxDurationSeconds={recorder.maxDurationSeconds}
-                onSelectScreen={async () => {
-                  const ok = await recorder.selectScreen();
-                  if (ok && !pip.isOpen) {
-                    pip.openPip(380, 320);
-                  }
-                  return ok;
-                }}
-                onStartRecord={(withMic) => recorder.startRecording(withMic)}
-                onStopRecord={recorder.stopRecording}
-                onResetRecord={recorder.resetRecording}
-                onOpenPip={() => pip.openPip(380, 320)}
-                isPipOpen={pip.isOpen}
-                onTicketCreated={(t) => {
-                  toast.success(`Ticket #${t.id} successfully created and analyzed with AI`, 'Ticket Created');
-                  recorder.resetRecording();
-                }}
-              />
+          <div>
+            {/* Pestañas visibles solo en móvil */}
+            <div className="mobile-view-tabs">
+              <button
+                type="button"
+                className={`mobile-view-tab-btn ${mobileUserTab === 'create' ? 'active' : ''}`}
+                onClick={() => setMobileUserTab('create')}
+              >
+                <Sparkles size={16} /> Crear Ticket
+              </button>
+              <button
+                type="button"
+                className={`mobile-view-tab-btn ${mobileUserTab === 'list' ? 'active' : ''}`}
+                onClick={() => setMobileUserTab('list')}
+              >
+                <Inbox size={16} /> Mis Tickets ({visibleTickets.length})
+              </button>
             </div>
 
-            {/* My Reported Tickets */}
-            <div className="card" style={{ padding: '1.5rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-                <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Inbox size={18} color="var(--primary)" /> My Reported Tickets
-                </h2>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#e2e8f0', padding: '0.2rem 0.5rem', borderRadius: '12px' }}>
-                  {visibleTickets.length} tickets
-                </span>
+            <div className={`user-dashboard-grid ${mobileUserTab === 'create' ? 'mobile-hide-list' : 'mobile-hide-creator'}`}>
+              {/* Smart Ticket Creator */}
+              <div className="card mobile-pane-creator" style={{ padding: '1.5rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
+                  <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Sparkles size={18} color="var(--primary)" /> Smart Ticket Creator
+                  </h2>
+                </div>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+                  Open the floating widget to record your screen ({recorder.maxDurationSeconds}s) or paste a screenshot with notes/voice.
+                </p>
+
+                <SmartTicketCreator
+                  recorderState={recorder.state}
+                  remaining={recorder.remaining}
+                  progress={recorder.progress}
+                  volume={recorder.volume}
+                  hasStream={recorder.hasStream}
+                  streamTrackLabel={recorder.streamTrackLabel}
+                  recordedResult={recorder.recordedResult}
+                  maxDurationSeconds={recorder.maxDurationSeconds}
+                  onSelectScreen={async () => {
+                    const ok = await recorder.selectScreen();
+                    if (ok && !pip.isOpen) {
+                      pip.openPip(380, 320);
+                    }
+                    return ok;
+                  }}
+                  onStartRecord={(withMic) => recorder.startRecording(withMic)}
+                  onStopRecord={recorder.stopRecording}
+                  onResetRecord={recorder.resetRecording}
+                  onOpenPip={() => pip.openPip(380, 320)}
+                  isPipOpen={pip.isOpen}
+                  onTicketCreated={(t) => {
+                    toast.success(`Ticket #${t.id} successfully created and analyzed with AI`, 'Ticket Created');
+                    recorder.resetRecording();
+                    setMobileUserTab('list');
+                  }}
+                />
               </div>
 
-              <UserTicketList
-                tickets={visibleTickets}
-                onSelectTicket={(t) => setSelectedTicket(t)}
-              />
+              {/* My Reported Tickets */}
+              <div className="card mobile-pane-list" style={{ padding: '1.5rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+                  <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Inbox size={18} color="var(--primary)" /> My Reported Tickets
+                  </h2>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#e2e8f0', padding: '0.2rem 0.5rem', borderRadius: '12px' }}>
+                    {visibleTickets.length} tickets
+                  </span>
+                </div>
+
+                <UserTicketList
+                  tickets={visibleTickets}
+                  onSelectTicket={(t) => setSelectedTicket(t)}
+                />
+              </div>
             </div>
           </div>
         ) : (

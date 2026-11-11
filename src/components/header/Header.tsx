@@ -145,16 +145,7 @@ export const Header: React.FC<HeaderProps> = ({
         zIndex: 100,
         boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.03)'
       }}>
-        <div style={{
-          maxWidth: '100%',
-          margin: '0 auto',
-          padding: '0.75rem 1.5rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '1rem'
-        }}>
+        <div className="app-header-inner">
           {/* Logo */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div style={{

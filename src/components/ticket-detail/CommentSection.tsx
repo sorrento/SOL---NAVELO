@@ -806,6 +806,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
               {isDev && <option value="pendiente_despliegue">Pendiente Despliegue (Ready to Deploy)</option>}
               {isDev && <option value="validar_usuario">Validar Usuario (User Validation)</option>}
+              {isDev && <option value="backlog">Backlog (Baja prioridad)</option>}
               <option value="resuelto">Resuelto (Resolved)</option>
               {isDev && <option value="cerrado">Cerrado (Closed)</option>}
             </select>
@@ -1659,6 +1660,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                   {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
                   {isDev && <option value="pendiente_despliegue">Pendiente Despliegue (Ready to Deploy)</option>}
                   {isDev && <option value="validar_usuario">Validar Usuario (User Validation)</option>}
+                  {isDev && <option value="backlog">Backlog (Baja prioridad)</option>}
                   <option value="resuelto">Resuelto (Resolved)</option>
                   {isDev && <option value="cerrado">Cerrado (Closed)</option>}
                 </select>

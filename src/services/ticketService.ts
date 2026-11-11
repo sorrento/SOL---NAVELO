@@ -24,7 +24,7 @@ import {
   getDownloadURL 
 } from 'firebase/storage';
 import { db, storage, auth } from '../config/firebase';
-import { Ticket, TicketComment, TicketStatus, ClarificationRequest } from '../types/ticket';
+import { Ticket, TicketComment, TicketStatus, ClarificationRequest, TicketAttachment, TicketChecklistItem } from '../types/ticket';
 import { getTicketWaitingFor, getWaitingForAfterComment, getWaitingForAfterStatusChange } from '../utils/ticketFlow';
 import { uniqueCompanyNames } from '../utils/companyUtils';
 
@@ -1456,6 +1456,135 @@ export const ticketService = {
     const tickets = this.getLocalTickets().map(t => {
       if (t.id === ticketId) {
         return { ...t, title: clean, updatedAt };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
+  async updateTicketDescription(ticketId: string, description: string): Promise<void> {
+    const clean = description.trim();
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        await updateDoc(doc(db, 'tickets', ticketId), {
+          description: clean,
+          rawInputText: clean,
+          transcription: clean,
+          updatedAt
+        });
+      } catch (e) {
+        console.warn('Error actualizando descripción en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        return { 
+          ...t, 
+          description: clean, 
+          rawInputText: clean, 
+          transcription: clean, 
+          updatedAt 
+        };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
+  async addAttachmentsToTicket(ticketId: string, newAttachments: TicketAttachment[]): Promise<void> {
+    if (!newAttachments || newAttachments.length === 0) return;
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        const ticketRef = doc(db, 'tickets', ticketId);
+        await updateDoc(ticketRef, {
+          attachments: arrayUnion(...newAttachments),
+          updatedAt
+        });
+      } catch (e) {
+        console.warn('Error añadiendo adjuntos en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        const currentAtts = t.attachments || [];
+        return { 
+          ...t, 
+          attachments: [...currentAtts, ...newAttachments], 
+          updatedAt 
+        };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
+  async removeAttachmentFromTicket(ticketId: string, attachmentId: string): Promise<void> {
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        const ticketRef = doc(db, 'tickets', ticketId);
+        const snap = await getDoc(ticketRef);
+        if (snap.exists()) {
+          const currentAtts: TicketAttachment[] = snap.data().attachments || [];
+          const updatedAtts = currentAtts.filter(a => a.id !== attachmentId);
+          await updateDoc(ticketRef, {
+            attachments: updatedAtts,
+            updatedAt
+          });
+        }
+      } catch (e) {
+        console.warn('Error eliminando adjunto en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        const currentAtts = t.attachments || [];
+        const updatedAtts = currentAtts.filter(a => a.id !== attachmentId);
+        return { 
+          ...t, 
+          attachments: updatedAtts, 
+          updatedAt 
+        };
+      }
+      return t;
+    });
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
+    window.dispatchEvent(new Event('ticketator_storage_updated'));
+  },
+
+  async updateTicketChecklist(ticketId: string, checklist: TicketChecklistItem[]): Promise<void> {
+    const updatedAt = new Date().toISOString();
+
+    if (isFirebaseOnline) {
+      try {
+        const ticketRef = doc(db, 'tickets', ticketId);
+        await updateDoc(ticketRef, {
+          checklist,
+          updatedAt
+        });
+      } catch (e) {
+        console.warn('Error actualizando checklist en Firestore:', e);
+      }
+    }
+
+    const tickets = this.getLocalTickets().map(t => {
+      if (t.id === ticketId) {
+        return {
+          ...t,
+          checklist,
+          updatedAt
+        };
       }
       return t;
     });

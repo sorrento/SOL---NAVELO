@@ -6,7 +6,8 @@ import {
   PackageCheck,
   UserCheck, 
   CheckCircle2, 
-  Archive 
+  Archive,
+  Layers
 } from 'lucide-react';
 import { TicketStatus } from '../types/ticket';
 
@@ -22,6 +23,8 @@ export const renderStatusIcon = (status: TicketStatus, size: number = 14) => {
       return <PackageCheck size={size} />;
     case 'validar_usuario':
       return <UserCheck size={size} />;
+    case 'backlog':
+      return <Layers size={size} />;
     case 'resuelto':
       return <CheckCircle2 size={size} />;
     case 'cerrado':

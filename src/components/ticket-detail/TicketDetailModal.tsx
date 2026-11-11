@@ -38,9 +38,16 @@ import {
   Maximize2,
   Minimize2,
   Building2,
-  Pencil
+  Pencil,
+  Plus,
+  Loader2,
+  CheckSquare,
+  Square,
+  ListTodo,
+  FileCode
 } from 'lucide-react';
-import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { Ticket, TicketStatus, TicketAttachment, TicketChecklistItem, STATUS_CONFIG } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
 import { ticketService } from '../../services/ticketService';
 import { emailService } from '../../services/emailService';
@@ -80,6 +87,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const [isEditingCompany, setIsEditingCompany] = useState(false);
   const [companyInput, setCompanyInput] = useState('');
   const [companiesList, setCompaniesList] = useState<string[]>([]);
+  const [isEditingSubSection, setIsEditingSubSection] = useState(false);
+  const [subSectionInput, setSubSectionInput] = useState('');
+  const [subSectionOptions, setSubSectionOptions] = useState<string[]>([]);
   const [copiedTranscription, setCopiedTranscription] = useState(false);
   const [copiedFullMd, setCopiedFullMd] = useState(false);
   const [showRawTranscription, setShowRawTranscription] = useState(false);
@@ -92,6 +102,15 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const [isSavingTitle, setIsSavingTitle] = useState(false);
+  const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const [descriptionInput, setDescriptionInput] = useState('');
+  const [isSavingDescription, setIsSavingDescription] = useState(false);
+  const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [newChecklistText, setNewChecklistText] = useState('');
+  const [isAddingChecklistItem, setIsAddingChecklistItem] = useState(false);
+  const [isGeneratingChecklist, setIsGeneratingChecklist] = useState(false);
   const [isEditingConversationId, setIsEditingConversationId] = useState(false);
   const [conversationIdInput, setConversationIdInput] = useState('');
   const [copiedConversationId, setCopiedConversationId] = useState(false);
@@ -117,8 +136,17 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   useEffect(() => {
     if (!ticket) return;
     setCompanyInput(ticket.companyName || '');
+    setSubSectionInput(ticket.subSection || '');
+    setIsEditingSubSection(false);
+    if (ticket.companyName) {
+      ticketService.getSubSections(ticket.companyName).then(setSubSectionOptions);
+    } else {
+      setSubSectionOptions([]);
+    }
     setTitleInput(ticket.title || '');
     setIsEditingTitle(false);
+    setDescriptionInput(ticket.description || ticket.transcription || ticket.rawInputText || '');
+    setIsEditingDescription(false);
     setConversationIdInput(ticket.antigravityConversationId || '');
     setIsEditingConversationId(false);
     const unsub = ticketService.subscribeComments(ticket.id, (list) => {
@@ -204,6 +232,27 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     await ticketService.updateTicketCompany(ticket.id, finalName);
     setIsEditingCompany(false);
     ticketService.getCompanies().then(setCompaniesList);
+    if (finalName) {
+      ticketService.getSubSections(finalName).then(setSubSectionOptions);
+    } else {
+      setSubSectionOptions([]);
+    }
+  };
+
+  const handleSaveSubSection = async (subToSave?: string) => {
+    if (!ticket) return;
+    const cleanSub = (subToSave !== undefined ? subToSave : subSectionInput).trim();
+    try {
+      await ticketService.updateTicketSubSection(ticket.id, cleanSub);
+      if (cleanSub && ticket.companyName) {
+        await ticketService.addSubSection(ticket.companyName, cleanSub);
+        ticketService.getSubSections(ticket.companyName).then(setSubSectionOptions);
+      }
+      setIsEditingSubSection(false);
+      toast.success(cleanSub ? 'Subtipo actualizado' : 'Subtipo eliminado');
+    } catch (err) {
+      toast.error('Error al actualizar el subtipo');
+    }
   };
 
   const handleSaveConversationId = async () => {
@@ -241,6 +290,235 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       toast.error('Error al guardar el título');
     } finally {
       setIsSavingTitle(false);
+    }
+  };
+
+  const handleSaveDescription = async () => {
+    if (!ticket) return;
+    const cleanDesc = descriptionInput.trim();
+    const currentDesc = (ticket.description || ticket.transcription || ticket.rawInputText || '').trim();
+    if (cleanDesc === currentDesc) {
+      setIsEditingDescription(false);
+      return;
+    }
+    setIsSavingDescription(true);
+    try {
+      await ticketService.updateTicketDescription(ticket.id, cleanDesc);
+      setIsEditingDescription(false);
+      toast.success('Descripción actualizada');
+    } catch (err) {
+      toast.error('Error al guardar la descripción');
+    } finally {
+      setIsSavingDescription(false);
+    }
+  };
+
+  const handleUploadNewAttachments = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!ticket || !e.target.files || e.target.files.length === 0) return;
+    const files = Array.from(e.target.files);
+    setIsUploadingAttachments(true);
+    try {
+      const uploaded: TicketAttachment[] = [];
+      for (const file of files) {
+        const res = await ticketService.uploadAttachment(ticket.id, file);
+        uploaded.push({
+          id: `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          name: res.name,
+          url: res.url,
+          storagePath: res.storagePath,
+          type: res.type,
+          size: res.size
+        });
+      }
+      await ticketService.addAttachmentsToTicket(ticket.id, uploaded);
+      toast.success(`${uploaded.length} archivo(s) agregado(s) con éxito`);
+    } catch (err) {
+      console.error('Error subiendo adjuntos:', err);
+      toast.error('Error al subir los archivos');
+    } finally {
+      setIsUploadingAttachments(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleDeleteAttachment = async (e: React.MouseEvent, att: TicketAttachment) => {
+    e.stopPropagation();
+    if (!ticket) return;
+    const confirmed = await confirm({
+      title: 'Eliminar archivo adjunto',
+      message: `¿Estás seguro de que deseas eliminar "${att.name}" de este ticket?`,
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      type: 'danger'
+    });
+    if (!confirmed) return;
+
+    setDeletingAttachmentId(att.id);
+    try {
+      await ticketService.removeAttachmentFromTicket(ticket.id, att.id);
+      toast.success('Archivo eliminado del ticket');
+    } catch (err) {
+      console.error('Error eliminando adjunto:', err);
+      toast.error('No se pudo eliminar el archivo');
+    } finally {
+      setDeletingAttachmentId(null);
+    }
+  };
+
+  const handleToggleChecklistItem = async (itemId: string) => {
+    if (!ticket) return;
+    const currentList = ticket.checklist || [];
+    const updated = currentList.map(item => {
+      if (item.id === itemId) {
+        const nextCompleted = !item.completed;
+        return {
+          ...item,
+          completed: nextCompleted,
+          completedAt: nextCompleted ? new Date().toISOString() : undefined,
+          completedBy: nextCompleted ? (currentUser?.name || 'Usuario') : undefined
+        };
+      }
+      return item;
+    });
+    try {
+      await ticketService.updateTicketChecklist(ticket.id, updated);
+    } catch (err) {
+      toast.error('Error al actualizar checklist');
+    }
+  };
+
+  const handleAddChecklistItem = async () => {
+    if (!ticket) return;
+    const cleanText = newChecklistText.trim();
+    if (!cleanText) return;
+    const currentList = ticket.checklist || [];
+    const newItem: TicketChecklistItem = {
+      id: `chk_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      text: cleanText,
+      completed: false
+    };
+    const updated = [...currentList, newItem];
+    try {
+      await ticketService.updateTicketChecklist(ticket.id, updated);
+      setNewChecklistText('');
+      setIsAddingChecklistItem(false);
+    } catch (err) {
+      toast.error('Error al agregar ítem al checklist');
+    }
+  };
+
+  const handleDeleteChecklistItem = async (itemId: string) => {
+    if (!ticket) return;
+    const currentList = ticket.checklist || [];
+    const updated = currentList.filter(item => item.id !== itemId);
+    try {
+      await ticketService.updateTicketChecklist(ticket.id, updated);
+    } catch (err) {
+      toast.error('Error al eliminar ítem');
+    }
+  };
+
+  const handleRemoveChecklistCompletely = async () => {
+    if (!ticket) return;
+    const confirmed = await confirm({
+      title: 'Eliminar Checklist',
+      message: '¿Estás seguro de que deseas eliminar todas las sub-tareas de este ticket?',
+      confirmText: 'Eliminar checklist',
+      cancelText: 'Cancelar',
+      type: 'danger'
+    });
+    if (!confirmed) return;
+    try {
+      await ticketService.updateTicketChecklist(ticket.id, []);
+      toast.success('Checklist eliminado');
+    } catch (err) {
+      toast.error('Error al eliminar checklist');
+    }
+  };
+
+  const handleGenerateChecklistFromDescription = async () => {
+    if (!ticket) return;
+    const textContent = (ticket.description || ticket.transcription || ticket.rawInputText || '').trim();
+    if (!textContent) {
+      toast.error('No hay descripción disponible para extraer tareas');
+      return;
+    }
+
+    if (ticket.checklist && ticket.checklist.length > 0) {
+      const confirmReplace = await confirm({
+        title: 'Generar Checklist con IA',
+        message: 'Este ticket ya contiene tareas en su checklist. ¿Deseas agregar las nuevas tareas al checklist existente o reemplazarlo?',
+        confirmText: 'Agregar a la lista',
+        cancelText: 'Cancelar',
+        type: 'info'
+      });
+      if (!confirmReplace) return;
+    }
+
+    setIsGeneratingChecklist(true);
+    try {
+      let taskStrings: string[] = [];
+
+      // 1. Intentar con Gemini
+      const apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
+      if (apiKey) {
+        try {
+          const genAI = new GoogleGenerativeAI(apiKey);
+          const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
+
+          const prompt = `Eres un Lead Software Developer y gestor técnico. A partir de la siguiente descripción de una petición de software, extrae un listado de tareas técnicas claras, concretas y procesables para un checklist de desarrollo.
+Reglas:
+- Cada tarea debe comenzar con un verbo en infinitivo o un objetivo claro (ej: "Implementar campo editable...", "Renombrar sección...", "Ampliar vista de haberes...").
+- Mantén cada tarea concisa (máximo 12-15 palabras).
+- No inventes requerimientos que no estén en el texto.
+- Devuelve ÚNICAMENTE un array JSON válido de strings con las tareas (por ejemplo: ["Tarea 1", "Tarea 2"]).
+
+DESCRIPCIÓN DE LA PETICIÓN:
+${textContent}`;
+
+          const res = await model.generateContent(prompt);
+          const responseText = res.response.text() || '';
+          const cleanedJson = responseText.replace(/```json/gi, '').replace(/```/gi, '').trim();
+          const parsed = JSON.parse(cleanedJson);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            taskStrings = parsed.map((item: any) => String(item).trim()).filter(Boolean);
+          }
+        } catch (geminiErr) {
+          console.warn('Fallo generación con Gemini, usando extracción heurística:', geminiErr);
+        }
+      }
+
+      // 2. Fallback heurístico si no hay API key o si falló la IA
+      if (taskStrings.length === 0) {
+        const rawLines = textContent.split(/\r?\n|(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ])/).map(l => l.trim()).filter(Boolean);
+        for (const line of rawLines) {
+          const clean = line.replace(/^[-*•\d.)\]\s]+/, '').trim();
+          if (clean.length > 15 && clean.length < 180) {
+            taskStrings.push(clean);
+          }
+        }
+      }
+
+      if (taskStrings.length === 0) {
+        toast.error('No se pudieron extraer tareas de la descripción');
+        return;
+      }
+
+      const existingItems = ticket.checklist || [];
+      const newItems: TicketChecklistItem[] = taskStrings.map((taskText, idx) => ({
+        id: `chk_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+        text: taskText,
+        completed: false
+      }));
+
+      const mergedList = [...existingItems, ...newItems];
+      await ticketService.updateTicketChecklist(ticket.id, mergedList);
+      toast.success(`Se generaron ${newItems.length} tareas a partir de la descripción`);
+    } catch (err) {
+      console.error('Error generando checklist con IA:', err);
+      toast.error('Error al generar la lista de tareas');
+    } finally {
+      setIsGeneratingChecklist(false);
     }
   };
 
@@ -323,6 +601,14 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       md += `\n`;
     }
 
+    if (ticket.checklist && ticket.checklist.length > 0) {
+      md += `### Checklist / Sub-tareas:\n`;
+      ticket.checklist.forEach((item) => {
+        md += `- [${item.completed ? 'x' : ' '}] ${item.text}\n`;
+      });
+      md += `\n`;
+    }
+
     if (ticket.activeClarification) {
       md += `### Aclaraciones / RFC\n\n`;
       md += `**Dev:** ${ticket.activeClarification.devName}  \n`;
@@ -391,6 +677,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   return (
     <>
       <div
+        className="ticket-detail-backdrop"
         style={{
           position: 'fixed',
           inset: 0,
@@ -418,32 +705,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
         }}
       >
         <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: isModalExpanded ? '12px' : '16px',
-            width: '100%',
-            maxWidth: isModalExpanded ? '96vw' : '1050px',
-            maxHeight: isModalExpanded ? '96vh' : '90vh',
-            height: isModalExpanded ? '96vh' : 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
-            overflow: 'hidden',
-            transition: 'max-width 0.25s cubic-bezier(0.4, 0, 0.2, 1), max-height 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
-          }}
+          className={`ticket-detail-dialog ${isModalExpanded ? 'is-expanded' : ''}`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Modal Header */}
-          <div style={{
-            padding: '1.25rem 1.5rem',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: '1rem',
-            backgroundColor: '#ffffff'
-          }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="ticket-detail-header">
+            <div className="ticket-detail-header-left">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--primary)', backgroundColor: 'var(--primary-light)', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>
                   #{ticket.id}
@@ -540,19 +807,6 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   >
                     <Building2 size={13} color="#0f766e" />
                     <span>{ticket.companyName}</span>
-                    {ticket.subSection && (
-                      <span style={{
-                        marginLeft: '4px',
-                        padding: '1px 6px',
-                        borderRadius: '4px',
-                        backgroundColor: '#0f766e',
-                        color: '#ffffff',
-                        fontSize: '0.68rem',
-                        fontWeight: 700
-                      }}>
-                        {ticket.subSection}
-                      </span>
-                    )}
                     {currentUser.role === 'dev' && <Pencil size={10} color="#0f766e" style={{ opacity: 0.7 }} />}
                   </span>
                 ) : (
@@ -578,6 +832,115 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                       }}
                     >
                       ⚠️ Assign Company/App ▾
+                    </span>
+                  ) : null
+                )}
+
+                {/* Subsección / Subtipo Tag & Selector */}
+                {isEditingSubSection ? (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <select
+                      autoFocus
+                      value={subSectionInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__NEW__') {
+                          const custom = window.prompt('Introduce el nombre del subtipo / subsección:');
+                          if (custom && custom.trim()) {
+                            handleSaveSubSection(custom.trim());
+                          }
+                        } else if (val === '__NONE__') {
+                          handleSaveSubSection('');
+                        } else {
+                          handleSaveSubSection(val);
+                        }
+                      }}
+                      style={{
+                        padding: '0.2rem 0.5rem',
+                        fontSize: '0.75rem',
+                        border: '1.5px solid #0f766e',
+                        borderRadius: '6px',
+                        backgroundColor: '#fff',
+                        color: '#0f766e',
+                        fontWeight: 700,
+                        outline: 'none',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <option value="">-- Seleccionar subtipo --</option>
+                      {subSectionOptions.map((sub) => (
+                        <option key={sub} value={sub}>{sub}</option>
+                      ))}
+                      <option value="__NEW__">➕ Añadir nuevo subtipo...</option>
+                      {ticket.subSection && (
+                        <option value="__NONE__">❌ Quitar subtipo</option>
+                      )}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingSubSection(false)}
+                      style={{
+                        backgroundColor: '#f1f5f9',
+                        color: '#64748b',
+                        border: 'none',
+                        borderRadius: '4px',
+                        padding: '0.2rem 0.45rem',
+                        fontSize: '0.7rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                ) : ticket.subSection ? (
+                  <span
+                    onClick={() => {
+                      if (currentUser.role === 'dev') {
+                        setSubSectionInput(ticket.subSection || '');
+                        setIsEditingSubSection(true);
+                      }
+                    }}
+                    title={currentUser.role === 'dev' ? 'Haz clic para cambiar o quitar el subtipo' : undefined}
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: '#ffffff',
+                      backgroundColor: '#0f766e',
+                      border: '1px solid #0d9488',
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '6px',
+                      cursor: currentUser.role === 'dev' ? 'pointer' : 'default',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                  >
+                    <span>{ticket.subSection}</span>
+                    {currentUser.role === 'dev' && <Pencil size={10} color="#ffffff" style={{ opacity: 0.8 }} />}
+                  </span>
+                ) : (
+                  currentUser.role === 'dev' ? (
+                    <span
+                      onClick={() => {
+                        setSubSectionInput('');
+                        setIsEditingSubSection(true);
+                      }}
+                      title="Haz clic para agregar un subtipo a este ticket"
+                      style={{
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        color: '#0f766e',
+                        backgroundColor: '#f0fdfa',
+                        border: '1px dashed #0d9488',
+                        padding: '0.2rem 0.55rem',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      + Subtipo
                     </span>
                   ) : null
                 )}
@@ -823,6 +1186,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 </div>
               ) : (
                 <h2
+                  className="ticket-detail-title"
                   onClick={() => {
                     setTitleInput(ticket.title);
                     setIsEditingTitle(true);
@@ -855,7 +1219,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div className="ticket-detail-header-actions">
               {/* Botón Copiar Ticket completo en Markdown */}
               <button
                 type="button"
@@ -1216,9 +1580,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           </div>
 
           {/* Modal Body */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 0.85fr', flex: 1, overflowY: 'auto' }}>
+          <div className="ticket-detail-body">
             {/* Left Column: Evidence & Description */}
-            <div style={{ padding: '1.5rem', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            <div className="ticket-detail-left-col">
 
               {/* 1. Screen Clip */}
               {ticket.videoUrl && (
@@ -1236,15 +1600,58 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               )}
 
               {/* 2. Multiple Attachments and Screenshots */}
-              {ticket.attachments && ticket.attachments.length > 0 && (
-                <div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <Paperclip size={13} color="#6366f1" /> Files & Screenshots ({ticket.attachments.length})
+              <div>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={handleUploadNewAttachments}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>
+                    <Paperclip size={13} color="#6366f1" /> Files & Screenshots ({ticket.attachments?.length || 0})
                   </label>
+                  <button
+                    type="button"
+                    disabled={isUploadingAttachments}
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Agregar archivos o capturas al ticket"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      background: '#f5f3ff',
+                      color: '#6366f1',
+                      border: '1px solid #ddd6fe',
+                      borderRadius: '6px',
+                      padding: '3px 8px',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: isUploadingAttachments ? 'not-allowed' : 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {isUploadingAttachments ? (
+                      <>
+                        <Loader2 size={12} className="spin" />
+                        <span>Subiendo...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={12} />
+                        <span>Agregar archivos</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {ticket.attachments && ticket.attachments.length > 0 ? (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '0.6rem' }}>
                     {ticket.attachments.map((att) => {
                       const isImage = att.type.startsWith('image/');
                       const imgIndex = isImage ? imageAttachments.findIndex(img => img.url === att.url) : -1;
+                      const isDeletingThis = deletingAttachmentId === att.id;
 
                       if (isImage) {
                         return (
@@ -1357,6 +1764,29 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                                 >
                                   <Download size={14} />
                                 </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isDeletingThis}
+                                  onClick={(e) => handleDeleteAttachment(e, att)}
+                                  title="Eliminar archivo"
+                                  style={{
+                                    backgroundColor: 'rgba(239, 68, 68, 0.75)',
+                                    color: 'white',
+                                    border: 'none',
+                                    cursor: isDeletingThis ? 'not-allowed' : 'pointer',
+                                    padding: '4px',
+                                    borderRadius: '4px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    transition: 'background-color 0.15s'
+                                  }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(220, 38, 38, 0.95)')}
+                                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.75)')}
+                                >
+                                  {isDeletingThis ? <Loader2 size={14} className="spin" /> : <Trash2 size={14} />}
+                                </button>
                               </div>
 
                               <div style={{
@@ -1447,42 +1877,97 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                             {att.name}
                           </span>
 
-                          <button
-                            type="button"
-                            onClick={() => downloadFileCleanly(att.url, att.name)}
-                            style={{
-                              fontSize: '0.68rem',
-                              color: 'var(--primary)',
-                              backgroundColor: 'rgba(99, 102, 241, 0.08)',
-                              border: 'none',
-                              borderRadius: '4px',
-                              padding: '3px 8px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              transition: 'all 0.15s ease',
-                              width: '100%',
-                              justifyContent: 'center'
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.backgroundColor = 'var(--primary)';
-                              e.currentTarget.style.color = '#ffffff';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.backgroundColor = 'rgba(99, 102, 241, 0.08)';
-                              e.currentTarget.style.color = 'var(--primary)';
-                            }}
-                          >
-                            <Download size={11} /> Descargar
-                          </button>
+                          <div style={{ display: 'flex', gap: '4px', width: '100%' }}>
+                            <button
+                              type="button"
+                              onClick={() => downloadFileCleanly(att.url, att.name)}
+                              style={{
+                                flex: 1,
+                                fontSize: '0.68rem',
+                                color: 'var(--primary)',
+                                backgroundColor: 'rgba(99, 102, 241, 0.08)',
+                                border: 'none',
+                                borderRadius: '4px',
+                                padding: '3px 6px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                transition: 'all 0.15s ease',
+                                justifyContent: 'center'
+                              }}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.backgroundColor = 'var(--primary)';
+                                e.currentTarget.style.color = '#ffffff';
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.backgroundColor = 'rgba(99, 102, 241, 0.08)';
+                                e.currentTarget.style.color = 'var(--primary)';
+                              }}
+                            >
+                              <Download size={11} /> Descargar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeletingThis}
+                              onClick={(e) => handleDeleteAttachment(e, att)}
+                              title="Eliminar archivo"
+                              style={{
+                                color: '#ef4444',
+                                backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                                border: 'none',
+                                borderRadius: '4px',
+                                padding: '3px 6px',
+                                cursor: isDeletingThis ? 'not-allowed' : 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                transition: 'all 0.15s ease'
+                              }}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.backgroundColor = '#ef4444';
+                                e.currentTarget.style.color = '#ffffff';
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.08)';
+                                e.currentTarget.style.color = '#ef4444';
+                              }}
+                            >
+                              {isDeletingThis ? <Loader2 size={11} className="spin" /> : <Trash2 size={11} />}
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
                   </div>
-                </div>
-              )}
+                ) : (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{
+                      border: '1px dashed var(--border)',
+                      borderRadius: '8px',
+                      padding: '1rem',
+                      textAlign: 'center',
+                      backgroundColor: '#f8fafc',
+                      cursor: 'pointer',
+                      fontSize: '0.75rem',
+                      color: 'var(--text-muted)',
+                      transition: 'all 0.15s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--primary)';
+                      e.currentTarget.style.backgroundColor = '#f5f3ff';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--border)';
+                      e.currentTarget.style.backgroundColor = '#f8fafc';
+                    }}
+                  >
+                    No hay archivos ni capturas adjuntas. Haz clic para agregar.
+                  </div>
+                )}
+              </div>
 
               {/* 3. Dictated Voice Audio */}
               {ticket.audioUrl && (
@@ -1494,62 +1979,199 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 </div>
               )}
 
-              {/* 4. Voice Transcription / User Input */}
-              {(ticket.transcription || ticket.rawInputText) && (
-                <div style={{ backgroundColor: '#f0f9ff', padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid #bae6fd' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.45rem' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>
-                      <Mic size={12} /> Voice Transcription / Dictado
-                    </label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {/* 4. Voice Transcription / User Input / Description */}
+              <div style={{ backgroundColor: '#f0f9ff', padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid #bae6fd' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.45rem', flexWrap: 'wrap', gap: '6px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>
+                    <FileText size={13} /> Petición / Descripción Inicial
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {!isEditingDescription && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDescriptionInput(ticket.description || ticket.transcription || ticket.rawInputText || '');
+                            setIsEditingDescription(true);
+                          }}
+                          title="Editar descripción del ticket"
+                          aria-label="Editar descripción del ticket"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: '#ffffff',
+                            color: '#0369a1',
+                            border: '1px solid #bae6fd',
+                            borderRadius: '6px',
+                            padding: '4px',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowRawTranscription(!showRawTranscription)}
+                          title={showRawTranscription ? 'Ver formateado con Markdown' : 'Ver texto original plano'}
+                          aria-label={showRawTranscription ? 'Ver formateado con Markdown' : 'Ver texto original plano'}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: '#ffffff',
+                            color: '#0369a1',
+                            border: '1px solid #bae6fd',
+                            borderRadius: '6px',
+                            padding: '4px',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          {showRawTranscription ? <FileText size={13} /> : <FileCode size={13} />}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isGeneratingChecklist}
+                          onClick={handleGenerateChecklistFromDescription}
+                          title="Extraer y generar lista de tareas (checklist) con IA a partir de esta descripción"
+                          aria-label="Generar tareas con IA"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: '#ffffff',
+                            color: '#6366f1',
+                            border: '1px solid #c7d2fe',
+                            borderRadius: '6px',
+                            padding: '4px',
+                            cursor: isGeneratingChecklist ? 'not-allowed' : 'pointer',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!isGeneratingChecklist) {
+                              e.currentTarget.style.backgroundColor = '#eef2ff';
+                              e.currentTarget.style.borderColor = '#818cf8';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (!isGeneratingChecklist) {
+                              e.currentTarget.style.backgroundColor = '#ffffff';
+                              e.currentTarget.style.borderColor = '#c7d2fe';
+                            }
+                          }}
+                        >
+                          {isGeneratingChecklist ? (
+                            <Loader2 size={13} className="spin" />
+                          ) : (
+                            <ListTodo size={13} />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyTranscription}
+                          title={copiedTranscription ? 'Copiado al portapapeles' : 'Copiar transcripción con formato para análisis'}
+                          aria-label={copiedTranscription ? 'Copiado' : 'Copiar'}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: copiedTranscription ? '#0284c7' : '#ffffff',
+                            color: copiedTranscription ? '#ffffff' : '#0284c7',
+                            border: '1px solid #bae6fd',
+                            borderRadius: '6px',
+                            padding: '4px',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                            boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                          }}
+                        >
+                          {copiedTranscription ? <Check size={13} /> : <Copy size={13} />}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {isEditingDescription ? (
+                  <div style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <textarea
+                      value={descriptionInput}
+                      onChange={(e) => setDescriptionInput(e.target.value)}
+                      placeholder="Escribe la descripción o petición del ticket..."
+                      rows={6}
+                      autoFocus
+                      style={{
+                        width: '100%',
+                        padding: '0.65rem 0.75rem',
+                        fontSize: '0.85rem',
+                        fontFamily: 'inherit',
+                        lineHeight: 1.5,
+                        borderRadius: '6px',
+                        border: '1px solid #0284c7',
+                        backgroundColor: '#ffffff',
+                        color: 'var(--text-main)',
+                        resize: 'vertical',
+                        outline: 'none',
+                        boxShadow: '0 0 0 2px rgba(2, 132, 199, 0.2)'
+                      }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
                       <button
                         type="button"
-                        onClick={() => setShowRawTranscription(!showRawTranscription)}
-                        title={showRawTranscription ? 'Ver formateado con Markdown' : 'Ver texto original plano'}
+                        disabled={isSavingDescription}
+                        onClick={() => {
+                          setDescriptionInput(ticket.description || ticket.transcription || ticket.rawInputText || '');
+                          setIsEditingDescription(false);
+                        }}
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '3px',
-                          background: '#ffffff',
-                          color: '#0369a1',
-                          border: '1px solid #bae6fd',
+                          backgroundColor: '#ffffff',
+                          color: 'var(--text-muted)',
+                          border: '1px solid var(--border)',
                           borderRadius: '6px',
-                          padding: '3px 7px',
-                          fontSize: '0.7rem',
+                          padding: '4px 10px',
+                          fontSize: '0.75rem',
                           fontWeight: 600,
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease'
+                          cursor: 'pointer'
                         }}
                       >
-                        {showRawTranscription ? 'Ver MD' : 'Texto plano'}
+                        Cancelar
                       </button>
                       <button
                         type="button"
-                        onClick={handleCopyTranscription}
-                        title="Copiar transcripción con formato para análisis"
+                        disabled={isSavingDescription}
+                        onClick={handleSaveDescription}
                         style={{
+                          backgroundColor: '#0284c7',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '6px',
+                          padding: '4px 12px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          cursor: isSavingDescription ? 'not-allowed' : 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '4px',
-                          background: copiedTranscription ? '#0284c7' : '#ffffff',
-                          color: copiedTranscription ? '#ffffff' : '#0284c7',
-                          border: '1px solid #bae6fd',
-                          borderRadius: '6px',
-                          padding: '3px 8px',
-                          fontSize: '0.72rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                          boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                          gap: '4px'
                         }}
                       >
-                        {copiedTranscription ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copiedTranscription ? 'Copiado' : 'Copiar'}</span>
+                        {isSavingDescription ? (
+                          <>
+                            <Loader2 size={12} className="spin" />
+                            <span>Guardando...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check size={12} />
+                            <span>Guardar cambios</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>
-
-                  {showRawTranscription ? (
+                ) : (
+                  showRawTranscription ? (
                     <pre
                       style={{
                         fontSize: '0.82rem',
@@ -1564,7 +2186,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                         lineHeight: 1.45
                       }}
                     >
-                      {ticket.transcription || ticket.rawInputText}
+                      {ticket.description || ticket.transcription || ticket.rawInputText || '(Sin descripción inicial)'}
                     </pre>
                   ) : (
                     <div
@@ -1577,8 +2199,358 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                       }}
                     >
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {formatMarkdownArrows(ticket.transcription || ticket.rawInputText || '')}
+                        {formatMarkdownArrows(ticket.description || ticket.transcription || ticket.rawInputText || '*(Sin descripción inicial)*')}
                       </ReactMarkdown>
+                    </div>
+                  )
+                )}
+              </div>
+
+              {/* Checklist / Sub-tasks (Optional) */}
+              {ticket.checklist && ticket.checklist.length > 0 ? (
+                <div style={{ backgroundColor: '#ffffff', padding: '0.85rem 1rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <CheckSquare size={14} color="#6366f1" />
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Checklist ({ticket.checklist.filter(i => i.completed).length}/{ticket.checklist.length})
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setIsAddingChecklistItem(true)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--primary)',
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}
+                      >
+                        <Plus size={12} /> Agregar tarea
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRemoveChecklistCompletely}
+                        title="Eliminar checklist completo"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#94a3b8',
+                          cursor: 'pointer',
+                          padding: '2px',
+                          display: 'flex',
+                          alignItems: 'center'
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Progress Bar */}
+                  <div style={{ width: '100%', height: '6px', backgroundColor: '#f1f5f9', borderRadius: '999px', overflow: 'hidden', marginBottom: '0.75rem' }}>
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${Math.round((ticket.checklist.filter(i => i.completed).length / ticket.checklist.length) * 100)}%`,
+                        backgroundColor: ticket.checklist.filter(i => i.completed).length === ticket.checklist.length ? '#10b981' : '#6366f1',
+                        transition: 'width 0.25s ease'
+                      }}
+                    />
+                  </div>
+
+                  {/* List of Items */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    {ticket.checklist.map((item) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          padding: '0.35rem 0.5rem',
+                          borderRadius: '6px',
+                          backgroundColor: item.completed ? '#f8fafc' : 'transparent',
+                          transition: 'background-color 0.15s ease'
+                        }}
+                      >
+                        <div
+                          onClick={() => handleToggleChecklistItem(item.id)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            flex: 1,
+                            minWidth: 0
+                          }}
+                        >
+                          <div style={{ marginTop: '2px', color: item.completed ? '#10b981' : '#94a3b8', flexShrink: 0 }}>
+                            {item.completed ? <CheckSquare size={15} /> : <Square size={15} />}
+                          </div>
+                          <span
+                            style={{
+                              fontSize: '0.82rem',
+                              color: item.completed ? '#94a3b8' : 'var(--text-main)',
+                              textDecoration: item.completed ? 'line-through' : 'none',
+                              lineHeight: 1.4,
+                              wordBreak: 'break-word'
+                            }}
+                          >
+                            {item.text}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteChecklistItem(item.id)}
+                          title="Eliminar tarea"
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#cbd5e1',
+                            cursor: 'pointer',
+                            padding: '2px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            transition: 'color 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+                          onMouseLeave={(e) => (e.currentTarget.style.color = '#cbd5e1')}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Add item inline */}
+                  {isAddingChecklistItem ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '0.5rem' }}>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={newChecklistText}
+                        onChange={(e) => setNewChecklistText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddChecklistItem();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setIsAddingChecklistItem(false);
+                            setNewChecklistText('');
+                          }
+                        }}
+                        placeholder="Escribe la sub-tarea y presiona Enter..."
+                        style={{
+                          flex: 1,
+                          fontSize: '0.8rem',
+                          padding: '4px 8px',
+                          borderRadius: '5px',
+                          border: '1px solid var(--primary)',
+                          outline: 'none'
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddChecklistItem}
+                        style={{
+                          backgroundColor: 'var(--primary)',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '5px',
+                          padding: '4px 10px',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Añadir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingChecklistItem(false);
+                          setNewChecklistText('');
+                        }}
+                        style={{
+                          backgroundColor: 'transparent',
+                          color: 'var(--text-muted)',
+                          border: 'none',
+                          cursor: 'pointer',
+                          padding: '4px'
+                        }}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingChecklistItem(true)}
+                      style={{
+                        marginTop: '0.4rem',
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--text-muted)',
+                        fontSize: '0.75rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '2px 0'
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--primary)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                    >
+                      <Plus size={13} /> Añadir otra tarea
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                  {isAddingChecklistItem ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', backgroundColor: '#ffffff', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={newChecklistText}
+                        onChange={(e) => setNewChecklistText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddChecklistItem();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setIsAddingChecklistItem(false);
+                            setNewChecklistText('');
+                          }
+                        }}
+                        placeholder="Escribe la primera sub-tarea y presiona Enter..."
+                        style={{
+                          flex: 1,
+                          fontSize: '0.8rem',
+                          padding: '4px 8px',
+                          borderRadius: '5px',
+                          border: '1px solid var(--primary)',
+                          outline: 'none'
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddChecklistItem}
+                        style={{
+                          backgroundColor: 'var(--primary)',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '5px',
+                          padding: '4px 10px',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Añadir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingChecklistItem(false);
+                          setNewChecklistText('');
+                        }}
+                        style={{
+                          backgroundColor: 'transparent',
+                          color: 'var(--text-muted)',
+                          border: 'none',
+                          cursor: 'pointer',
+                          padding: '4px'
+                        }}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => setIsAddingChecklistItem(true)}
+                        style={{
+                          background: 'none',
+                          border: '1px dashed #cbd5e1',
+                          borderRadius: '6px',
+                          color: '#64748b',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          padding: '4px 10px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          transition: 'all 0.15s ease'
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.borderColor = 'var(--primary)';
+                          e.currentTarget.style.color = 'var(--primary)';
+                          e.currentTarget.style.backgroundColor = '#f5f3ff';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.borderColor = '#cbd5e1';
+                          e.currentTarget.style.color = '#64748b';
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                        }}
+                      >
+                        <CheckSquare size={13} /> + Añadir Checklist de tareas
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isGeneratingChecklist}
+                        onClick={handleGenerateChecklistFromDescription}
+                        style={{
+                          background: 'none',
+                          border: '1px dashed #c7d2fe',
+                          borderRadius: '6px',
+                          color: '#6366f1',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          padding: '4px 10px',
+                          cursor: isGeneratingChecklist ? 'not-allowed' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          transition: 'all 0.15s ease'
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isGeneratingChecklist) {
+                            e.currentTarget.style.borderColor = '#6366f1';
+                            e.currentTarget.style.backgroundColor = '#eef2ff';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (!isGeneratingChecklist) {
+                            e.currentTarget.style.borderColor = '#c7d2fe';
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                          }
+                        }}
+                      >
+                        {isGeneratingChecklist ? (
+                          <>
+                            <Loader2 size={13} className="spin" />
+                            <span>Generando con IA...</span>
+                          </>
+                        ) : (
+                          <>
+                            <ListTodo size={13} />
+                            <span>Generar desde descripción con IA</span>
+                          </>
+                        )}
+                      </button>
                     </div>
                   )}
                 </div>
@@ -2039,7 +3011,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
             </div>
 
             {/* Right Column: Markdown Comments */}
-            <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column' }}>
+            <div className="ticket-detail-right-col">
               <CommentSection ticket={ticket} comments={comments} />
             </div>
           </div>

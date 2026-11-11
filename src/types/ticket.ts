@@ -8,7 +8,8 @@ export type TicketStatus =
   | 'pendiente_despliegue'
   | 'validar_usuario'
   | 'resuelto'
-  | 'cerrado';
+  | 'cerrado'
+  | 'backlog';
 
 export interface TicketAttachment {
   id: string;
@@ -17,6 +18,14 @@ export interface TicketAttachment {
   storagePath: string;
   type: string;
   size: number;
+}
+
+export interface TicketChecklistItem {
+  id: string;
+  text: string;
+  completed: boolean;
+  completedAt?: string;
+  completedBy?: string;
 }
 
 export interface ClarificationQuestion {
@@ -97,6 +106,9 @@ export interface Ticket {
   
   // Attachments
   attachments?: TicketAttachment[];
+
+  // Checklist / Sub-tasks
+  checklist?: TicketChecklistItem[];
   
   // Audio dictation
   audioUrl?: string;
@@ -157,7 +169,7 @@ export const STATUS_CONFIG: Record<TicketStatus, {
   color: string;
   bg: string;
   border: string;
-  iconName: 'inbox' | 'search' | 'helpCircle' | 'packageCheck' | 'userCheck' | 'checkCircle' | 'archive';
+  iconName: 'inbox' | 'search' | 'helpCircle' | 'packageCheck' | 'userCheck' | 'checkCircle' | 'archive' | 'layers';
 }> = {
   abierto: {
     label: 'Open',
@@ -193,6 +205,13 @@ export const STATUS_CONFIG: Record<TicketStatus, {
     bg: '#f0fdf4',
     border: '#bbf7d0',
     iconName: 'userCheck'
+  },
+  backlog: {
+    label: 'Backlog',
+    color: '#64748b',
+    bg: '#f8fafc',
+    border: '#cbd5e1',
+    iconName: 'layers'
   },
   resuelto: {
     label: 'Resolved',

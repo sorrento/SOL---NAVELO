@@ -5,7 +5,7 @@ import { ticketService } from '../../services/ticketService';
 import { getTicketWaitingFor } from '../../utils/ticketFlow';
 import { emailService } from '../../services/emailService';
 import { useAuth } from '../../context/AuthContext';
-import { Clock, MessageSquare, Play, Video, User, Trash2, BellRing, Check, Filter, Building2, Eye, EyeOff, Timer, Search, X, ChevronLeft, ChevronRight, PackageCheck, Rocket, BellOff } from 'lucide-react';
+import { Clock, MessageSquare, Play, Video, User, Trash2, BellRing, Check, Filter, Building2, Eye, EyeOff, Timer, Search, X, ChevronLeft, ChevronRight, PackageCheck, Rocket, BellOff, CheckSquare } from 'lucide-react';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
@@ -24,6 +24,7 @@ const ALL_COLUMNS: TicketStatus[] = [
   'requiere_info',
   'pendiente_despliegue',
   'validar_usuario',
+  'backlog',
   'resuelto',
   'cerrado'
 ];
@@ -38,6 +39,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [subSectionFilter, setSubSectionFilter] = useState<string>('all');
   const [showClosed, setShowClosed] = useState<boolean>(false);
+  const [showBacklog, setShowBacklog] = useState<boolean>(false);
   const [collapseDeploy, setCollapseDeploy] = useState<boolean>(true);
   const [collapseResolved, setCollapseResolved] = useState<boolean>(true);
   const [isBatchDeployOpen, setIsBatchDeployOpen] = useState<boolean>(false);
@@ -290,6 +292,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
 
   const closedTicketsCount = filteredTickets.filter(t => t.status === 'cerrado').length;
   const deployTicketsCount = filteredTickets.filter(t => t.status === 'pendiente_despliegue').length;
+  const backlogTicketsCount = filteredTickets.filter(t => t.status === 'backlog').length;
   const resolvedTicketsCount = filteredTickets.filter(t => t.status === 'resuelto').length;
 
   // Tickets actualmente en Ready to Deploy (respetando filtros si aplica, o todos los de la columna)
@@ -322,8 +325,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
   };
 
   const activeColumns = useMemo(() => {
-    return showClosed ? ALL_COLUMNS : ALL_COLUMNS.filter(col => col !== 'cerrado');
-  }, [showClosed]);
+    return ALL_COLUMNS.filter(col => {
+      if (col === 'cerrado' && !showClosed) return false;
+      if (col === 'backlog' && !showBacklog) return false;
+      return true;
+    });
+  }, [showClosed, showBacklog]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -398,7 +405,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                   outline: 'none'
                 }}
               >
-                <option value="all">Todas las subsecciones</option>
+                <option value="all">subs</option>
                 {availableSubSections.map((sub) => {
                   const subCount = tickets.filter(t => {
                     if (companyFilter !== 'all') {
@@ -693,6 +700,39 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
             </span>
           </button>
 
+          {/* Toggle columna Backlog (mostrar / ocultar totalmente) */}
+          <button
+            type="button"
+            onClick={() => setShowBacklog(prev => !prev)}
+            title={showBacklog ? `Ocultar columna Backlog (${backlogTicketsCount})` : `Ver columna Backlog (${backlogTicketsCount})`}
+            style={{
+              padding: '0.35rem 0.55rem',
+              borderRadius: '6px',
+              border: showBacklog ? '1.5px solid #64748b' : '1px dashed #cbd5e1',
+              backgroundColor: showBacklog ? '#f1f5f9' : '#ffffff',
+              color: showBacklog ? '#1e293b' : '#64748b',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            {renderStatusIcon('backlog', 15)}
+            <span style={{
+              backgroundColor: showBacklog ? '#cbd5e1' : (backlogTicketsCount > 0 ? '#f1f5f9' : '#f8fafc'),
+              color: backlogTicketsCount > 0 ? '#1e293b' : '#64748b',
+              padding: '1px 6px',
+              borderRadius: '10px',
+              fontSize: '0.72rem',
+              fontWeight: backlogTicketsCount > 0 ? 800 : 600
+            }}>
+              {backlogTicketsCount}
+            </span>
+          </button>
+
           {/* Toggle columna Resuelto */}
           <button
             type="button"
@@ -853,6 +893,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
             const colTickets = filteredTickets.filter(t => t.status === statusKey);
             const isDeployCol = statusKey === 'pendiente_despliegue';
             const isResolvedCol = statusKey === 'resuelto';
+            const isBacklogCol = statusKey === 'backlog';
+            const isClosedCol = statusKey === 'cerrado';
             const isCollapsed = (isDeployCol && collapseDeploy) || (isResolvedCol && collapseResolved);
 
             if (isCollapsed) {
@@ -1049,6 +1091,46 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                         }}
                       >
                         <ChevronLeft size={16} />
+                      </button>
+                    )}
+                    {isBacklogCol && (
+                      <button
+                        type="button"
+                        onClick={() => setShowBacklog(false)}
+                        title="Ocultar columna Backlog del tablero"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: '2px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#64748b',
+                          borderRadius: '4px'
+                        }}
+                      >
+                        <EyeOff size={16} />
+                      </button>
+                    )}
+                    {isClosedCol && (
+                      <button
+                        type="button"
+                        onClick={() => setShowClosed(false)}
+                        title="Ocultar columna Cerrados del tablero"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: '2px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#64748b',
+                          borderRadius: '4px'
+                        }}
+                      >
+                        <EyeOff size={16} />
                       </button>
                     )}
                   </div>
@@ -1357,6 +1439,25 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                         }}
                                       >
                                         dev
+                                      </span>
+                                    )}
+                                    {ticket.checklist && ticket.checklist.length > 0 && (
+                                      <span
+                                        title={`Checklist: ${ticket.checklist.filter(i => i.completed).length}/${ticket.checklist.length} tareas completadas`}
+                                        style={{
+                                          fontSize: '0.62rem',
+                                          fontWeight: 700,
+                                          color: ticket.checklist.filter(i => i.completed).length === ticket.checklist.length ? '#10b981' : '#6366f1',
+                                          backgroundColor: ticket.checklist.filter(i => i.completed).length === ticket.checklist.length ? '#ecfdf5' : '#f5f3ff',
+                                          padding: '0.05rem 0.3rem',
+                                          borderRadius: '3px',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '3px'
+                                        }}
+                                      >
+                                        <CheckSquare size={10} />
+                                        <span>{ticket.checklist.filter(i => i.completed).length}/{ticket.checklist.length}</span>
                                       </span>
                                     )}
                                     {ticket.videoUrl && (

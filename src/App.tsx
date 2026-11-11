@@ -15,6 +15,8 @@ import { EmailerMainView } from './components/emailer/EmailerMainView';
 import { isUserAuthorizedForEmailer } from './types/emailer';
 import { PeerBalanceMainView } from './components/peer-balance/PeerBalanceMainView';
 import { isUserAuthorizedForPeerBalance } from './types/peerBalance';
+import { QuestionnaireMainView } from './components/questionnaire/QuestionnaireMainView';
+import { ClientQuestionnaireView } from './components/questionnaire/ClientQuestionnaireView';
 import { Ticket } from './types/ticket';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
 import { userService } from './services/userService';
@@ -26,9 +28,13 @@ export function App() {
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance'>('kanban');
+  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire'>('kanban');
   const [isCreateTicketModalOpen, setIsCreateTicketModalOpen] = useState(false);
   const [mobileUserTab, setMobileUserTab] = useState<'create' | 'list'>('create');
+
+  // Detectar si el usuario está accediendo a un cuestionario público mediante parámetro url (?dudas=TOKEN)
+  const urlParams = new URLSearchParams(window.location.search);
+  const publicDudasToken = urlParams.get('dudas');
 
   const recorder = useScreenRecorder();
   const pip = usePipWidget();
@@ -145,6 +151,11 @@ export function App() {
     })();
   };
 
+  // Si se accede directamente mediante el enlace público de dudas del cliente, no requerir login
+  if (publicDudasToken) {
+    return <ClientQuestionnaireView token={publicDudasToken} />;
+  }
+
   // Loading State
   if (loading) {
     return (
@@ -215,7 +226,9 @@ export function App() {
 
       {/* Main Content */}
       <main className="main-content-container">
-        {activeDevView === 'peer-balance' && isUserAuthorizedForPeerBalance(currentUser?.email) ? (
+        {activeDevView === 'questionnaire' && isDev ? (
+          <QuestionnaireMainView />
+        ) : activeDevView === 'peer-balance' && isUserAuthorizedForPeerBalance(currentUser?.email) ? (
           <PeerBalanceMainView />
         ) : activeDevView === 'emailer' && isUserAuthorizedForEmailer(currentUser?.email) ? (
           <EmailerMainView />

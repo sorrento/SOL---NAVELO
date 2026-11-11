@@ -1399,16 +1399,29 @@ export const ticketService = {
       }
     } catch {}
 
-    // 3. From tickets history
-    const tickets = isFirebaseOnline
-      ? await this.getTickets()
-      : this.getLocalTickets();
-
-    tickets.forEach(t => {
-      if ((t.companyName || '').trim().toLowerCase() === norm && t.subSection && t.subSection.trim()) {
-        subSet.add(t.subSection.trim());
+    // 3. From tickets history (Firestore o local)
+    try {
+      let tickets: Ticket[] = [];
+      if (isFirebaseOnline) {
+        const snap = await getDocs(query(collection(db, 'tickets'), where('companyName', '==', cleanProject)));
+        tickets = snap.docs.map(d => ({ ...d.data(), id: d.id } as Ticket));
+      } else {
+        tickets = this.getLocalTickets();
       }
-    });
+      tickets.forEach(t => {
+        if ((t.companyName || '').trim().toLowerCase() === norm && t.subSection && t.subSection.trim()) {
+          subSet.add(t.subSection.trim());
+        }
+      });
+    } catch (e) {
+      console.warn('Error leyendo subsecciones desde tickets:', e);
+      // Fallback a tickets locales si falla la query
+      this.getLocalTickets().forEach(t => {
+        if ((t.companyName || '').trim().toLowerCase() === norm && t.subSection && t.subSection.trim()) {
+          subSet.add(t.subSection.trim());
+        }
+      });
+    }
 
     return Array.from(subSet).sort((a, b) => a.localeCompare(b));
   },

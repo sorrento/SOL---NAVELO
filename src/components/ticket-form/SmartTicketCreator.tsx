@@ -166,17 +166,20 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       return;
     }
 
-    const loadSubSections = () => {
+    const loadSubSections = (keepSelected?: string) => {
       setSubSectionsLoading(true);
       ticketService.getSubSections(project)
         .then((subs) => {
           if (!active) return;
           setSubSectionOptions(subs);
+          if (keepSelected && subs.includes(keepSelected)) {
+            setSelectedSubSection(keepSelected);
+          }
         })
         .catch((err) => {
           if (!active) return;
           console.error('Error cargando subsecciones:', err);
-          setSubSectionOptions([]);
+          // No vaciar si ya teníamos opciones locales
         })
         .finally(() => {
           if (active) setSubSectionsLoading(false);
@@ -186,9 +189,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     loadSubSections();
 
     const handleSubSectionsUpdated = (e: Event) => {
-      const customEvent = e as CustomEvent<{ projectName?: string }>;
+      const customEvent = e as CustomEvent<{ projectName?: string; subSection?: string }>;
       if (!customEvent.detail?.projectName || customEvent.detail.projectName.toLowerCase() === project.toLowerCase()) {
-        loadSubSections();
+        loadSubSections(customEvent.detail?.subSection);
       }
     };
 

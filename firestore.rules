@@ -43,6 +43,11 @@ service cloud.firestore {
     match /deploy_batches/{batchId} {
       allow read, write: if true;
     }
+
+    // Reglas de acceso a cuestionarios de dudas para clientes
+    match /questionnaires/{questionnaireId} {
+      allow read, write: if true;
+    }
   }
 }
 

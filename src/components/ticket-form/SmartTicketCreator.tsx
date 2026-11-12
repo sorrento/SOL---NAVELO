@@ -147,11 +147,11 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         ...recent,
         ...(defaultProject ? [defaultProject] : [])
       ]));
-      setSelectedProject(recent[0] || defaultProject);
+      setSelectedProject((prev) => prev.trim() ? prev : (recent[0] || defaultProject));
     }).catch((error) => {
       if (!active) return;
       console.error('Error cargando los proyectos del ticket:', error);
-      setSelectedProject(defaultProject);
+      setSelectedProject((prev) => prev.trim() ? prev : defaultProject);
     }).finally(() => {
       if (active) setProjectsLoading(false);
     });
@@ -314,9 +314,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   const handleSubmitScreenClip = async () => {
     if (!recordedResult) return;
     if (projectsLoading) return;
-    setSubmitting(true);
 
     const projectName = selectedProject.trim() || undefined;
+    if (!projectName) {
+      toast.warning('Por favor selecciona un proyecto/aplicación antes de enviar el ticket.', 'Proyecto requerido');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const ticketId = await ticketService.getNextTicketId();
@@ -407,9 +412,13 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       return;
     }
 
-    setSubmitting(true);
-
     const projectName = selectedProject.trim() || undefined;
+    if (!projectName) {
+      toast.warning('Por favor selecciona un proyecto/aplicación antes de enviar el ticket.', 'Proyecto requerido');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const ticketId = await ticketService.getNextTicketId();

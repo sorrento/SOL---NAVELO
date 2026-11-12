@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Questionnaire, QuestionnaireQuestion } from '../../types/questionnaire';
 import { questionnaireService } from '../../services/questionnaireService';
-import { X, Upload, Plus, Trash2, FileCode, Check, AlertCircle } from 'lucide-react';
+import { X, Upload, Plus, Trash2, FileCode, Check, AlertCircle, Copy, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -26,6 +26,15 @@ export const CreateQuestionnaireModal: React.FC<CreateQuestionnaireModalProps> =
   const [jsonText, setJsonText] = useState('');
   const [loading, setLoading] = useState(false);
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const handleCopyPrompt = () => {
+    const prompt = questionnaireService.getAiGeneratorPrompt();
+    navigator.clipboard.writeText(prompt);
+    setCopiedPrompt(true);
+    toast.ai('Prompt para IA copiado al portapapeles. Pégalo en ChatGPT/Claude junto a tu MD de dudas.', 'Prompt Copiado');
+    setTimeout(() => setCopiedPrompt(false), 2500);
+  };
 
   if (!isOpen) return null;
 
@@ -172,6 +181,68 @@ export const CreateQuestionnaireModal: React.FC<CreateQuestionnaireModalProps> =
 
         {/* Modal Body */}
         <div style={{ padding: '1.5rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+          {/* Banner con botón para copiar Prompt para la IA */}
+          <div
+            style={{
+              backgroundColor: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              borderRadius: '12px',
+              padding: '12px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  backgroundColor: '#dbeafe',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Sparkles size={18} color="#2563eb" />
+              </div>
+              <div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1e3a8a' }}>
+                  ¿Tienes un archivo Markdown (.md) con dudas?
+                </div>
+                <div style={{ fontSize: '0.78rem', color: '#3b82f6' }}>
+                  Copia el prompt maestro para que tu IA (Claude, ChatGPT, etc.) genere las opciones múltiples y recomiende la mejor.
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCopyPrompt}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #93c5fd',
+                backgroundColor: '#ffffff',
+                color: '#1d4ed8',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              {copiedPrompt ? <Check size={14} color="#059669" /> : <Copy size={14} />}
+              {copiedPrompt ? '¡Prompt Copiado!' : 'Copiar Prompt para IA'}
+            </button>
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
@@ -216,22 +287,62 @@ export const CreateQuestionnaireModal: React.FC<CreateQuestionnaireModalProps> =
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
               <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155' }}>
-                JSON con Preguntas y Opciones (Generado por la IA o plantilla)
+                JSON con Preguntas y Opciones (Generado por la IA o archivo .json)
               </label>
-              <button
-                type="button"
-                onClick={handleLoadSampleJson}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#2563eb',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                Cargar ejemplo
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    color: '#2563eb',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Upload size={13} />
+                  Cargar archivo .json
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = (event) => {
+                        const content = event.target?.result as string;
+                        if (content) {
+                          setJsonText(content);
+                          try {
+                            const parsed = JSON.parse(content);
+                            if (parsed.title && !title) setTitle(parsed.title);
+                            if (parsed.company && !company) setCompany(parsed.company);
+                            if (parsed.description && !description) setDescription(parsed.description);
+                          } catch (_) {}
+                        }
+                      };
+                      reader.readAsText(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={handleLoadSampleJson}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#64748b',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cargar ejemplo
+                </button>
+              </div>
             </div>
             <textarea
               rows={12}

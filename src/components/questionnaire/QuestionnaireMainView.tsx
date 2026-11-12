@@ -15,7 +15,8 @@ import {
   CheckCircle2,
   Clock,
   Trash2,
-  Bot
+  Bot,
+  Sparkles
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -31,6 +32,15 @@ export const QuestionnaireMainView: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedQuestionnaire, setSelectedQuestionnaire] = useState<Questionnaire | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const handleCopyPrompt = () => {
+    const prompt = questionnaireService.getAiGeneratorPrompt();
+    navigator.clipboard.writeText(prompt);
+    setCopiedPrompt(true);
+    toast.ai('Prompt para IA copiado al portapapeles. Pégalo en ChatGPT/Claude con tu MD de dudas.', 'Prompt Copiado');
+    setTimeout(() => setCopiedPrompt(false), 2500);
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -100,27 +110,52 @@ export const QuestionnaireMainView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsCreateModalOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: 'var(--primary)',
-            color: '#ffffff',
-            border: 'none',
-            padding: '10px 18px',
-            borderRadius: '10px',
-            fontWeight: 700,
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-            boxShadow: '0 2px 6px rgba(37,99,235,0.25)'
-          }}
-        >
-          <Plus size={18} />
-          Nuevo Cuestionario
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <button
+            type="button"
+            onClick={handleCopyPrompt}
+            title="Copiar prompt maestro para ChatGPT / Claude"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: 'var(--surface)',
+              color: 'var(--text-main)',
+              border: '1px solid var(--border-color)',
+              padding: '9px 14px',
+              borderRadius: '10px',
+              fontWeight: 600,
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              transition: 'all 0.15s'
+            }}
+          >
+            {copiedPrompt ? <Check size={16} color="#059669" /> : <Sparkles size={16} color="var(--primary)" />}
+            {copiedPrompt ? '¡Prompt Copiado!' : 'Copiar Prompt para IA'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              backgroundColor: 'var(--primary)',
+              color: '#ffffff',
+              border: 'none',
+              padding: '10px 18px',
+              borderRadius: '10px',
+              fontWeight: 700,
+              fontSize: '0.9rem',
+              cursor: 'pointer',
+              boxShadow: '0 2px 6px rgba(37,99,235,0.25)'
+            }}
+          >
+            <Plus size={18} />
+            Nuevo Cuestionario
+          </button>
+        </div>
       </div>
 
       {/* Barra de Filtros y Búsqueda */}

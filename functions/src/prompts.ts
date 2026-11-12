@@ -16,13 +16,10 @@ export function buildTriagePrompt(params: BuildPromptParams): string {
 
   const companyDetectionInstruction = params.skipCompanyPrediction
     ? `2. COMPANY / APP DETECTION:
-   - The user/author has already explicitly specified and fixed the project/company.
+   - The user/author explicitly defines the project/company.
    - DO NOT predict or deduce the company/app. Always return null for "companyName".`
     : `2. COMPANY / APP DETECTION:
-   - Check logos, navbar headers, visible URLs, or mentions in voice/text.
-   - If it matches or resembles an entry from the known catalog, use that exact name.
-   - If not in catalog but you can identify the product/company name from the screen with certainty, write that name.
-   - If there is not enough evidence to deduce the company/app, return null or "Unknown".`;
+   - Do NOT attempt to guess or invent the company/app. Return null for "companyName".`;
 
   return `You are an AI assistant for technical ticket triage in Ticketator.
 Analyze the information provided by the user (text / voice dictation / transcription) and any attached screenshots or images.
@@ -43,7 +40,7 @@ TASK:
 Generate a strict JSON object with the following keys:
 1. "title": A technical, clear, concise, professional title (max 10 words) accurately summarizing the issue. It MUST be written in the exact same language as the user input/transcription (e.g. Spanish if the user writes/dictates in Spanish).
 2. "transcription": The clean, grammatically corrected transcription of what the user dictated (if voice audio was provided).
-3. "companyName": Name of the deduced company or app (${params.skipCompanyPrediction ? 'MUST BE null' : 'string or null'}).
+3. "companyName": null. (Company is strictly managed by user selection, always return null).
 4. "category": Classify strictly into one of: "bug", "feature", "support".
 
 Return ONLY the raw JSON object without markdown code fences or additional commentary.`;

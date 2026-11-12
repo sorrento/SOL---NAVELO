@@ -142,10 +142,9 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
       console.warn('Could not load companies from Firestore:', errComp);
     }
 
-    // Check if the user already set a project / company explicitly
+    // Company is determined EXCLUSIVELY by what the user submitted.
+    // The AI should never deduce or overwrite companyName.
     const rawComp = (rawTicket.companyName || '').trim();
-    const isInternalComp = rawComp.toLowerCase() === 'npr' || rawComp.toLowerCase() === 'npr core' || rawComp.toLowerCase() === 'ticketator dev';
-    const hasUserCompany = !!(!isInternalComp && rawComp);
 
     const aiResult = await processTicketWithGemini({
       rawText: rawTicket.rawInputText || rawTicket.description,
@@ -155,7 +154,7 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
       audioUrl: rawTicket.audioUrl,
       attachments: rawTicket.attachments,
       knownCompanies,
-      skipCompanyPrediction: hasUserCompany
+      skipCompanyPrediction: true
     });
 
     finalTitle = aiResult.title;
@@ -170,65 +169,8 @@ async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
     }
     finalTranscription = aiResult.transcription;
 
-    // Resolve Company / App:
-    // If the user already fixed a company, respect it and NEVER overwrite or predict.
-    let resolvedCompany: string | undefined = hasUserCompany ? rawComp : undefined;
-
-    if (!hasUserCompany) {
-      // 1. If Gemini AI detected a valid company, use it!
-      if (aiResult.companyName && aiResult.companyName.toLowerCase() !== 'unknown') {
-        resolvedCompany = aiResult.companyName;
-        try {
-          const cleanId = resolvedCompany.toLowerCase().replace(/[^a-z0-9]/g, '_');
-          await db.collection('companies').doc(cleanId).set({
-            id: cleanId,
-            name: resolvedCompany,
-            createdAt: new Date().toISOString()
-          }, { merge: true });
-        } catch (_) {}
-      }
-
-      // 2. Fallback: If company is still undefined and user has an authorId or authorEmail,
-      // find the company used in their most recent ticket that has a valid external company.
-      if (!resolvedCompany) {
-        try {
-          const authorEmail = (rawTicket.authorEmail || '').trim().toLowerCase();
-          const authorId = rawTicket.authorId;
-
-          let querySnapshot: FirebaseFirestore.QuerySnapshot | null = null;
-          if (authorEmail) {
-            querySnapshot = await db.collection('tickets')
-              .where('authorEmail', '==', authorEmail)
-              .get();
-          } else if (authorId) {
-            querySnapshot = await db.collection('tickets')
-              .where('authorId', '==', authorId)
-              .get();
-          }
-
-          if (querySnapshot && !querySnapshot.empty) {
-            // Sort by createdAt descending in memory (avoid composite index requirement)
-            const validTickets = querySnapshot.docs
-              .map(d => d.data())
-              .filter(t => {
-                if (t.id === ticketId) return false;
-                const c = (t.companyName || '').trim().toLowerCase();
-                return c && c !== 'npr' && c !== 'npr core' && c !== 'ticketator dev';
-              })
-              .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-
-            if (validTickets.length > 0 && validTickets[0].companyName) {
-              resolvedCompany = validTickets[0].companyName.trim();
-              console.log(`ℹ️ [Ticketator] Company fallback resolved from last ticket for ${authorEmail || authorId}: "${resolvedCompany}"`);
-            }
-          }
-        } catch (fallbackErr) {
-          console.warn('Could not retrieve fallback company from previous tickets:', fallbackErr);
-        }
-      }
-    }
-
-    finalCompanyName = resolvedCompany || finalCompanyName;
+    // Respetar estrictamente la empresa enviada por el usuario (o preservar la que tenía)
+    finalCompanyName = rawComp || rawTicket.companyName || null;
 
     // Update document in Firestore
     await db.collection('tickets').doc(ticketId).update({

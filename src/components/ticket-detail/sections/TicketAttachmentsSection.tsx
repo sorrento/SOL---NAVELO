@@ -31,6 +31,7 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
   const { confirm } = useConfirm();
 
   const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
+  const [isDownloadingAll, setIsDownloadingAll] = useState(false);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
   const [copiedImageId, setCopiedImageId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -100,6 +101,26 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
     }
   };
 
+  const handleDownloadAllAttachments = async () => {
+    if (!ticket?.attachments || ticket.attachments.length === 0 || isDownloadingAll) return;
+    setIsDownloadingAll(true);
+    try {
+      for (let i = 0; i < ticket.attachments.length; i++) {
+        const att = ticket.attachments[i];
+        await downloadFileCleanly(att.url, att.name);
+        if (i < ticket.attachments.length - 1) {
+          // Delay to prevent the browser from blocking multiple automatic downloads
+          await new Promise((resolve) => setTimeout(resolve, 350));
+        }
+      }
+    } catch (err) {
+      console.error('Error descargando archivos:', err);
+      toast.error('Ocurrió un error al intentar descargar los archivos');
+    } finally {
+      setIsDownloadingAll(false);
+    }
+  };
+
   return (
     <>
       {/* 1. Screen Clip */}
@@ -154,38 +175,82 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
           >
             <Paperclip size={13} color="#6366f1" /> Files & Screenshots ({ticket.attachments?.length || 0})
           </label>
-          <button
-            type="button"
-            disabled={isUploadingAttachments}
-            onClick={() => fileInputRef.current?.click()}
-            title="Agregar archivos o capturas al ticket"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              background: '#f5f3ff',
-              color: '#6366f1',
-              border: '1px solid #ddd6fe',
-              borderRadius: '6px',
-              padding: '3px 8px',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              cursor: isUploadingAttachments ? 'not-allowed' : 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            {isUploadingAttachments ? (
-              <>
-                <Loader2 size={12} className="spin" />
-                <span>Subiendo...</span>
-              </>
-            ) : (
-              <>
-                <Plus size={12} />
-                <span>Agregar archivos</span>
-              </>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {ticket.attachments && ticket.attachments.length > 0 && (
+              <button
+                type="button"
+                disabled={isDownloadingAll}
+                onClick={handleDownloadAllAttachments}
+                title="Descargar todos los archivos"
+                aria-label="Descargar todos los archivos"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: '#f8fafc',
+                  color: 'var(--text-muted)',
+                  border: '1px solid var(--border)',
+                  borderRadius: '6px',
+                  padding: '4px 6px',
+                  cursor: isDownloadingAll ? 'not-allowed' : 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  if (!isDownloadingAll) {
+                    e.currentTarget.style.color = 'var(--primary)';
+                    e.currentTarget.style.borderColor = 'var(--primary)';
+                    e.currentTarget.style.background = '#eef2ff';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isDownloadingAll) {
+                    e.currentTarget.style.color = 'var(--text-muted)';
+                    e.currentTarget.style.borderColor = 'var(--border)';
+                    e.currentTarget.style.background = '#f8fafc';
+                  }
+                }}
+              >
+                {isDownloadingAll ? (
+                  <Loader2 size={13} className="spin" color="var(--primary)" />
+                ) : (
+                  <Download size={13} />
+                )}
+              </button>
             )}
-          </button>
+
+            <button
+              type="button"
+              disabled={isUploadingAttachments}
+              onClick={() => fileInputRef.current?.click()}
+              title="Agregar archivos o capturas al ticket"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                background: '#f5f3ff',
+                color: '#6366f1',
+                border: '1px solid #ddd6fe',
+                borderRadius: '6px',
+                padding: '3px 8px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: isUploadingAttachments ? 'not-allowed' : 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              {isUploadingAttachments ? (
+                <>
+                  <Loader2 size={12} className="spin" />
+                  <span>Subiendo...</span>
+                </>
+              ) : (
+                <>
+                  <Plus size={12} />
+                  <span>Agregar archivos</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {ticket.attachments && ticket.attachments.length > 0 ? (

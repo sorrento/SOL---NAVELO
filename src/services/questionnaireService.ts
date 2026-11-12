@@ -321,6 +321,60 @@ export const questionnaireService = {
     }
 
     return lines.join('\n');
+  },
+
+  /**
+   * Generar el prompt para la IA que convierte un Markdown de dudas en JSON estructurado
+   */
+  getAiGeneratorPrompt(): string {
+    return `Actúa como un arquitecto de software y analista técnico de requerimientos experto.
+A continuación te proporciono un documento o listado de dudas/preguntas técnicas y funcionales sobre un proyecto.
+
+Tu tarea es transformar cada duda en un cuestionario interactivo estructurado en formato JSON estricto, listo para ser presentado al cliente o stakeholders.
+
+REGLAS OBLIGATORIAS:
+1. Para cada duda/pregunta, clasifícala en una categoría coherente (ej: "Autenticación", "Base de Datos", "UX / Diseño", "Facturación", "Notificaciones", "Arquitectura", "Flujos", etc.).
+2. Para cada duda, formula de 2 a 4 opciones de respuesta realistas, técnicas y viables para resolver ese punto.
+3. Cada opción debe tener:
+   - "title": Título conciso y claro de la opción.
+   - "description": Explicación breve de las implicaciones, ventajas o funcionamiento de esta opción.
+   - "recommended": Pon 'true' exactamente en UNA de las opciones (la que consideres la mejor práctica o estándar en desarrollo moderno). En las demás pon 'false' o no lo incluyas.
+4. "allowCustom": Pon 'true' para permitir que el cliente pueda además escribir una alternativa propia si ninguna le convence.
+5. GUARDA EL RESULTADO DIRECTAMENTE EN UN ARCHIVO descargable llamado "cuestionario_dudas.json" o "dudas_proyecto.json". No hace falta que muestres todo el bloque de código en el chat si ya lo guardas en el archivo; basta con adjuntar/generar el archivo descargable listo para usar.
+6. El contenido del archivo debe ser ÚNICAMENTE JSON válido bajo la estructura especificada, sin texto adicional que rompa el parseo.
+
+FORMATO JSON ESPERADO:
+{
+  "title": "Cuestionario de Dudas y Especificación",
+  "company": "Nombre del Cliente o Proyecto",
+  "description": "Cuestionario para resolver puntos clave de arquitectura y alcance.",
+  "questions": [
+    {
+      "id": 1,
+      "category": "Autenticación",
+      "question": "¿Qué método de inicio de sesión se utilizará?",
+      "allowCustom": true,
+      "options": [
+        {
+          "title": "Email / Contraseña + Google OAuth",
+          "description": "Acceso estándar y rápido para la mayoría de usuarios.",
+          "recommended": true
+        },
+        {
+          "title": "Exclusivamente Magic Link por correo",
+          "description": "Sin contraseñas, máxima seguridad mediante enlace de un solo uso."
+        },
+        {
+          "title": "Single Sign-On corporativo (SAML / Azure AD)",
+          "description": "Para entornos empresariales con directorio activo."
+        }
+      ]
+    }
+  ]
+}
+
+AQUÍ ESTÁ EL DOCUMENTO / MD CON LAS DUDAS:
+`;
   }
 };
 

@@ -205,7 +205,7 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
         generalNote: userGeneralNote
       });
 
-      toast.success('¡Aclaraciones enviadas al equipo de desarrollo! El ticket volvió a "En Revisión".');
+      toast.success('¡Aclaraciones enviadas al equipo de desarrollo! El ticket volvió a "Abierto".');
       onClose();
     } catch (err: any) {
       console.error(err);
@@ -993,7 +993,7 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
                         {submitting ? 'Enviando Respuestas...' : 'Enviar Aclaraciones al Desarrollador'}
                       </button>
                       <span style={{ fontSize: '0.7rem', color: '#64748b', display: 'block', textAlign: 'center', marginTop: '4px' }}>
-                        El estado del ticket pasará automáticamente a <strong>En Revisión</strong>.
+                        El estado del ticket pasará automáticamente a <strong>Abierto</strong>.
                       </span>
                     </div>
                   )}

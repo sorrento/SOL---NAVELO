@@ -483,6 +483,10 @@ export const ticketService = {
     const actorRole = typeof actor === 'string' ? (actor === 'dev_1' ? 'dev' : 'user') : actor.role;
     const actorEmail = typeof actor === 'string' ? undefined : actor.email;
 
+    if (newStatus === 'en_revision' && actorRole !== 'dev') {
+      throw new Error('Solo el desarrollador puede cambiar el estado a En Revisión.');
+    }
+
     // Detectar hitos de SLA
     const slaMilestones: { takenAt?: string; firstResolvedAt?: string; finalResolvedAt?: string } = {};
     if (newStatus === 'en_revision' || newStatus === 'requiere_info' || newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado') {
@@ -821,6 +825,10 @@ export const ticketService = {
 
   // 8. Comentarios (con soporte opcional de cambio de estado atómico)
   async addComment(comment: TicketComment, newStatus?: TicketStatus): Promise<void> {
+    if (newStatus === 'en_revision' && comment.authorRole !== 'dev') {
+      throw new Error('Solo el desarrollador puede cambiar el estado a En Revisión.');
+    }
+
     const sanitizedComment = JSON.parse(JSON.stringify(comment));
     const now = comment.createdAt || new Date().toISOString();
 
@@ -1053,13 +1061,13 @@ export const ticketService = {
       clarificationRequest: updatedClarification,
       statusChange: {
         from: ticket.status,
-        to: 'en_revision'
+        to: 'abierto'
       },
       createdAt: now
     };
 
-    // Guardar comentario y cambiar a 'en_revision'
-    await this.addComment(newComment, 'en_revision');
+    // Guardar comentario y cambiar a 'abierto'
+    await this.addComment(newComment, 'abierto');
 
     // Actualizar activeClarification en el ticket directamente
     if (isFirebaseOnline) {
@@ -1067,7 +1075,7 @@ export const ticketService = {
         const ticketRef = doc(db, 'tickets', ticket.id);
         await updateDoc(ticketRef, {
           activeClarification: updatedClarification,
-          status: 'en_revision',
+          status: 'abierto',
           updatedAt: now
         });
       } catch (err) {
@@ -1078,7 +1086,7 @@ export const ticketService = {
       const tIdx = tickets.findIndex(t => t.id === ticket.id);
       if (tIdx !== -1) {
         tickets[tIdx].activeClarification = updatedClarification;
-        tickets[tIdx].status = 'en_revision';
+        tickets[tIdx].status = 'abierto';
         tickets[tIdx].updatedAt = now;
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tickets));
         window.dispatchEvent(new Event('ticketator_storage_updated'));

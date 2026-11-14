@@ -230,10 +230,11 @@ export const QuestionnaireDetailModal: React.FC<QuestionnaireDetailModalProps> =
                   {cat}
                 </h3>
 
-                {catQuestions.map((q, idx) => {
+                {catQuestions.map((q) => {
                   const qKey = String(q.id);
                   const ans = questionnaire.answers?.[qKey];
                   const hasAnswer = ans && (ans.selectedOptionIndex !== undefined && ans.selectedOptionIndex !== null || !!ans.customText);
+                  const globalIdx = questionnaire.questions.indexOf(q) + 1;
 
                   let selectedTitle = 'Sin respuesta';
                   let selectedDesc = '';
@@ -260,7 +261,7 @@ export const QuestionnaireDetailModal: React.FC<QuestionnaireDetailModalProps> =
                     >
                       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px' }}>
                         <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>
-                          {idx + 1}. {q.question}
+                          [{globalIdx}/{totalQuestions}] {q.question}
                         </span>
                         {hasAnswer ? (
                           <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669', backgroundColor: '#ecfdf5', padding: '2px 6px', borderRadius: '4px' }}>

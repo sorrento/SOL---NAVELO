@@ -154,6 +154,7 @@ export const questionnaireService = {
         company: '',
         questions: parsed.map((item, index) => ({
           id: item.id || `q_${index + 1}`,
+          phase: item.phase || undefined,
           category: item.category || 'General',
           question: item.question || item.title || '',
           allowCustom: true,
@@ -177,6 +178,7 @@ export const questionnaireService = {
         description: parsed.description || '',
         questions: questionsArray.map((item: any, index: number) => ({
           id: item.id || `q_${index + 1}`,
+          phase: item.phase || undefined,
           category: item.category || 'General',
           question: item.question || item.title || '',
           allowCustom: item.allowCustom !== false,
@@ -290,7 +292,8 @@ export const questionnaireService = {
       for (const item of catQuestions) {
         const qId = String(item.id);
         const ans = q.answers?.[qId];
-        lines.push(`### ${item.question}`);
+        const globalNum = q.questions.indexOf(item) + 1;
+        lines.push(`### [Pregunta ${globalNum}/${q.questions.length}] ${item.question}`);
 
         if (!ans || (ans.selectedOptionIndex === null && !ans.customText && !ans.clarification)) {
           lines.push(`*Sin respuesta aún*`);
@@ -333,7 +336,9 @@ A continuación te proporciono un documento o listado de dudas/preguntas técnic
 Tu tarea es transformar cada duda en un cuestionario interactivo estructurado en formato JSON estricto, listo para ser presentado al cliente o stakeholders.
 
 REGLAS OBLIGATORIAS:
-1. Para cada duda/pregunta, clasifícala en una categoría coherente (ej: "Autenticación", "Base de Datos", "UX / Diseño", "Facturación", "Notificaciones", "Arquitectura", "Flujos", etc.).
+1. ESTRUCTURA EN DOS NIVELES (Fase y Categoría):
+   - "phase": Agrupa el proyecto en fases macro lógicas (ej: "Fase 1: Arquitectura & Core", "Fase 2: Reglas & Negocio", "Fase 3: Integraciones & UX", "Fase 4: Seguridad & Auditoría").
+   - "category": Clasifica cada pregunta en una sección concreta dentro de esa fase (ej: "Autenticación", "Base de Datos", "UX / Diseño", "Facturación", "Notificaciones", "Arquitectura", "Flujos y Operación", etc.).
 2. Para cada duda, formula de 2 a 4 opciones de respuesta realistas, técnicas y viables para resolver ese punto.
 3. Cada opción debe tener:
    - "title": Título conciso y claro de la opción.
@@ -351,7 +356,8 @@ FORMATO JSON ESPERADO:
   "questions": [
     {
       "id": 1,
-      "category": "Autenticación",
+      "phase": "Fase 1: Arquitectura & Core",
+      "category": "Autenticación y Seguridad",
       "question": "¿Qué método de inicio de sesión se utilizará?",
       "allowCustom": true,
       "options": [

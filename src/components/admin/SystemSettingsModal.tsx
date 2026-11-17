@@ -9,9 +9,12 @@ import {
   Shield,
   Video,
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  Euro,
+  History
 } from 'lucide-react';
 import { systemSettingsService } from '../../services/systemSettingsService';
+import { ticketService } from '../../services/ticketService';
 import {
   SystemSettings,
   DEFAULT_SYSTEM_SETTINGS,
@@ -45,7 +48,11 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   const [durationInput, setDurationInput] = useState<number>(120);
   const [promptInput, setPromptInput] = useState<string>(DEFAULT_COPY_PROMPT_PREFIX);
+  const [hourlyRateInput, setHourlyRateInput] = useState<number>(50);
   const [saving, setSaving] = useState(false);
+  const [backfilling, setBackfilling] = useState(false);
+  const [backfillProgress, setBackfillProgress] = useState<{ done: number; total: number } | null>(null);
+  const [backfillResult, setBackfillResult] = useState<string | null>(null);
 
   const canEdit = currentUser?.role === 'dev' || isUserSystemAdmin(currentUser?.email);
 
@@ -55,6 +62,7 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
       setSettings(data);
       setDurationInput(data.videoMaxDurationSeconds || 120);
       setPromptInput(data.copyPromptPrefix ?? DEFAULT_COPY_PROMPT_PREFIX);
+      setHourlyRateInput(typeof data.hourlyRateEur === 'number' ? data.hourlyRateEur : 50);
     });
     return () => unsub();
   }, [isOpen]);
@@ -74,12 +82,19 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
       return;
     }
 
+    const rateVal = Number(hourlyRateInput);
+    if (isNaN(rateVal) || rateVal < 0) {
+      toast.warning('Por favor ingresa una tarifa por hora válida (0 o mayor).');
+      return;
+    }
+
     try {
       setSaving(true);
       await systemSettingsService.updateSettings(
         {
           videoMaxDurationSeconds: val,
-          copyPromptPrefix: promptInput.trim()
+          copyPromptPrefix: promptInput.trim(),
+          hourlyRateEur: rateVal
         },
         currentUser?.email || undefined
       );
@@ -400,6 +415,112 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
               <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
                 segundos ({Math.floor(durationInput / 60)}m {durationInput % 60}s)
               </span>
+            </div>
+          </div>
+
+          {/* Tarifa por hora y reconstrucción histórica */}
+          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.2rem' }}>
+                  <Euro size={16} color="#059669" />
+                  <label style={{ fontSize: '0.85rem', fontWeight: 800, color: '#1e293b' }}>
+                    Precio / hora de desarrollo (€):
+                  </label>
+                </div>
+                <p style={{ margin: 0, fontSize: '0.75rem', color: '#64748b' }}>
+                  Se usa en el panel de Control de Horas para calcular el coste estimado por proyecto.
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  disabled={!canEdit}
+                  value={hourlyRateInput}
+                  onChange={(e) => setHourlyRateInput(Number(e.target.value))}
+                  style={{
+                    width: '96px',
+                    padding: '0.45rem 0.65rem',
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    color: '#0f172a',
+                    backgroundColor: canEdit ? '#ffffff' : '#f1f5f9'
+                  }}
+                />
+                <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#475569' }}>€/h</span>
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '0.85rem 1rem',
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '10px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.75rem'
+              }}
+            >
+              <div style={{ flex: '1 1 240px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 800, color: '#1e293b' }}>
+                  <History size={15} color="#7c3aed" />
+                  <span>Consolidar histórico "In Review"</span>
+                </div>
+                <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.73rem', color: '#64748b', lineHeight: 1.35 }}>
+                  Reconstruye los tramos pasados desde el historial de estados (cortando períodos &gt; 3h a 3h) y los guarda en cada ticket.
+                </p>
+                {backfillResult && (
+                  <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.74rem', fontWeight: 700, color: '#059669' }}>
+                    {backfillResult}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={!canEdit || backfilling}
+                onClick={async () => {
+                  try {
+                    setBackfilling(true);
+                    setBackfillResult(null);
+                    setBackfillProgress(null);
+                    const res = await ticketService.backfillHistoricalInReviewSegments({
+                      force: true,
+                      onProgress: (done, total) => setBackfillProgress({ done, total })
+                    });
+                    const msg = `Consolidados ${res.updated} tickets (${res.cappedCount} tramos >3h cortados).`;
+                    setBackfillResult(msg);
+                    toast.success(msg, 'Histórico consolidado');
+                  } catch (err) {
+                    console.error('Error en backfill:', err);
+                    toast.error('No se pudo consolidar el histórico.');
+                  } finally {
+                    setBackfilling(false);
+                  }
+                }}
+                style={{
+                  padding: '0.45rem 0.85rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  borderRadius: '8px',
+                  border: '1px solid #c4b5fd',
+                  backgroundColor: '#f5f3ff',
+                  color: '#6d28d9',
+                  cursor: !canEdit || backfilling ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {backfilling
+                  ? backfillProgress
+                    ? `Procesando ${backfillProgress.done}/${backfillProgress.total}...`
+                    : 'Procesando...'
+                  : 'Reconstruir histórico'}
+              </button>
             </div>
           </div>
 

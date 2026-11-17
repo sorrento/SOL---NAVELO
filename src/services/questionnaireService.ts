@@ -154,7 +154,8 @@ export const questionnaireService = {
         company: '',
         questions: parsed.map((item, index) => ({
           id: item.id || `q_${index + 1}`,
-          phase: item.phase || undefined,
+          ...(item.module ? { module: item.module } : {}),
+          ...(item.phase ? { phase: item.phase } : {}),
           category: item.category || 'General',
           question: item.question || item.title || '',
           allowCustom: true,
@@ -178,7 +179,8 @@ export const questionnaireService = {
         description: parsed.description || '',
         questions: questionsArray.map((item: any, index: number) => ({
           id: item.id || `q_${index + 1}`,
-          phase: item.phase || undefined,
+          ...(item.module ? { module: item.module } : {}),
+          ...(item.phase ? { phase: item.phase } : {}),
           category: item.category || 'General',
           question: item.question || item.title || '',
           allowCustom: item.allowCustom !== false,
@@ -216,6 +218,10 @@ export const questionnaireService = {
       updatedAt: now,
       lastActivityAt: now
     };
+
+    if (answer.selectedOptionIndices !== undefined) {
+      updatePayload[`answers.${qKey}.selectedOptionIndices`] = answer.selectedOptionIndices;
+    }
 
     if (answer.attachments !== undefined) {
       updatePayload[`answers.${qKey}.attachments`] = answer.attachments;
@@ -298,14 +304,26 @@ export const questionnaireService = {
         if (!ans || (ans.selectedOptionIndex === null && !ans.customText && !ans.clarification)) {
           lines.push(`*Sin respuesta aún*`);
         } else {
-          if (ans.selectedOptionIndex === 'custom') {
-            lines.push(`- **Opción elegida:** [Personalizada] ${ans.customText || 'N/A'}`);
-          } else if (typeof ans.selectedOptionIndex === 'number' && item.options[ans.selectedOptionIndex]) {
-            const opt = item.options[ans.selectedOptionIndex];
-            lines.push(`- **Opción elegida:** ${opt.title}`);
-            if (opt.description) {
-              lines.push(`  *Detalle:* ${opt.description}`);
+          const multiIndices =
+            ans.selectedOptionIndices && ans.selectedOptionIndices.length > 0
+              ? ans.selectedOptionIndices
+              : typeof ans.selectedOptionIndex === 'number'
+              ? [ans.selectedOptionIndex]
+              : [];
+
+          if (multiIndices.length > 0) {
+            for (const optIdx of multiIndices) {
+              const opt = item.options[optIdx];
+              if (opt) {
+                lines.push(`- **Opción elegida:** ${opt.title}`);
+                if (opt.description) {
+                  lines.push(`  *Detalle:* ${opt.description}`);
+                }
+              }
             }
+          }
+          if (ans.selectedOptionIndex === 'custom' || (ans.customText && ans.customText.trim())) {
+            lines.push(`- **Opción elegida:** [Personalizada] ${ans.customText || 'N/A'}`);
           }
 
           if (ans.clarification && ans.clarification.trim()) {
@@ -330,49 +348,49 @@ export const questionnaireService = {
    * Generar el prompt para la IA que convierte un Markdown de dudas en JSON estructurado
    */
   getAiGeneratorPrompt(): string {
-    return `Actúa como un arquitecto de software y analista técnico de requerimientos experto.
-A continuación te proporciono un documento o listado de dudas/preguntas técnicas y funcionales sobre un proyecto.
+    return `Actúa como un analista funcional y consultor de producto experto.
+A continuación te proporciono un documento o listado de dudas sobre un proyecto.
 
-Tu tarea es transformar cada duda en un cuestionario interactivo estructurado en formato JSON estricto, listo para ser presentado al cliente o stakeholders.
+Tu tarea es transformar cada duda en un cuestionario estructurado en formato JSON estricto, pensado para que lo responda el cliente / equipo de negocio (personas NO técnicas) para aclarar sus necesidades y forma de trabajar.
 
 REGLAS OBLIGATORIAS:
-1. ESTRUCTURA EN DOS NIVELES (Fase y Categoría):
-   - "phase": Agrupa el proyecto en fases macro lógicas (ej: "Fase 1: Arquitectura & Core", "Fase 2: Reglas & Negocio", "Fase 3: Integraciones & UX", "Fase 4: Seguridad & Auditoría").
-   - "category": Clasifica cada pregunta en una sección concreta dentro de esa fase (ej: "Autenticación", "Base de Datos", "UX / Diseño", "Facturación", "Notificaciones", "Arquitectura", "Flujos y Operación", etc.).
-2. Para cada duda, formula de 2 a 4 opciones de respuesta realistas, técnicas y viables para resolver ese punto.
+1. ESTRUCTURA EN DOS NIVELES (Módulo y Categoría):
+   - "module": Agrupa el proyecto en módulos o áreas funcionales macro.
+   - "category": Clasifica cada pregunta en una sección concreta dentro de ese módulo.
+2. Para cada duda, formula de 2 a 4 opciones de respuesta claras, prácticas y realistas desde el punto de vista operativo y de negocio (aunque hayas analizado el proyecto para saber qué es viable, exprésalo siempre en términos de negocio, nunca de código).
 3. Cada opción debe tener:
-   - "title": Título conciso y claro de la opción.
-   - "description": Explicación breve de las implicaciones, ventajas o funcionamiento de esta opción.
-   - "recommended": Pon 'true' exactamente en UNA de las opciones (la que consideres la mejor práctica o estándar en desarrollo moderno). En las demás pon 'false' o no lo incluyas.
-4. "allowCustom": Pon 'true' para permitir que el cliente pueda además escribir una alternativa propia si ninguna le convence.
-5. GUARDA EL RESULTADO DIRECTAMENTE EN UN ARCHIVO descargable llamado "cuestionario_dudas.json" o "dudas_proyecto.json". No hace falta que muestres todo el bloque de código en el chat si ya lo guardas en el archivo; basta con adjuntar/generar el archivo descargable listo para usar.
-6. El contenido del archivo debe ser ÚNICAMENTE JSON válido bajo la estructura especificada, sin texto adicional que rompa el parseo.
+   - "title": Título corto, claro y comprensible para alguien de negocio.
+   - "description": Explicación detallada pero en lenguaje cotidiano y de negocio: cómo funcionaría en el día a día del usuario, qué ventajas operativas aporta y qué limitaciones o esfuerzo manual implica. PROHIBIDO usar jerga técnica de programación (no menciones librerías, paquetes, protocolos, RFCs, APIs internas, nombres de tablas, "parsing", "fallback", etc.).
+   - "recommended": Pon 'true' exactamente en UNA de las opciones (la que ofrezca el mejor equilibrio entre comodidad para el usuario, fiabilidad del proceso y operativa diaria). En las demás pon 'false' o no lo incluyas.
+4. "allowCustom": Pon 'true' para permitir que el cliente pueda escribir una alternativa propia si ninguna le convence.
+5. FORMATO MARKDOWN PARA CLARIDAD: Puedes usar Markdown (como **negritas** para resaltar conceptos clave, listas con viñetas en las explicaciones o \`comillas invertidas\` para nombres de archivos/estados visibles al usuario) tanto en "question", como en "title" y "description" de las opciones, siempre que ayude a leerlo más rápido y claro.
+6. GUARDA EL RESULTADO DIRECTAMENTE EN UN ARCHIVO descargable llamado "cuestionario_dudas.json" o "dudas_proyecto.json". No hace falta que muestres todo el bloque de código en el chat.
+7. El contenido del archivo debe ser ÚNICAMENTE JSON válido bajo la estructura especificada, sin texto adicional que rompa el parseo.
+8. Las preguntas que vienen en el documento de origen no las resumas ni modifiques (como máximo puedes añadir formato Markdown ligero si mejora su lectura).
 
 FORMATO JSON ESPERADO:
 {
   "title": "Cuestionario de Dudas y Especificación",
-  "company": "Nombre del Cliente o Proyecto",
-  "description": "Cuestionario para resolver puntos clave de arquitectura y alcance.",
   "questions": [
     {
       "id": 1,
-      "phase": "Fase 1: Arquitectura & Core",
-      "category": "Autenticación y Seguridad",
-      "question": "¿Qué método de inicio de sesión se utilizará?",
+      "module": "Acceso y Usuarios",
+      "category": "Inicio de sesión",
+      "question": "¿Cómo prefieren que accedan los usuarios a la plataforma?",
       "allowCustom": true,
       "options": [
         {
-          "title": "Email / Contraseña + Google OAuth",
-          "description": "Acceso estándar y rápido para la mayoría de usuarios.",
+          "title": "Correo y contraseña habitual o cuenta de Google",
+          "description": "Es la forma más **rápida y familiar** para la mayoría de personas: pueden entrar con su cuenta de Google en un clic o crear su propia contraseña. Reduce consultas de soporte por olvidos.",
           "recommended": true
         },
         {
-          "title": "Exclusivamente Magic Link por correo",
-          "description": "Sin contraseñas, máxima seguridad mediante enlace de un solo uso."
+          "title": "Enlace directo por correo (sin contraseña)",
+          "description": "Cada vez que alguien quiera entrar recibe un enlace temporal en su bandeja de entrada. Evita tener que recordar contraseñas, aunque requiere abrir el correo en cada acceso."
         },
         {
-          "title": "Single Sign-On corporativo (SAML / Azure AD)",
-          "description": "Para entornos empresariales con directorio activo."
+          "title": "Acceso con el usuario corporativo de la empresa",
+          "description": "Los empleados entran usando exactamente las mismas credenciales que utilizan para su correo o red interna de la empresa, centralizando las altas y bajas."
         }
       ]
     }

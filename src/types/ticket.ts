@@ -74,6 +74,13 @@ export interface CompanyItem {
   createdAt: string;
 }
 
+export interface InReviewSegment {
+  startedAt: string;
+  endedAt?: string;
+  capped?: boolean;
+  source?: 'live' | 'backfill';
+}
+
 export interface Ticket {
   id: string;
   title: string;
@@ -147,6 +154,12 @@ export interface Ticket {
   clientWaitTimeMs?: number;  // Tiempo acumulado en manos del cliente (ms)
   clientEnteredAt?: string;   // Momento en que entró al estado de espera del cliente
   lastClientReminderSentAt?: string; // Timestamp de último recordatorio enviado al cliente
+
+  // In Review Time Tracking (Dev hours)
+  inReviewSegments?: InReviewSegment[];
+  inReviewPaused?: boolean;
+  inReviewPausedAt?: string;
+  inReviewTotalMs?: number;
 
   // Soft deletion / Archiving
   archived?: boolean;

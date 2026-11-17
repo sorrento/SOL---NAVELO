@@ -1,6 +1,7 @@
 export interface SystemSettings {
   videoMaxDurationSeconds: number; // Duración máxima de grabación en segundos (default 120s)
   copyPromptPrefix?: string; // Prompt que antecede al contenido al copiar transcripción/ticket
+  hourlyRateEur?: number; // Tarifa por hora en euros para control de costes de desarrollo
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -9,7 +10,8 @@ export const DEFAULT_COPY_PROMPT_PREFIX = 'Analiza este ticket, dime  qué entie
 
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   videoMaxDurationSeconds: 120,
-  copyPromptPrefix: DEFAULT_COPY_PROMPT_PREFIX
+  copyPromptPrefix: DEFAULT_COPY_PROMPT_PREFIX,
+  hourlyRateEur: 50
 };
 
 // Los 3 administradores con permisos de configuración general del sistema

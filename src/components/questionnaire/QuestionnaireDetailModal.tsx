@@ -239,11 +239,25 @@ export const QuestionnaireDetailModal: React.FC<QuestionnaireDetailModalProps> =
                   let selectedTitle = 'Sin respuesta';
                   let selectedDesc = '';
 
-                  if (ans?.selectedOptionIndex === 'custom') {
+                  const multiIndices =
+                    ans?.selectedOptionIndices && ans.selectedOptionIndices.length > 0
+                      ? ans.selectedOptionIndices
+                      : typeof ans?.selectedOptionIndex === 'number'
+                      ? [ans.selectedOptionIndex]
+                      : [];
+                  const multiOpts = multiIndices.map((idx) => q.options[idx]).filter(Boolean);
+
+                  if (multiOpts.length > 0) {
+                    selectedTitle = multiOpts.map((o) => o.title).join(' + ');
+                    selectedDesc = multiOpts
+                      .map((o) => o.description)
+                      .filter(Boolean)
+                      .join('\n\n');
+                    if (ans?.selectedOptionIndex === 'custom' || (ans?.customText && ans.customText.trim())) {
+                      selectedTitle += ` + [Personalizada] ${ans.customText || ''}`;
+                    }
+                  } else if (ans?.selectedOptionIndex === 'custom') {
                     selectedTitle = `[Personalizada] ${ans.customText || 'Sin detalle'}`;
-                  } else if (typeof ans?.selectedOptionIndex === 'number' && q.options[ans.selectedOptionIndex]) {
-                    selectedTitle = q.options[ans.selectedOptionIndex].title;
-                    selectedDesc = q.options[ans.selectedOptionIndex].description || '';
                   }
 
                   return (

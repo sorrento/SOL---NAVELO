@@ -17,6 +17,7 @@ import { PeerBalanceMainView } from './components/peer-balance/PeerBalanceMainVi
 import { isUserAuthorizedForPeerBalance } from './types/peerBalance';
 import { QuestionnaireMainView } from './components/questionnaire/QuestionnaireMainView';
 import { ClientQuestionnaireView } from './components/questionnaire/ClientQuestionnaireView';
+import { TimeTrackingDashboard } from './components/time-tracking/TimeTrackingDashboard';
 import { Ticket } from './types/ticket';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
 import { userService } from './services/userService';
@@ -28,7 +29,7 @@ export function App() {
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire'>('kanban');
+  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking'>('kanban');
   const [isCreateTicketModalOpen, setIsCreateTicketModalOpen] = useState(false);
   const [mobileUserTab, setMobileUserTab] = useState<'create' | 'list'>('create');
 
@@ -226,7 +227,12 @@ export function App() {
 
       {/* Main Content */}
       <main className="main-content-container">
-        {activeDevView === 'questionnaire' && isDev ? (
+        {activeDevView === 'time-tracking' && isDev ? (
+          <TimeTrackingDashboard
+            tickets={tickets}
+            onSelectTicket={(t) => setSelectedTicket(t)}
+          />
+        ) : activeDevView === 'questionnaire' && isDev ? (
           <QuestionnaireMainView />
         ) : activeDevView === 'peer-balance' && isUserAuthorizedForPeerBalance(currentUser?.email) ? (
           <PeerBalanceMainView />

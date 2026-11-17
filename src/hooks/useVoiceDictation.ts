@@ -11,6 +11,11 @@ export function useVoiceDictation({ lang = 'es-CL', onTranscriptUpdate }: UseVoi
   const [isSupported, setIsSupported] = useState(false);
   const recognitionRef = useRef<any>(null);
   const baseTextRef = useRef('');
+  const onTranscriptUpdateRef = useRef(onTranscriptUpdate);
+
+  useEffect(() => {
+    onTranscriptUpdateRef.current = onTranscriptUpdate;
+  }, [onTranscriptUpdate]);
 
   useEffect(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -26,7 +31,7 @@ export function useVoiceDictation({ lang = 'es-CL', onTranscriptUpdate }: UseVoi
         let interim = '';
         let final = '';
 
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
+        for (let i = 0; i < event.results.length; ++i) {
           const item = event.results[i];
           if (item.isFinal) {
             final += item[0].transcript + ' ';
@@ -37,8 +42,8 @@ export function useVoiceDictation({ lang = 'es-CL', onTranscriptUpdate }: UseVoi
 
         const combined = (baseTextRef.current + ' ' + final + interim).trim();
         setTranscript(combined);
-        if (onTranscriptUpdate) {
-          onTranscriptUpdate(combined);
+        if (onTranscriptUpdateRef.current) {
+          onTranscriptUpdateRef.current(combined);
         }
       };
 
@@ -63,7 +68,7 @@ export function useVoiceDictation({ lang = 'es-CL', onTranscriptUpdate }: UseVoi
         } catch (e) {}
       }
     };
-  }, [lang, onTranscriptUpdate]);
+  }, [lang]);
 
   const startDictation = useCallback((initialText = '') => {
     baseTextRef.current = initialText;

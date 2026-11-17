@@ -7,7 +7,8 @@ import {
   Copy,
   Check,
   Download,
-  Trash2
+  Trash2,
+  Columns2
 } from 'lucide-react';
 import { Ticket, TicketAttachment } from '../../../types/ticket';
 import { LightboxImage } from '../../common/ImageLightboxModal';
@@ -20,12 +21,14 @@ interface TicketAttachmentsSectionProps {
   ticket: Ticket;
   imageAttachments: LightboxImage[];
   onOpenImage: (index: number) => void;
+  onOpenVideoStudio?: () => void;
 }
 
 export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> = ({
   ticket,
   imageAttachments,
-  onOpenImage
+  onOpenImage,
+  onOpenVideoStudio
 }) => {
   const { toast } = useToast();
   const { confirm } = useConfirm();
@@ -126,25 +129,68 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
       {/* 1. Screen Clip */}
       {ticket.videoUrl && (
         <div>
-          <label
+          <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '5px',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: 'var(--text-muted)',
+              justifyContent: 'space-between',
               marginBottom: '0.4rem',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em'
+              gap: '8px'
             }}
           >
-            <Video size={13} color="#0284c7" /> Screen Clip ({ticket.clipDuration?.toFixed(1) || '10'}s)
-          </label>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                color: 'var(--text-muted)',
+                margin: 0,
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em'
+              }}
+            >
+              <Video size={13} color="#0284c7" /> Screen Clip ({ticket.clipDuration?.toFixed(1) || '10'}s)
+            </label>
+            {onOpenVideoStudio && (
+              <button
+                type="button"
+                onClick={onOpenVideoStudio}
+                title="Abrir vista dividida de vídeo y transcripción"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  background: '#f0f9ff',
+                  color: '#0369a1',
+                  border: '1px solid #bae6fd',
+                  borderRadius: '6px',
+                  padding: '3px 8px',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <Columns2 size={12} />
+                <span>Editar con vídeo</span>
+              </button>
+            )}
+          </div>
           <video
+            ref={(el) => {
+              if (el && el.defaultPlaybackRate !== 1.5) {
+                el.defaultPlaybackRate = 1.5;
+                el.playbackRate = 1.5;
+              }
+            }}
             src={ticket.videoUrl}
             controls
             preload="metadata"
+            onLoadedMetadata={(e) => {
+              e.currentTarget.defaultPlaybackRate = 1.5;
+              e.currentTarget.playbackRate = 1.5;
+            }}
             style={{ width: '100%', maxHeight: '220px', backgroundColor: '#0f172a', borderRadius: '8px' }}
           />
         </div>

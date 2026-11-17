@@ -16,13 +16,16 @@ import {
   Terminal,
   User,
   Check,
-  Copy
+  Copy,
+  ListPlus,
+  Undo2
 } from 'lucide-react';
 import { Ticket, ClarificationRequest } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
 import { ticketService } from '../../services/ticketService';
 import { useToast } from '../../context/ToastContext';
 import { formatMarkdownArrows } from '../../utils/markdownUtils';
+import { extractClarificationFromMarkdown } from '../../utils/clarificationParser';
 
 interface ClarificationModalProps {
   ticket: Ticket;
@@ -72,6 +75,10 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
   const [userGeneralNote, setUserGeneralNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [extractionBackup, setExtractionBackup] = useState<{
+    understanding: string;
+    questions: string[];
+  } | null>(null);
 
   if (!isOpen) return null;
 
@@ -143,6 +150,42 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
     const updated = [...questions];
     updated[index] = val;
     setQuestions(updated);
+  };
+
+  const handleExtractQuestions = () => {
+    if (!understanding.trim()) {
+      toast.error('Pega primero el texto con tu análisis y dudas');
+      return;
+    }
+
+    const parsed = extractClarificationFromMarkdown(understanding);
+    if (parsed.questions.length === 0) {
+      toast.error('No se detectaron preguntas. Incluye un encabezado como "### Dudas" o una lista numerada.');
+      return;
+    }
+
+    setExtractionBackup({ understanding, questions });
+
+    const existingNonEmpty = questions.filter((q) => q.trim().length > 0);
+    const nextQuestions =
+      existingNonEmpty.length === 0
+        ? parsed.questions
+        : [...existingNonEmpty, ...parsed.questions];
+
+    setUnderstanding(parsed.understandingMarkdown);
+    setQuestions(nextQuestions);
+
+    toast.success(
+      `${parsed.questions.length} ${parsed.questions.length === 1 ? 'pregunta extraída' : 'preguntas extraídas'} automáticamente`
+    );
+  };
+
+  const handleUndoExtraction = () => {
+    if (!extractionBackup) return;
+    setUnderstanding(extractionBackup.understanding);
+    setQuestions(extractionBackup.questions);
+    setExtractionBackup(null);
+    toast.success('Extracción revertida');
   };
 
   // Submit Dev: Crear solicitud de aclaraciones
@@ -427,15 +470,64 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
                     1. Tu entendimiento del problema (Markdown amplio)
                   </label>
 
-                  {/* Tabs Escribir / Previsualizar */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      backgroundColor: '#f1f5f9',
-                      padding: '2px',
-                      borderRadius: '6px'
-                    }}
-                  >
+                  {/* Acciones y Tabs Escribir / Previsualizar */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    {extractionBackup && (
+                      <button
+                        type="button"
+                        onClick={handleUndoExtraction}
+                        title="Deshacer última extracción"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '4px 9px',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          color: '#475569',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Undo2 size={12} />
+                        Deshacer
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleExtractQuestions}
+                      disabled={!understanding.trim()}
+                      title="Separar la sección de dudas del texto y pasarlas a la lista de preguntas"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '4px 10px',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        borderRadius: '6px',
+                        border: '1px solid #fed7aa',
+                        backgroundColor: understanding.trim() ? '#fff7ed' : '#f8fafc',
+                        color: understanding.trim() ? '#c2410c' : '#94a3b8',
+                        cursor: understanding.trim() ? 'pointer' : 'not-allowed',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <ListPlus size={13} />
+                      Extraer preguntas
+                    </button>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        backgroundColor: '#f1f5f9',
+                        padding: '2px',
+                        borderRadius: '6px'
+                      }}
+                    >
                     <button
                       type="button"
                       onClick={() => setActiveTab('write')}
@@ -472,6 +564,7 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
                       <Eye size={12} style={{ display: 'inline', marginRight: '4px' }} />
                       Vista previa
                     </button>
+                    </div>
                   </div>
                 </div>
 
@@ -641,7 +734,7 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
                         value={q}
                         onChange={(e) => handleQuestionChange(idx, e.target.value)}
                         placeholder={`Ej: ¿El caso solo aplica para LNG Seattle o también para otros suppliers?`}
-                        rows={2}
+                        rows={Math.min(7, Math.max(2, q.split('\n').length))}
                         style={{
                           width: '100%',
                           padding: '0.5rem',

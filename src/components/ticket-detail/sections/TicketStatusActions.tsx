@@ -1,7 +1,9 @@
-import React from 'react';
-import { HelpCircle, PackageCheck, Tag, CheckCircle2, AlertTriangle, RefreshCw, BellOff } from 'lucide-react';
+import React, { useState } from 'react';
+import { HelpCircle, PackageCheck, Tag, CheckCircle2, AlertTriangle, RefreshCw, BellOff, Pause, Play, Clock } from 'lucide-react';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../../types/ticket';
 import { renderStatusIcon } from '../../../utils/statusIcons';
+import { ticketService } from '../../../services/ticketService';
+import { formatHoursValue, getTicketInReviewDurationMs } from '../../../utils/inReviewTimeUtils';
 
 interface TicketStatusActionsProps {
   ticket: Ticket;
@@ -22,6 +24,18 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
   onOpenClarification,
   onStatusChange
 }) => {
+  const [togglingPause, setTogglingPause] = useState(false);
+
+  const handleTogglePause = async () => {
+    if (togglingPause) return;
+    try {
+      setTogglingPause(true);
+      await ticketService.toggleInReviewPause(ticket.id, !ticket.inReviewPaused);
+    } finally {
+      setTogglingPause(false);
+    }
+  };
+
   return (
     <>
       {/* Action Banner for Clarifications / Requiere Info */}
@@ -288,6 +302,53 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
             );
           })}
         </div>
+
+        {/* Control de pausa para horas "In Review" (solo dev) */}
+        {isDev && ticket.status === 'en_revision' && (
+          <div
+            style={{
+              marginTop: '0.75rem',
+              padding: '0.55rem 0.75rem',
+              borderRadius: '8px',
+              backgroundColor: ticket.inReviewPaused ? '#f8fafc' : '#fffbeb',
+              border: ticket.inReviewPaused ? '1px solid #cbd5e1' : '1px solid #fde68a',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.5rem'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: ticket.inReviewPaused ? '#475569' : '#92400e' }}>
+              <Clock size={14} color={ticket.inReviewPaused ? '#64748b' : '#d97706'} />
+              <span>
+                Tiempo en revisión: <strong>{formatHoursValue(getTicketInReviewDurationMs(ticket))}</strong>
+                {ticket.inReviewPaused ? ' (Pausado)' : ' (Contando)'}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={togglingPause}
+              onClick={handleTogglePause}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '0.35rem 0.75rem',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                borderRadius: '6px',
+                border: ticket.inReviewPaused ? '1px solid #16a34a' : '1px solid #d97706',
+                backgroundColor: ticket.inReviewPaused ? '#f0fdf4' : '#ffffff',
+                color: ticket.inReviewPaused ? '#15803d' : '#b45309',
+                cursor: togglingPause ? 'wait' : 'pointer'
+              }}
+            >
+              {ticket.inReviewPaused ? <Play size={13} /> : <Pause size={13} />}
+              <span>{ticket.inReviewPaused ? 'Reanudar reloj' : 'Pausar reloj'}</span>
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

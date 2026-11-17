@@ -5,7 +5,7 @@ import { ticketService } from '../../services/ticketService';
 import { getTicketWaitingFor } from '../../utils/ticketFlow';
 import { emailService } from '../../services/emailService';
 import { useAuth } from '../../context/AuthContext';
-import { Clock, MessageSquare, Play, Video, User, Trash2, BellRing, Check, Filter, Building2, Eye, EyeOff, Timer, Search, X, ChevronLeft, ChevronRight, PackageCheck, Rocket, BellOff, CheckSquare } from 'lucide-react';
+import { Clock, MessageSquare, Play, Pause, Video, User, Trash2, BellRing, Check, Filter, Building2, Eye, EyeOff, Timer, Search, X, ChevronLeft, ChevronRight, PackageCheck, Rocket, BellOff, CheckSquare } from 'lucide-react';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
@@ -1484,6 +1484,32 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                       <span style={{ color: '#0284c7', display: 'flex', alignItems: 'center', gap: '2px' }} title="Video adjunto">
                                         <Video size={11} />
                                       </span>
+                                    )}
+                                    {ticket.status === 'en_revision' && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          ticketService.toggleInReviewPause(ticket.id, !ticket.inReviewPaused);
+                                        }}
+                                        title={ticket.inReviewPaused ? 'Reanudar reloj de horas' : 'Pausar reloj de horas'}
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '3px',
+                                          padding: '1px 6px',
+                                          borderRadius: '999px',
+                                          fontSize: '0.68rem',
+                                          fontWeight: 700,
+                                          border: ticket.inReviewPaused ? '1px solid #cbd5e1' : '1px solid #f59e0b',
+                                          backgroundColor: ticket.inReviewPaused ? '#f1f5f9' : '#fffbeb',
+                                          color: ticket.inReviewPaused ? '#475569' : '#b45309',
+                                          cursor: 'pointer'
+                                        }}
+                                      >
+                                        {ticket.inReviewPaused ? <Play size={10} /> : <Pause size={10} />}
+                                        <span>{ticket.inReviewPaused ? 'Pausado' : 'Activo'}</span>
+                                      </button>
                                     )}
                                     {ticket.commentCount ? (
                                       <span style={{ color: '#64748b', display: 'flex', alignItems: 'center', gap: '2px' }} title={`${ticket.commentCount} comentarios`}>

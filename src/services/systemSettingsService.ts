@@ -29,6 +29,10 @@ export const systemSettingsService = {
                 typeof data.copyPromptPrefix === 'string'
                   ? data.copyPromptPrefix
                   : DEFAULT_SYSTEM_SETTINGS.copyPromptPrefix,
+              hourlyRateEur:
+                typeof data.hourlyRateEur === 'number' && data.hourlyRateEur >= 0
+                  ? data.hourlyRateEur
+                  : DEFAULT_SYSTEM_SETTINGS.hourlyRateEur,
               updatedAt: data.updatedAt,
               updatedBy: data.updatedBy
             });
@@ -66,6 +70,10 @@ export const systemSettingsService = {
             typeof data.copyPromptPrefix === 'string'
               ? data.copyPromptPrefix
               : DEFAULT_SYSTEM_SETTINGS.copyPromptPrefix,
+          hourlyRateEur:
+            typeof data.hourlyRateEur === 'number' && data.hourlyRateEur >= 0
+              ? data.hourlyRateEur
+              : DEFAULT_SYSTEM_SETTINGS.hourlyRateEur,
           updatedAt: data.updatedAt,
           updatedBy: data.updatedBy
         };
@@ -102,7 +110,7 @@ export const systemSettingsService = {
    * Actualiza las opciones completas de configuración del sistema
    */
   async updateSettings(
-    updates: Partial<Pick<SystemSettings, 'videoMaxDurationSeconds' | 'copyPromptPrefix'>>,
+    updates: Partial<Pick<SystemSettings, 'videoMaxDurationSeconds' | 'copyPromptPrefix' | 'hourlyRateEur'>>,
     updatedByEmail?: string
   ): Promise<void> {
     const docRef = doc(db, SYSTEM_COLLECTION, SETTINGS_DOC_ID);
@@ -116,6 +124,9 @@ export const systemSettingsService = {
     }
     if (typeof updates.copyPromptPrefix === 'string') {
       dataToUpdate.copyPromptPrefix = updates.copyPromptPrefix;
+    }
+    if (typeof updates.hourlyRateEur === 'number' && Number.isFinite(updates.hourlyRateEur)) {
+      dataToUpdate.hourlyRateEur = Math.max(0, Math.round(updates.hourlyRateEur * 100) / 100);
     }
 
     await setDoc(docRef, dataToUpdate, { merge: true });

@@ -8,6 +8,7 @@ import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal'
 import { calculateTicketSla } from '../../utils/slaUtils';
 import { ClarificationModal } from './ClarificationModal';
 import { OwnershipHistoryModal } from './OwnershipHistoryModal';
+import { VideoTranscriptionModal } from './VideoTranscriptionModal';
 import { systemSettingsService } from '../../services/systemSettingsService';
 import { DEFAULT_COPY_PROMPT_PREFIX } from '../../types/systemConfig';
 import { TicketDetailHeader } from './sections/TicketDetailHeader';
@@ -41,6 +42,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const [silentStatusNotify, setSilentStatusNotify] = useState(false);
   const [isModalExpanded, setIsModalExpanded] = useState(false);
   const [isOwnershipHistoryOpen, setIsOwnershipHistoryOpen] = useState(false);
+  const [isVideoStudioOpen, setIsVideoStudioOpen] = useState(false);
 
   const backdropPointerRef = useRef({ startedOutside: false, endedOutside: false });
 
@@ -104,12 +106,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
         activeEl instanceof HTMLSelectElement ||
         (activeEl && (activeEl as HTMLElement).isContentEditable);
 
-      if (e.key === 'Escape' && activeImageIndex === null) {
+      if (e.key === 'Escape' && activeImageIndex === null && !isVideoStudioOpen) {
         onClose();
         return;
       }
 
-      if (isInput) return;
+      if (isInput || isVideoStudioOpen) return;
 
       if (e.key === 'ArrowLeft') {
         if (hasPrev) {
@@ -126,7 +128,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [ticket, activeImageIndex, onClose, hasPrev, hasNext, handlePrevTicket, handleNextTicket]);
+  }, [ticket, activeImageIndex, isVideoStudioOpen, onClose, hasPrev, hasNext, handlePrevTicket, handleNextTicket]);
 
   if (!ticket) return null;
 
@@ -219,12 +221,14 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 ticket={ticket}
                 imageAttachments={imageAttachments}
                 onOpenImage={(index) => setActiveImageIndex(index)}
+                onOpenVideoStudio={() => setIsVideoStudioOpen(true)}
               />
 
               {/* 3 & 4. Dictated Voice Audio & Description */}
               <TicketDescriptionSection
                 ticket={ticket}
                 copyPromptPrefix={copyPromptPrefix}
+                onOpenVideoStudio={() => setIsVideoStudioOpen(true)}
               />
 
               {/* Sub-tasks / Checklist & Author info */}
@@ -288,6 +292,15 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           rawTotalFormatted={currentSla.rawTotalFormatted}
           netDevFormatted={currentSla.netDevFormatted}
           clientWaitFormatted={currentSla.clientWaitFormatted}
+        />
+      )}
+      {/* Video + Transcription Split Studio Modal */}
+      {isVideoStudioOpen && ticket.videoUrl && (
+        <VideoTranscriptionModal
+          ticket={ticket}
+          isOpen={isVideoStudioOpen}
+          copyPromptPrefix={copyPromptPrefix}
+          onClose={() => setIsVideoStudioOpen(false)}
         />
       )}
     </>

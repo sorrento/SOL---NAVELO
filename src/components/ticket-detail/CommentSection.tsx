@@ -245,7 +245,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
       }
 
       const isStatusChanging = selectedStatus !== 'keep' && selectedStatus !== ticket.status;
-      const targetStatus = isStatusChanging ? (selectedStatus as TicketStatus) : undefined;
+      let targetStatus = isStatusChanging ? (selectedStatus as TicketStatus) : undefined;
 
       // Si es un cliente conocido (Iván, Julio, etc.), asegurar rol 'user'
       const isKnownUser = (currentUser.email || '').toLowerCase().trim() === 'bladerunner@npr.cl' ||
@@ -254,6 +254,16 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                           currentUser.name?.toLowerCase().includes('iván') ||
                           currentUser.name?.toLowerCase().includes('julio');
       const authorRole = isKnownUser ? 'user' : currentUser.role;
+
+      // Si un usuario comenta en un ticket en Needs Info o User Validation sin cambiar estado manualmente,
+      // mover automáticamente el ticket a Open ('abierto')
+      if (
+        authorRole === 'user' &&
+        !targetStatus &&
+        (ticket.status === 'requiere_info' || ticket.status === 'validar_usuario')
+      ) {
+        targetStatus = 'abierto';
+      }
 
       const newComment: TicketComment = {
         id: `cmt_${Date.now()}`,

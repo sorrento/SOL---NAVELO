@@ -16,6 +16,7 @@ export interface QuestionnaireAttachment {
 
 export interface QuestionAnswer {
   selectedOptionIndex?: number | 'custom' | null;
+  selectedOptionIndices?: number[];
   customText?: string;
   clarification?: string;
   attachments?: QuestionnaireAttachment[];
@@ -24,7 +25,8 @@ export interface QuestionAnswer {
 
 export interface QuestionnaireQuestion {
   id: string | number;
-  phase?: string; // Ej: "Fase 1: Arquitectura & Core"
+  module?: string; // Ej: "Arquitectura & Core"
+  phase?: string; // Compatibilidad con cuestionarios previos
   category: string;
   question: string;
   allowCustom?: boolean;
@@ -58,6 +60,7 @@ export interface QuestionnaireImportJson {
   description?: string;
   questions: Array<{
     id?: string | number;
+    module?: string;
     phase?: string;
     category?: string;
     question: string;

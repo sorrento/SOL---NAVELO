@@ -78,7 +78,7 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
             </div>
           )}
           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-            {hasStream 
+            {hasStream
               ? 'Tab linked. Open the floating mini-window over it to record at the exact moment.'
               : 'Step 1: Select the tab/screen where the issue occurs to link it.'}
           </p>
@@ -195,8 +195,18 @@ export const RecorderBox: React.FC<RecorderBoxProps> = ({
           </div>
 
           <video
+            ref={(el) => {
+              if (el && el.defaultPlaybackRate !== 1.5) {
+                el.defaultPlaybackRate = 1.5;
+                el.playbackRate = 1.5;
+              }
+            }}
             src={recordedResult.url}
             controls
+            onLoadedMetadata={(e) => {
+              e.currentTarget.defaultPlaybackRate = 1.5;
+              e.currentTarget.playbackRate = 1.5;
+            }}
             style={{
               width: '100%',
               maxHeight: '220px',

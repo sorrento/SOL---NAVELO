@@ -8,7 +8,8 @@ import {
   FileCode,
   Copy,
   Check,
-  Loader2
+  Loader2,
+  Columns2
 } from 'lucide-react';
 import { Ticket } from '../../../types/ticket';
 import { ticketService } from '../../../services/ticketService';
@@ -19,11 +20,13 @@ import { DEFAULT_COPY_PROMPT_PREFIX } from '../../../types/systemConfig';
 interface TicketDescriptionSectionProps {
   ticket: Ticket;
   copyPromptPrefix?: string;
+  onOpenVideoStudio?: () => void;
 }
 
 export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> = ({
   ticket,
-  copyPromptPrefix
+  copyPromptPrefix,
+  onOpenVideoStudio
 }) => {
   const { toast } = useToast();
 
@@ -123,6 +126,31 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {!isEditingDescription && (
               <>
+                {ticket.videoUrl && onOpenVideoStudio && (
+                  <button
+                    type="button"
+                    onClick={onOpenVideoStudio}
+                    title="Editar transcripción junto al vídeo"
+                    aria-label="Editar transcripción junto al vídeo"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      background: '#ffffff',
+                      color: '#0369a1',
+                      border: '1px solid #bae6fd',
+                      borderRadius: '6px',
+                      padding: '4px 7px',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <Columns2 size={13} />
+                    <span>Vídeo + Texto</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

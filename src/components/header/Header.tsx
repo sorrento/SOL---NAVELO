@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot, Eye, EyeOff, FileText, HelpCircle } from 'lucide-react';
+import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot, Eye, EyeOff, FileText, HelpCircle, Clock } from 'lucide-react';
 import { UserManagementModal } from '../admin/UserManagementModal';
 import { ProjectNotificationModal } from '../admin/ProjectNotificationModal';
 import { SystemSettingsModal } from '../admin/SystemSettingsModal';
@@ -19,8 +19,8 @@ import { isUserSystemAdmin } from '../../types/systemConfig';
 import { Ticket } from '../../types/ticket';
 
 interface HeaderProps {
-  activeView: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire';
-  onToggleView: (view: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire') => void;
+  activeView: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking';
+  onToggleView: (view: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking') => void;
   onOpenCreateTicket?: () => void;
   archivedTickets?: Ticket[];
   allTickets?: Ticket[];
@@ -235,6 +235,27 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <Layers size={16} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleView('time-tracking')}
+                        title="Control de Horas de Desarrollo (In Review)"
+                        aria-label="Control de Horas"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '0.45rem',
+                          border: 'none',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          backgroundColor: activeView === 'time-tracking' ? '#2563eb' : 'transparent',
+                          color: activeView === 'time-tracking' ? '#ffffff' : '#1d4ed8',
+                          boxShadow: activeView === 'time-tracking' ? '0 1px 3px rgba(37, 99, 235, 0.3)' : 'none'
+                        }}
+                      >
+                        <Clock size={16} />
                       </button>
                     </>
                   )}

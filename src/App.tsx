@@ -19,7 +19,9 @@ import { QuestionnaireMainView } from './components/questionnaire/QuestionnaireM
 import { ClientQuestionnaireView } from './components/questionnaire/ClientQuestionnaireView';
 import { TimeTrackingDashboard } from './components/time-tracking/TimeTrackingDashboard';
 import { Ticket } from './types/ticket';
+import { TimeSession } from './types/timeSession';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
+import { timeSessionService } from './services/timeSessionService';
 import { userService } from './services/userService';
 import { Sparkles, Inbox } from 'lucide-react';
 import { useToast } from './context/ToastContext';
@@ -28,6 +30,7 @@ export function App() {
   const { currentUser, isDev, isApproved, loading } = useAuth();
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [timeSessions, setTimeSessions] = useState<TimeSession[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking'>('kanban');
   const [isCreateTicketModalOpen, setIsCreateTicketModalOpen] = useState(false);
@@ -82,6 +85,15 @@ export function App() {
     });
     return () => unsub();
   }, [selectedTicket?.id, isDev]);
+
+  useEffect(() => {
+    if (!isDev) {
+      setTimeSessions([]);
+      return;
+    }
+    const unsub = timeSessionService.subscribeSessions(setTimeSessions);
+    return () => unsub();
+  }, [isDev]);
 
   const handleQuickSaveFromPip = async () => {
     if (!recorder.recordedResult?.blob) return;
@@ -223,6 +235,7 @@ export function App() {
         archivedTickets={archivedTickets}
         allTickets={tickets}
         onSelectTicket={(t) => setSelectedTicket(t)}
+        timeSessions={timeSessions}
       />
 
       {/* Main Content */}
@@ -230,6 +243,7 @@ export function App() {
         {activeDevView === 'time-tracking' && isDev ? (
           <TimeTrackingDashboard
             tickets={tickets}
+            timeSessions={timeSessions}
             onSelectTicket={(t) => setSelectedTicket(t)}
           />
         ) : activeDevView === 'questionnaire' && isDev ? (

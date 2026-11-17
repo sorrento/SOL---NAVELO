@@ -17,6 +17,8 @@ import { isUserAuthorizedForPeerBalance } from '../../types/peerBalance';
 import { isUserAuthorizedForProjectNotifications } from '../../types/projectNotification';
 import { isUserSystemAdmin } from '../../types/systemConfig';
 import { Ticket } from '../../types/ticket';
+import { TimeSession } from '../../types/timeSession';
+import { HeaderTimerWidget } from '../time-tracking/HeaderTimerWidget';
 
 interface HeaderProps {
   activeView: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking';
@@ -25,6 +27,7 @@ interface HeaderProps {
   archivedTickets?: Ticket[];
   allTickets?: Ticket[];
   onSelectTicket?: (ticket: Ticket) => void;
+  timeSessions?: TimeSession[];
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -33,7 +36,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCreateTicket,
   archivedTickets = [],
   allTickets = [],
-  onSelectTicket
+  onSelectTicket,
+  timeSessions = []
 }) => {
   const {
     currentUser,
@@ -330,6 +334,9 @@ export const Header: React.FC<HeaderProps> = ({
                   )}
                 </div>
               )}
+
+              {/* Timer Start/Stop para Proyectos Externos (Dev) */}
+              {isDev && <HeaderTimerWidget timeSessions={timeSessions} />}
 
               {/* New Ticket Button for Dev */}
               {isDev && onOpenCreateTicket && (

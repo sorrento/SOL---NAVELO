@@ -2,14 +2,20 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 async function testMcpClient() {
+  const apiKey = process.env.TICKETATOR_API_KEY;
+  if (!apiKey) {
+    console.error('❌ Falta la variable de entorno TICKETATOR_API_KEY.');
+    process.exit(1);
+  }
+
   console.log('🤖 Conectando al servidor MCP de Ticketator vía stdio...');
 
   const transport = new StdioClientTransport({
     command: 'node',
     args: ['c:/Users/milen/Desktop/git26/SOL - TICKETATOR/mcp-server/dist/index.js'],
     env: {
-      TICKETATOR_API_URL: 'http://localhost:4000/api/v1',
-      TICKETATOR_API_KEY: 'tk_milenkoa_d3f3afc5489da1968cc7f609ed24b81847e389c7e7c9cddd',
+      TICKETATOR_API_URL: process.env.TICKETATOR_API_URL || 'http://localhost:4000/api/v1',
+      TICKETATOR_API_KEY: apiKey,
       PATH: process.env.PATH || ''
     }
   });

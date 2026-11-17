@@ -1,4 +1,5 @@
 import { InReviewSegment, Ticket, TicketComment } from '../types/ticket';
+import { TimeSession } from '../types/timeSession';
 
 export const MAX_HISTORICAL_SEGMENT_MS = 3 * 60 * 60 * 1000; // 3 horas
 export const MAX_DAILY_NORMALIZED_MS = 10 * 60 * 60 * 1000; // 10 horas máx. por día
@@ -59,6 +60,43 @@ export function getTicketInReviewIntervals(
   }
 
   return [];
+}
+
+/**
+ * Resuelve el intervalo de una sesión de tiempo externa (timer o manual).
+ * Los timers abiertos se limitan a MAX_HISTORICAL_SEGMENT_MS (3h) para evitar desbordes si se olvidan abiertos.
+ */
+export function getTimeSessionIntervals(
+  session: TimeSession,
+  nowMs: number = Date.now()
+): ResolvedTimeInterval[] {
+  const startMs = parseMs(session.startedAt);
+  if (startMs === undefined) return [];
+
+  if (session.endedAt) {
+    const endMs = parseMs(session.endedAt);
+    if (endMs !== undefined && endMs > startMs) {
+      return [{ startMs, endMs, isOpen: false }];
+    }
+    return [];
+  }
+
+  const endMs = Math.min(Math.max(startMs, nowMs), startMs + MAX_HISTORICAL_SEGMENT_MS);
+  if (endMs > startMs) {
+    return [{ startMs, endMs, isOpen: true, capped: nowMs - startMs > MAX_HISTORICAL_SEGMENT_MS }];
+  }
+  return [];
+}
+
+/**
+ * Formatea milisegundos como reloj HH:MM:SS para contadores en vivo.
+ */
+export function formatElapsedClock(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 /**

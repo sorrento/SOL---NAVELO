@@ -11,7 +11,6 @@ import {
   User,
   Tag
 } from 'lucide-react';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { Ticket, TicketChecklistItem } from '../../../types/ticket';
 import { ticketService } from '../../../services/ticketService';
 import { useConfirm } from '../../../context/ConfirmContext';
@@ -125,33 +124,21 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
     try {
       let taskStrings: string[] = [];
 
-      // 1. Intentar con Gemini
-      const apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
-      if (apiKey) {
-        try {
-          const genAI = new GoogleGenerativeAI(apiKey);
-          const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
-
-          const prompt = `Eres un Lead Software Developer y gestor técnico. A partir de la siguiente descripción de una petición de software, extrae un listado de tareas técnicas claras, concretas y procesables para un checklist de desarrollo.
-Reglas:
-- Cada tarea debe comenzar con un verbo en infinitivo o un objetivo claro (ej: "Implementar campo editable...", "Renombrar sección...", "Ampliar vista de haberes...").
-- Mantén cada tarea concisa (máximo 12-15 palabras).
-- No inventes requerimientos que no estén en el texto.
-- Devuelve ÚNICAMENTE un array JSON válido de strings con las tareas (por ejemplo: ["Tarea 1", "Tarea 2"]).
-
-DESCRIPCIÓN DE LA PETICIÓN:
-${textContent}`;
-
-          const res = await model.generateContent(prompt);
-          const responseText = res.response.text() || '';
-          const cleanedJson = responseText.replace(/```json/gi, '').replace(/```/gi, '').trim();
-          const parsed = JSON.parse(cleanedJson);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            taskStrings = parsed.map((item: unknown) => String(item).trim()).filter(Boolean);
+      // 1. Intentar con Cloud Function (Gemini en backend)
+      try {
+        const response = await fetch('https://us-central1-artbpo.cloudfunctions.net/ticketator_generateChecklistHttp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ description: textContent })
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (Array.isArray(data?.tasks) && data.tasks.length > 0) {
+            taskStrings = data.tasks.map((item: unknown) => String(item).trim()).filter(Boolean);
           }
-        } catch (geminiErr) {
-          console.warn('Fallo generación con Gemini, usando extracción heurística:', geminiErr);
         }
+      } catch (geminiErr) {
+        console.warn('Fallo generación con Gemini, usando extracción heurística:', geminiErr);
       }
 
       // 2. Fallback heurístico si no hay API key o si falló la IA

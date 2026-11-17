@@ -13,12 +13,19 @@ import {
   Play,
   Building2,
   Layers,
-  User as UserIcon
+  User as UserIcon,
+  Plus,
+  Square,
+  Pencil,
+  Trash2,
+  Timer
 } from 'lucide-react';
 import { Ticket } from '../../types/ticket';
+import { TimeSession } from '../../types/timeSession';
 import { DEFAULT_SYSTEM_SETTINGS, SystemSettings } from '../../types/systemConfig';
 import { systemSettingsService } from '../../services/systemSettingsService';
 import { ticketService } from '../../services/ticketService';
+import { timeSessionService } from '../../services/timeSessionService';
 import { normalizeCompanyName } from '../../utils/companyUtils';
 import {
   buildDailyHeatmapMap,
@@ -26,8 +33,10 @@ import {
   clipInterval,
   computeDailyNormalizationMap,
   distributeDisjointAcrossSeries,
+  formatElapsedClock,
   formatMetricValue,
   getTicketInReviewIntervals,
+  getTimeSessionIntervals,
   mergeOverlappingIntervals,
   ResolvedTimeInterval,
   splitIntervalIntoBuckets,
@@ -35,10 +44,13 @@ import {
   toLocalDateKey,
   toLocalWeekKey
 } from '../../utils/inReviewTimeUtils';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { TimeSessionModal } from './TimeSessionModal';
 
 interface TimeTrackingDashboardProps {
   tickets: Ticket[];
+  timeSessions?: TimeSession[];
   onSelectTicket?: (ticket: Ticket) => void;
 }
 
@@ -76,8 +88,10 @@ function formatBucketLabel(key: string, granularity: TimeGranularity): string {
 
 export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
   tickets,
+  timeSessions = [],
   onSelectTicket
 }) => {
+  const { currentUser } = useAuth();
   const { toast } = useToast();
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   const [unit, setUnit] = useState<'hours' | 'eur'>('hours');
@@ -92,17 +106,25 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
   const [expandedSubSections, setExpandedSubSections] = useState<Record<string, boolean>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [backfilling, setBackfilling] = useState(false);
+  const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState<TimeSession | null>(null);
 
   useEffect(() => {
     const unsub = systemSettingsService.subscribeSettings(setSettings);
     return () => unsub();
   }, []);
 
-  // Actualizar reloj "hasta ahora" cada minuto para tickets activos en revisión
+  const hasActiveExternalTimers = useMemo(
+    () => timeSessions.some((s) => !s.endedAt),
+    [timeSessions]
+  );
+
+  // Actualizar reloj "hasta ahora" cada segundo si hay timers externos activos, o cada minuto para tickets en revisión
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    const intervalMs = hasActiveExternalTimers ? 1000 : 60_000;
+    const timer = setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => clearInterval(timer);
-  }, []);
+  }, [hasActiveExternalTimers]);
 
   const hourlyRateEur = settings.hourlyRateEur ?? 50;
 
@@ -111,15 +133,19 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
     [tickets]
   );
 
-  // Listas de filtros
+  // Listas de filtros (tickets + sesiones externas)
   const projectOptions = useMemo(() => {
     const set = new Set<string>();
     tickets.forEach((t) => {
       const name = normalizeCompanyName(t.companyName) || 'Sin proyecto';
       set.add(name);
     });
+    timeSessions.forEach((s) => {
+      const name = normalizeCompanyName(s.projectName) || s.projectName.trim() || 'Sin proyecto';
+      set.add(name);
+    });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [tickets]);
+  }, [tickets, timeSessions]);
 
   const subSectionOptions = useMemo(() => {
     const set = new Set<string>();
@@ -128,16 +154,24 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
       if (selectedProject !== 'ALL' && proj !== selectedProject) return;
       set.add(t.subSection?.trim() || 'Sin subsección');
     });
+    timeSessions.forEach((s) => {
+      const proj = normalizeCompanyName(s.projectName) || s.projectName.trim() || 'Sin proyecto';
+      if (selectedProject !== 'ALL' && proj !== selectedProject) return;
+      set.add(s.subSection?.trim() || 'Ticketing externo');
+    });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [tickets, selectedProject]);
+  }, [tickets, timeSessions, selectedProject]);
 
   const devOptions = useMemo(() => {
     const set = new Set<string>();
     tickets.forEach((t) => {
       if (t.assignedDevName?.trim()) set.add(t.assignedDevName.trim());
     });
+    timeSessions.forEach((s) => {
+      if (s.devName?.trim()) set.add(s.devName.trim());
+    });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [tickets]);
+  }, [tickets, timeSessions]);
 
   useEffect(() => {
     if (selectedSubSection !== 'ALL' && !subSectionOptions.includes(selectedSubSection)) {
@@ -169,10 +203,13 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
     return { rangeStartMs: 0, rangeEndMs: end };
   }, [periodPreset, customStart, customEnd, nowMs]);
 
-  // Tickets filtrados + sus intervalos recortados al rango
+  // Entradas unificadas (tickets + sesiones externas) con sus intervalos recortados al rango
   const ticketEntries = useMemo(() => {
     const entries: Array<{
-      ticket: Ticket;
+      kind: 'ticket' | 'session';
+      id: string;
+      ticket?: Ticket;
+      session?: TimeSession;
       project: string;
       subSection: string;
       intervals: ResolvedTimeInterval[];
@@ -200,12 +237,37 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
       }
 
       if (totalMs > 0 || (ticket.status === 'en_revision' && periodPreset !== 'custom')) {
-        entries.push({ ticket, project, subSection, intervals: clipped, totalMs });
+        entries.push({ kind: 'ticket', id: ticket.id, ticket, project, subSection, intervals: clipped, totalMs });
+      }
+    }
+
+    for (const session of timeSessions) {
+      const project = normalizeCompanyName(session.projectName) || session.projectName.trim() || 'Sin proyecto';
+      const subSection = session.subSection?.trim() || 'Ticketing externo';
+      const devName = session.devName?.trim() || '';
+
+      if (selectedProject !== 'ALL' && project !== selectedProject) continue;
+      if (selectedSubSection !== 'ALL' && subSection !== selectedSubSection) continue;
+      if (selectedDev !== 'ALL' && devName !== selectedDev) continue;
+
+      const rawIntervals = getTimeSessionIntervals(session, nowMs);
+      const clipped: ResolvedTimeInterval[] = [];
+      let totalMs = 0;
+      for (const iv of rawIntervals) {
+        const c = clipInterval(iv, rangeStartMs, rangeEndMs);
+        if (c) {
+          clipped.push(c);
+          totalMs += c.endMs - c.startMs;
+        }
+      }
+
+      if (totalMs > 0 || (!session.endedAt && periodPreset !== 'custom')) {
+        entries.push({ kind: 'session', id: session.id, session, project, subSection, intervals: clipped, totalMs });
       }
     }
 
     return entries;
-  }, [tickets, selectedProject, selectedSubSection, selectedDev, rangeStartMs, rangeEndMs, nowMs, periodPreset]);
+  }, [tickets, timeSessions, selectedProject, selectedSubSection, selectedDev, rangeStartMs, rangeEndMs, nowMs, periodPreset]);
 
   const allFilteredIntervals = useMemo(
     () => mergeOverlappingIntervals(ticketEntries.flatMap((e) => e.intervals)),
@@ -239,13 +301,26 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
   }, [dailyNormMap]);
 
   const activeInReviewCount = useMemo(
-    () => ticketEntries.filter((e) => e.ticket.status === 'en_revision' && !e.ticket.inReviewPaused).length,
+    () =>
+      ticketEntries.filter(
+        (e) =>
+          (e.kind === 'ticket' && e.ticket?.status === 'en_revision' && !e.ticket?.inReviewPaused) ||
+          (e.kind === 'session' && !e.session?.endedAt)
+      ).length,
     [ticketEntries]
   );
 
   const pausedInReviewCount = useMemo(
-    () => ticketEntries.filter((e) => e.ticket.status === 'en_revision' && e.ticket.inReviewPaused).length,
+    () =>
+      ticketEntries.filter(
+        (e) => e.kind === 'ticket' && e.ticket?.status === 'en_revision' && e.ticket?.inReviewPaused
+      ).length,
     [ticketEntries]
+  );
+
+  const activeExternalTimers = useMemo(
+    () => timeSessions.filter((s) => !s.endedAt),
+    [timeSessions]
   );
 
   // Acumulado por Proyecto -> Subsección -> Tickets
@@ -463,8 +538,32 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
           </p>
         </div>
 
-        {/* Selector Horas vs Euros + Recalcular */}
+        {/* Selector Horas vs Euros + Recalcular + Añadir Manual */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingSession(null);
+              setIsSessionModalOpen(true);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '0.42rem 0.78rem',
+              borderRadius: '8px',
+              border: '1px solid #bfdbfe',
+              backgroundColor: '#eff6ff',
+              color: '#1d4ed8',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            <Plus size={14} />
+            <span>Añadir horas manuales</span>
+          </button>
+
           <button
             type="button"
             disabled={backfilling}
@@ -534,6 +633,73 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {activeExternalTimers.length > 0 && (
+        <div
+          style={{
+            backgroundColor: '#f0fdf4',
+            border: '1px solid #bbf7d0',
+            borderRadius: '10px',
+            padding: '0.75rem 1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.8rem', fontWeight: 800, color: '#166534' }}>
+            <Timer size={16} />
+            <span>Timers externos activos ({activeExternalTimers.length})</span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            {activeExternalTimers.map((s) => {
+              const elapsed = Math.max(0, nowMs - new Date(s.startedAt).getTime());
+              return (
+                <div
+                  key={s.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    padding: '0.4rem 0.65rem',
+                    borderRadius: '8px',
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #86efac',
+                    fontSize: '0.78rem'
+                  }}
+                >
+                  <span style={{ fontWeight: 800, color: '#0f172a' }}>{s.projectName}</span>
+                  {s.note && <span style={{ color: '#475569' }}>· {s.note}</span>}
+                  <span style={{ fontWeight: 700, color: '#64748b', fontSize: '0.72rem' }}>({s.devName})</span>
+                  <span style={{ fontWeight: 800, color: '#166534', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatElapsedClock(elapsed)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => timeSessionService.stopTimer(s.id)}
+                    title="Parar timer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '2px 7px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      backgroundColor: '#dc2626',
+                      color: '#ffffff',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Square size={9} fill="#ffffff" />
+                    <span>Stop</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {unconsolidatedCount > 0 && (
         <div
@@ -928,7 +1094,7 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                 {isSubOpen ? <ChevronDown size={14} color="#64748b" /> : <ChevronRight size={14} color="#64748b" />}
                                 <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155' }}>{sub.subSection}</span>
-                                <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>({sub.items.length} tickets)</span>
+                                <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>({sub.items.length} entradas)</span>
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                                 <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{subPct}% del proyecto</span>
@@ -940,27 +1106,81 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
 
                             {isSubOpen && (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.25rem', paddingLeft: '1.1rem' }}>
-                                {sub.items.map((item) => (
-                                  <div
-                                    key={item.ticket.id}
-                                    onClick={() => onSelectTicket?.(item.ticket)}
-                                    style={{
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'space-between',
-                                      gap: '0.5rem',
-                                      padding: '0.35rem 0.55rem',
-                                      borderRadius: '6px',
-                                      backgroundColor: '#f8fafc',
-                                      cursor: onSelectTicket ? 'pointer' : 'default',
-                                      fontSize: '0.78rem'
-                                    }}
-                                  >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
-                                      <span style={{ color: '#0f172a', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                        {item.ticket.title}
-                                      </span>
-                                      {item.ticket.status === 'en_revision' && (
+                                {sub.items.map((item) => {
+                                  if (item.kind === 'ticket' && item.ticket) {
+                                    const tk = item.ticket;
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        onClick={() => onSelectTicket?.(tk)}
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: '0.5rem',
+                                          padding: '0.35rem 0.55rem',
+                                          borderRadius: '6px',
+                                          backgroundColor: '#f8fafc',
+                                          cursor: onSelectTicket ? 'pointer' : 'default',
+                                          fontSize: '0.78rem'
+                                        }}
+                                      >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                                          <span style={{ color: '#0f172a', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            {tk.title}
+                                          </span>
+                                          {tk.status === 'en_revision' && (
+                                            <span
+                                              style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '3px',
+                                                fontSize: '0.65rem',
+                                                fontWeight: 700,
+                                                padding: '1px 5px',
+                                                borderRadius: '999px',
+                                                backgroundColor: tk.inReviewPaused ? '#f1f5f9' : '#fffbeb',
+                                                color: tk.inReviewPaused ? '#64748b' : '#b45309'
+                                              }}
+                                            >
+                                              {tk.inReviewPaused ? <Pause size={9} /> : <Play size={9} />}
+                                              {tk.inReviewPaused ? 'Pausado' : 'Activo'}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <span style={{ fontWeight: 700, color: '#334155', flexShrink: 0 }}>
+                                          {formatMetricValue(item.totalMs, unit, hourlyRateEur)}
+                                        </span>
+                                      </div>
+                                    );
+                                  }
+
+                                  const ses = item.session;
+                                  if (!ses) return null;
+                                  const isRunning = !ses.endedAt;
+                                  const startLabel = new Date(ses.startedAt).toLocaleString('es-ES', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  });
+
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '0.5rem',
+                                        padding: '0.35rem 0.55rem',
+                                        borderRadius: '6px',
+                                        backgroundColor: isRunning ? '#f0fdf4' : '#f8fafc',
+                                        border: isRunning ? '1px solid #bbf7d0' : '1px solid transparent',
+                                        fontSize: '0.78rem'
+                                      }}
+                                    >
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
                                         <span
                                           style={{
                                             display: 'inline-flex',
@@ -968,22 +1188,108 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
                                             gap: '3px',
                                             fontSize: '0.65rem',
                                             fontWeight: 700,
-                                            padding: '1px 5px',
+                                            padding: '1px 6px',
                                             borderRadius: '999px',
-                                            backgroundColor: item.ticket.inReviewPaused ? '#f1f5f9' : '#fffbeb',
-                                            color: item.ticket.inReviewPaused ? '#64748b' : '#b45309'
+                                            backgroundColor: ses.source === 'manual' ? '#e0e7ff' : '#dbeafe',
+                                            color: ses.source === 'manual' ? '#4338ca' : '#1d4ed8',
+                                            flexShrink: 0
                                           }}
                                         >
-                                          {item.ticket.inReviewPaused ? <Pause size={9} /> : <Play size={9} />}
-                                          {item.ticket.inReviewPaused ? 'Pausado' : 'Activo'}
+                                          <Timer size={9} />
+                                          {ses.source === 'manual' ? 'Manual' : 'Timer'}
                                         </span>
-                                      )}
+                                        <span style={{ color: '#0f172a', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                          {ses.note || 'Sesión externa'}
+                                        </span>
+                                        <span style={{ color: '#64748b', fontSize: '0.7rem', flexShrink: 0 }}>
+                                          {startLabel} · {ses.devName}
+                                        </span>
+                                        {isRunning && (
+                                          <span
+                                            style={{
+                                              fontSize: '0.65rem',
+                                              fontWeight: 700,
+                                              padding: '1px 5px',
+                                              borderRadius: '999px',
+                                              backgroundColor: '#dcfce7',
+                                              color: '#166534'
+                                            }}
+                                          >
+                                            En marcha
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                                        {isRunning && (
+                                          <button
+                                            type="button"
+                                            onClick={() => timeSessionService.stopTimer(ses.id)}
+                                            title="Detener timer"
+                                            style={{
+                                              display: 'inline-flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'center',
+                                              width: '20px',
+                                              height: '20px',
+                                              borderRadius: '5px',
+                                              border: 'none',
+                                              backgroundColor: '#dc2626',
+                                              color: '#ffffff',
+                                              cursor: 'pointer'
+                                            }}
+                                          >
+                                            <Square size={9} fill="#ffffff" />
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingSession(ses);
+                                            setIsSessionModalOpen(true);
+                                          }}
+                                          title="Editar sesión"
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            width: '22px',
+                                            height: '22px',
+                                            borderRadius: '5px',
+                                            border: '1px solid #e2e8f0',
+                                            backgroundColor: '#ffffff',
+                                            color: '#475569',
+                                            cursor: 'pointer'
+                                          }}
+                                        >
+                                          <Pencil size={11} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => timeSessionService.deleteSession(ses.id)}
+                                          title="Eliminar sesión"
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            width: '22px',
+                                            height: '22px',
+                                            borderRadius: '5px',
+                                            border: '1px solid #e2e8f0',
+                                            backgroundColor: '#ffffff',
+                                            color: '#dc2626',
+                                            cursor: 'pointer'
+                                          }}
+                                        >
+                                          <Trash2 size={11} />
+                                        </button>
+                                        <span style={{ fontWeight: 700, color: '#334155', minWidth: '54px', textAlign: 'right' }}>
+                                          {formatMetricValue(item.totalMs, unit, hourlyRateEur)}
+                                        </span>
+                                      </div>
                                     </div>
-                                    <span style={{ fontWeight: 700, color: '#334155', flexShrink: 0 }}>
-                                      {formatMetricValue(item.totalMs, unit, hourlyRateEur)}
-                                    </span>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
@@ -1116,6 +1422,30 @@ export const TimeTrackingDashboard: React.FC<TimeTrackingDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      <TimeSessionModal
+        isOpen={isSessionModalOpen}
+        onClose={() => {
+          setIsSessionModalOpen(false);
+          setEditingSession(null);
+        }}
+        editingSession={editingSession}
+        defaultProject={selectedProject}
+        onSaveManual={async (data) => {
+          if (!currentUser) return;
+          await timeSessionService.addManualSession({
+            ...data,
+            devId: currentUser.id,
+            devName: currentUser.name,
+            devEmail: currentUser.email
+          });
+          toast.success(`Sesión manual añadida en ${data.projectName}`);
+        }}
+        onUpdateSession={async (sessionId, patch) => {
+          await timeSessionService.updateSession(sessionId, patch);
+          toast.success('Sesión actualizada');
+        }}
+      />
     </div>
   );
 };

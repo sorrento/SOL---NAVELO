@@ -1,5 +1,4 @@
 import { db, storage } from '../config/firebase';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { 
   collection, 
   doc, 
@@ -39,84 +38,9 @@ export const releaseReportService = {
     otherChanges: string[];
     markdownFull: string;
   }> {
-    const isSpanish = (params.language || 'es').toLowerCase().startsWith('es');
-    const targetLangName = isSpanish ? 'español' : 'inglés';
-
-    // 1. Intentar llamadas directas a Gemini desde el frontend con la API Key configurada
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
-    if (apiKey) {
-      try {
-        const genAI = new GoogleGenerativeAI(apiKey);
-        // Usar modelo flash-lite eficiente y rápido
-        const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
-
-        const ticketsContent = params.tickets.map(t => 
-          `ID: ${t.id} | Tipo: ${t.category || 'ticket'} | Versión: ${t.deployVersion || 'N/A'}\nTítulo: ${t.title}\nContenido / Descripción completa del problema y solución:\n${t.description || 'Sin descripción adicional'}`
-        ).join('\n---\n');
-
-        const prompt = `Eres un Release Manager y Technical Writer senior.
-Debes redactar el documento oficial de Notas de Despliegue (Release Notes) para el proyecto "${params.projectName}", cubriendo el rango de versiones desde "${params.fromVersion}" hasta "${params.toVersion}".
-
-REGLAS ESTRICTAS DE IDIOMA:
-- TODO el contenido DEBE estar redactado 100% en ${targetLangName.toUpperCase()}.
-- Traduce cualquier término o título en inglés de forma natural y elegante al ${targetLangName}.
-
-REGLAS DE ESTRUCTURA Y CONCISIÓN (MUY IMPORTANTE):
-1. "summary" (Resumen Ejecutivo):
-   - NO te enrolles. Debe ser CONCISO, directo al grano y de máximo 1 o 2 párrafos breves.
-   - Usa negritas (**término clave**) en las palabras o áreas más importantes para guiar la lectura rápida (ej: **módulo de facturación**, **estabilidad operativa**, **tarifas 2026**).
-   - Resume el impacto y valor sin frases de relleno.
-
-2. "improvements" (Mejoras y Nuevas Funcionalidades):
-   - Cada ítem debe comenzar con el nombre de la mejora en negrita: "**Nombre de la mejora**: breve explicación de qué se agregó o mejoró (Ref. #ID)".
-   - Resalta palabras clave con negritas si ayuda a la claridad.
-
-3. "bugFixes" (Bugs y Correcciones):
-   - Cada ítem debe comenzar con el error corregido en negrita: "**Error o módulo corregido**: explicación concreta de qué fallaba y cómo quedó solucionado (Ref. #ID)".
-   - Resalta palabras clave con negritas si ayuda a la claridad.
-
-4. "otherChanges":
-   - Ajustes técnicos o menores en el mismo formato con negrita al inicio (o array vacío si no hay).
-
-INFORMACIÓN COMPLETA DE LOS TICKETS A ANALIZAR:
-${ticketsContent}
-
-FORMATO DE SALIDA (JSON ESTRICTO):
-{
-  "summary": "Resumen conciso con **negritas** estratégicas...",
-  "improvements": [
-    "**Título mejora**: Explicación concisa y directa. (Ref. #ID)"
-  ],
-  "bugFixes": [
-    "**Título corrección**: Explicación concisa del fix. (Ref. #ID)"
-  ],
-  "otherChanges": [],
-  "markdownFull": "Markdown completo en ${targetLangName}"
-}
-Devuelve EXCLUSIVAMENTE el JSON, sin comillas triples ni texto previo/posterior.`;
-
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const text = response.text() || '';
-        const cleanedJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
-        const parsed = JSON.parse(cleanedJson);
-
-        return {
-          summary: parsed.summary || '',
-          improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
-          bugFixes: Array.isArray(parsed.bugFixes) ? parsed.bugFixes : [],
-          otherChanges: Array.isArray(parsed.otherChanges) ? parsed.otherChanges : [],
-          markdownFull: parsed.markdownFull || ''
-        };
-      } catch (geminiErr) {
-        console.warn('⚠️ Intento directo con Gemini falló, intentando endpoints HTTP:', geminiErr);
-      }
-    }
-
-    // 2. Intentar llamar a endpoints HTTP / Cloud Functions
+    // 1. Llamar a Cloud Function (Gemini en backend)
     const endpoints = [
-      'https://us-central1-artbpo.cloudfunctions.net/ticketator_generateReleaseNotesHttp',
-      'https://ticketator-api-zlkwvwa5la-uc.a.run.app/api/v1/generate-release-notes'
+      'https://us-central1-artbpo.cloudfunctions.net/ticketator_generateReleaseNotesHttp'
     ];
 
     for (const endpoint of endpoints) {

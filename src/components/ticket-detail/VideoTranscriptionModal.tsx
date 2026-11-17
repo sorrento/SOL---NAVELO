@@ -414,7 +414,7 @@ export const VideoTranscriptionModal: React.FC<VideoTranscriptionModalProps> = (
             flex: 1,
             minHeight: 0,
             display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)',
+            gridTemplateColumns: 'minmax(0, 3.2fr) minmax(300px, 1fr)',
             gap: '0'
           }}
         >

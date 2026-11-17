@@ -263,4 +263,50 @@ Return ONLY the raw JSON without markdown code blocks.`;
   };
 }
 
+/**
+ * Genera una lista de tareas técnicas (checklist) a partir de la descripción de un ticket
+ */
+export async function generateChecklistWithGemini(description: string): Promise<string[]> {
+  if (!apiKey) {
+    console.warn('⚠️ GEMINI_API_KEY not set for checklist generation.');
+    return [];
+  }
+
+  const modelCandidates = [
+    configuredModel,
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite'
+  ].filter((val, idx, arr) => arr.indexOf(val) === idx);
+
+  const prompt = `Eres un Lead Software Developer y gestor técnico. A partir de la siguiente descripción de una petición de software, extrae un listado de tareas técnicas claras, concretas y procesables para un checklist de desarrollo.
+Reglas:
+- Cada tarea debe comenzar con un verbo en infinitivo o un objetivo claro (ej: "Implementar campo editable...", "Renombrar sección...", "Ampliar vista de haberes...").
+- Mantén cada tarea concisa (máximo 12-15 palabras).
+- No inventes requerimientos que no estén en el texto.
+- Devuelve ÚNICAMENTE un array JSON válido de strings con las tareas (por ejemplo: ["Tarea 1", "Tarea 2"]).
+
+DESCRIPCIÓN DE LA PETICIÓN:
+${description}`;
+
+  const genAI = new GoogleGenerativeAI(apiKey);
+
+  for (const modelName of modelCandidates) {
+    try {
+      const model = genAI.getGenerativeModel({ model: modelName });
+      const res = await model.generateContent(prompt);
+      const responseText = res.response.text() || '';
+      const cleanedJson = responseText.replace(/```json/gi, '').replace(/```/gi, '').trim();
+      const parsed = JSON.parse(cleanedJson);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((item: unknown) => String(item).trim()).filter(Boolean);
+      }
+    } catch (err: any) {
+      console.warn(`⚠️ [Checklist] Failed with ${modelName}:`, err?.message || err);
+    }
+  }
+
+  return [];
+}
+
 

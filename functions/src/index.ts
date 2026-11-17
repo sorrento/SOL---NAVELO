@@ -4,7 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'crypto';
 import * as Busboy from 'busboy';
 import { sendEmailNotification } from './resend_service';
-import { processTicketWithGemini, generateReleaseNotesWithGemini } from './gemini_service';
+import { processTicketWithGemini, generateReleaseNotesWithGemini, generateChecklistWithGemini } from './gemini_service';
 
 const app = admin.initializeApp();
 // Database connection to 'ticketator' Firestore database
@@ -325,6 +325,32 @@ export const ticketator_generateReleaseNotesHttp = functions.https.onRequest(asy
     res.status(200).json({ success: true, ...result });
   } catch (error: any) {
     console.error('Error generating release notes via HTTP:', error);
+    res.status(500).json({ error: error?.message || 'Internal error' });
+  }
+});
+
+// Endpoint para generar checklist técnico con IA
+export const ticketator_generateChecklistHttp = functions.https.onRequest(async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    res.status(204).send('');
+    return;
+  }
+
+  try {
+    const { description } = req.body || {};
+    if (!description || typeof description !== 'string' || !description.trim()) {
+      res.status(400).json({ error: 'description is required' });
+      return;
+    }
+
+    const tasks = await generateChecklistWithGemini(description.trim());
+    res.status(200).json({ success: true, tasks });
+  } catch (error: any) {
+    console.error('Error generating checklist via HTTP:', error);
     res.status(500).json({ error: error?.message || 'Internal error' });
   }
 });

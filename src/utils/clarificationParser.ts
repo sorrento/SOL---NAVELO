@@ -10,6 +10,49 @@ const NUMBERED_ITEM_REGEX = /^\s*\d+[.)]\s+(.*)$/;
 const BULLET_ITEM_REGEX = /^[-*•]\s+(.*)$/;
 const HR_REGEX = /^\s*(?:---+|___+|\*\*\*+)\s*$/;
 const LOCAL_FILE_LINK_REGEX = /\[([^\]]+)\]\(file:\/\/\/[^)]+\)/g;
+const AGENT_TOOL_LOG_LINE_REGEX =
+  /^(?:Ran|Analyzed|Viewed|Listed|Searched|Found|Read|Edited|Updated|Created|Deleted|Checked|Canceled|Cancelled|Killed(?:\s+task)?|Thought\s+for)\s+\S+/;
+
+function stripLeadingAgentToolLogs(text: string): string {
+  const lines = text.split('\n');
+  const firstHeadingIdx = lines.findIndex((line) => /^#{1,6}\s+/.test(line.trim()));
+
+  // Si hay un encabezado Markdown (# ...) y antes de él hay líneas de log de herramientas,
+  // descartar todo el bloque previo al primer encabezado.
+  if (firstHeadingIdx > 0) {
+    const preHeadingNonEmpty = lines.slice(0, firstHeadingIdx).filter((l) => l.trim().length > 0);
+    const toolLogCount = preHeadingNonEmpty.filter((l) => AGENT_TOOL_LOG_LINE_REGEX.test(l.trim())).length;
+    const allPreHeadingAreLogs = preHeadingNonEmpty.length > 0 && toolLogCount === preHeadingNonEmpty.length;
+
+    if (toolLogCount >= 2 || allPreHeadingAreLogs) {
+      return lines.slice(firstHeadingIdx).join('\n').trim();
+    }
+  }
+
+  // Fallback sin encabezado: eliminar bloque contiguo de logs al inicio si hay al menos 2 líneas
+  let i = 0;
+  let matchedToolLines = 0;
+
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (trimmed === '') {
+      i++;
+      continue;
+    }
+    if (AGENT_TOOL_LOG_LINE_REGEX.test(trimmed)) {
+      matchedToolLines++;
+      i++;
+      continue;
+    }
+    break;
+  }
+
+  if (matchedToolLines < 2) {
+    return text;
+  }
+
+  return lines.slice(i).join('\n').trim();
+}
 
 function cleanLocalFileLinks(text: string): string {
   return text.replace(LOCAL_FILE_LINK_REGEX, '`$1`');
@@ -125,7 +168,9 @@ function parseQuestionsFromBlock(blockText: string): string[] {
  * a partir de un texto Markdown pegado en el modal de aclaraciones.
  */
 export function extractClarificationFromMarkdown(rawText: string): ParsedClarification {
-  const normalized = cleanLocalFileLinks(rawText.replace(/\r\n/g, '\n')).trim();
+  const normalized = stripLeadingAgentToolLogs(
+    cleanLocalFileLinks(rawText.replace(/\r\n/g, '\n')).trim()
+  );
   if (!normalized) {
     return { understandingMarkdown: '', questions: [] };
   }

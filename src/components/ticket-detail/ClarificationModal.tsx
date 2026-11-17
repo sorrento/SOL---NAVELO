@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { 
@@ -79,6 +79,7 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
     understanding: string;
     questions: string[];
   } | null>(null);
+  const mouseDownOnBackdropRef = useRef(false);
 
   if (!isOpen) return null;
 
@@ -271,7 +272,15 @@ export const ClarificationModal: React.FC<ClarificationModalProps> = ({
         zIndex: 1100,
         padding: '1.5rem'
       }}
-      onClick={onClose}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (mouseDownOnBackdropRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        mouseDownOnBackdropRef.current = false;
+      }}
     >
       <div
         style={{

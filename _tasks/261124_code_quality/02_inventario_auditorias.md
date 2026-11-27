@@ -1,0 +1,29 @@
+# 02. Inventario y Estado de Auditorías de Calidad
+
+> **Propósito:** Llevar el control de qué auditorías se han ejecutado (reporte generado en `resultados_auditorias/`) y en cuáles ya se han aplicado las correcciones (*medidas tomadas*).
+> **Referencias:** [01_consideraciones_buen_codigo.md](./01_consideraciones_buen_codigo.md) | [03_guia_ia_correctora.md](./03_guia_ia_correctora.md) | [01_instrucciones_crear_tests.md](./test_creation/01_instrucciones_crear_tests.md)
+
+---
+
+## Estado General
+
+| # | Auditoría | Prompt | Reporte esperado (`resultados_auditorias/`) | Auditoría realizada | Medidas tomadas | Fecha / Notas |
+| :--- | :--- | :--- | :--- | :---: | :---: | :--- |
+| 01 | Arquitectura, Estructura y Capas | [01_auditoria_arquitectura_y_capas.md](./auditorias/01_auditoria_arquitectura_y_capas.md) | `01_reporte_arquitectura_y_capas.md` | [ ] | [ ] | — |
+| 02 | Complejidad y Sobreingeniería | [02_auditoria_complejidad_y_sobreingenieria.md](./auditorias/02_auditoria_complejidad_y_sobreingenieria.md) | `02_reporte_complejidad_y_sobreingenieria.md` | [ ] | [ ] | — |
+| 03 | Duplicación, Tipado y Mantenibilidad | [03_auditoria_duplicacion_y_mantenibilidad.md](./auditorias/03_auditoria_duplicacion_y_mantenibilidad.md) | `03_reporte_duplicacion_y_mantenibilidad.md` | [ ] | [ ] | — |
+| 04 | Errores y Fallbacks Silenciosos | [04_auditoria_errores_y_fallbacks_silenciosos.md](./auditorias/04_auditoria_errores_y_fallbacks_silenciosos.md) | `04_reporte_errores_y_fallbacks_silenciosos.md` | [ ] | [ ] | — |
+| 05 | Seguridad por Diseño | [05_auditoria_seguridad.md](./auditorias/05_auditoria_seguridad.md) | `05_reporte_seguridad.md` | [ ] | [ ] | — |
+| 06 | Privacidad y Protección de Datos | [06_auditoria_privacidad_y_datos.md](./auditorias/06_auditoria_privacidad_y_datos.md) | `06_reporte_privacidad_y_datos.md` | [ ] | [ ] | — |
+| 07 | Rendimiento y Recursos | [07_auditoria_rendimiento_y_recursos.md](./auditorias/07_auditoria_rendimiento_y_recursos.md) | `07_reporte_rendimiento_y_recursos.md` | [ ] | [ ] | — |
+| 08 | Tests Existentes | [08_auditoria_tests_existentes.md](./auditorias/08_auditoria_tests_existentes.md) | `08_reporte_tests_existentes.md` | [ ] | [ ] | — |
+
+---
+
+## Checklist de Flujo por Cada Auditoría
+
+Para cada fila (de `01` a `08`, una a la vez):
+- [ ] **Paso 1 (Auditar):** Pasar el documento de `auditorias/` a la IA auditora indicando el alcance (carpeta o módulo).
+- [ ] **Paso 2 (Guardar reporte):** Confirmar que el reporte quedó guardado en `resultados_auditorias/` y marcar `[x]` en **Auditoría realizada**.
+- [ ] **Paso 3 (Corregir):** Pasar el reporte generado junto con [03_guia_ia_correctora.md](./03_guia_ia_correctora.md), [01_consideraciones_buen_codigo.md](./01_consideraciones_buen_codigo.md) y [01_instrucciones_crear_tests.md](./test_creation/01_instrucciones_crear_tests.md) a la IA correctora por lotes pequeños.
+- [ ] **Paso 4 (Verificar y cerrar):** Validar build/tests tras las correcciones y marcar `[x]` en **Medidas tomadas**.

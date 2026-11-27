@@ -11,6 +11,7 @@ import {
 import { db } from '../config/firebase';
 import { TimeSession } from '../types/timeSession';
 import { normalizeCompanyName } from '../utils/companyUtils';
+import { isFirebaseConnected } from './ticketLocalStore';
 
 const COLLECTION_NAME = 'time_sessions';
 const LOCAL_STORAGE_KEY = 'ticketator_time_sessions';
@@ -108,34 +109,30 @@ export const timeSessionService = {
       updatedAt: nowIso
     };
 
+    if (isFirebaseConnected()) {
+      await setDoc(doc(db, COLLECTION_NAME, id), cleanPayload(session));
+    }
+
     const local = readLocalSessions();
     writeLocalSessions([session, ...local]);
-
-    try {
-      await setDoc(doc(db, COLLECTION_NAME, id), cleanPayload(session));
-    } catch (err) {
-      console.warn('Could not persist startTimer to Firestore (kept locally):', err);
-    }
 
     return session;
   },
 
   async stopTimer(sessionId: string, customEndedAtIso?: string): Promise<void> {
     const nowIso = customEndedAtIso || new Date().toISOString();
+    if (isFirebaseConnected()) {
+      await updateDoc(doc(db, COLLECTION_NAME, sessionId), {
+        endedAt: nowIso,
+        updatedAt: nowIso
+      });
+    }
+
     const local = readLocalSessions();
     const updatedLocal = local.map((s) =>
       s.id === sessionId ? { ...s, endedAt: nowIso, updatedAt: nowIso } : s
     );
     writeLocalSessions(updatedLocal);
-
-    try {
-      await updateDoc(doc(db, COLLECTION_NAME, sessionId), {
-        endedAt: nowIso,
-        updatedAt: nowIso
-      });
-    } catch (err) {
-      console.warn('Could not persist stopTimer to Firestore:', err);
-    }
   },
 
   async addManualSession(input: AddManualSessionInput): Promise<TimeSession> {
@@ -156,14 +153,12 @@ export const timeSessionService = {
       updatedAt: nowIso
     };
 
+    if (isFirebaseConnected()) {
+      await setDoc(doc(db, COLLECTION_NAME, id), cleanPayload(session));
+    }
+
     const local = readLocalSessions();
     writeLocalSessions([session, ...local]);
-
-    try {
-      await setDoc(doc(db, COLLECTION_NAME, id), cleanPayload(session));
-    } catch (err) {
-      console.warn('Could not persist manual session to Firestore (kept locally):', err);
-    }
 
     return session;
   },
@@ -181,26 +176,22 @@ export const timeSessionService = {
       updatedAt: nowIso
     };
 
+    if (isFirebaseConnected()) {
+      await updateDoc(doc(db, COLLECTION_NAME, sessionId), cleanPayload(normalizedPatch));
+    }
+
     const local = readLocalSessions();
     writeLocalSessions(
       local.map((s) => (s.id === sessionId ? { ...s, ...normalizedPatch } as TimeSession : s))
     );
-
-    try {
-      await updateDoc(doc(db, COLLECTION_NAME, sessionId), cleanPayload(normalizedPatch));
-    } catch (err) {
-      console.warn('Could not update session in Firestore:', err);
-    }
   },
 
   async deleteSession(sessionId: string): Promise<void> {
+    if (isFirebaseConnected()) {
+      await deleteDoc(doc(db, COLLECTION_NAME, sessionId));
+    }
+
     const local = readLocalSessions();
     writeLocalSessions(local.filter((s) => s.id !== sessionId));
-
-    try {
-      await deleteDoc(doc(db, COLLECTION_NAME, sessionId));
-    } catch (err) {
-      console.warn('Could not delete session from Firestore:', err);
-    }
   }
 };

@@ -103,12 +103,9 @@ export const ArchivedTicketsModal: React.FC<ArchivedTicketsModalProps> = ({
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return 'N/A';
-    try {
-      const d = new Date(dateStr);
-      return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    } catch {
-      return dateStr;
-    }
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return dateStr;
+    return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   };
 
   return (

@@ -3,13 +3,20 @@ import { Ticket } from '../types/ticket';
 import { UserProfile } from '../types/user';
 import { ticketService } from './ticketService';
 
+export interface QuickClipDispatchCallbacks {
+  onComplete?: (ticketId: string) => void;
+  onWarning?: (ticketId: string, message: string) => void;
+  onError?: (ticketId: string, error: Error) => void;
+}
+
 /**
  * Reserva un ID de ticket y despacha en segundo plano la subida del clip/miniatura
  * junto con la creación del documento Ticket en Firestore.
  */
 export async function dispatchQuickClipTicket(
   recordedResult: RecorderResult,
-  author: UserProfile
+  author: UserProfile,
+  callbacks?: QuickClipDispatchCallbacks
 ): Promise<string> {
   const resultToSave = { ...recordedResult };
   const ticketId = await ticketService.getNextTicketId();
@@ -38,6 +45,7 @@ export async function dispatchQuickClipTicket(
           imageStoragePath = thumbRes.storagePath;
         } catch (thumbErr) {
           console.warn('Could not upload clip thumbnail in background:', thumbErr);
+          callbacks?.onWarning?.(ticketId, 'El clip se guardará sin miniatura porque falló su subida.');
         }
       }
 
@@ -68,8 +76,11 @@ export async function dispatchQuickClipTicket(
       };
 
       await ticketService.createTicket(newTicket);
-    } catch (bgErr) {
+      callbacks?.onComplete?.(ticketId);
+    } catch (bgErr: any) {
       console.error('Error saving ticket in background:', bgErr);
+      const err = bgErr instanceof Error ? bgErr : new Error(bgErr?.message || 'Error desconocido al guardar el clip');
+      callbacks?.onError?.(ticketId, err);
     }
   })();
 

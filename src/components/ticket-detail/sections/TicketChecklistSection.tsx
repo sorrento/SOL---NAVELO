@@ -48,7 +48,8 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
     });
     try {
       await ticketService.updateTicketChecklist(ticket.id, updated);
-    } catch {
+    } catch (err) {
+      console.error('Error al actualizar checklist:', err);
       toast.error('Error al actualizar checklist');
     }
   };
@@ -68,7 +69,8 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
       await ticketService.updateTicketChecklist(ticket.id, updated);
       setNewChecklistText('');
       setIsAddingChecklistItem(false);
-    } catch {
+    } catch (err) {
+      console.error('Error al agregar ítem al checklist:', err);
       toast.error('Error al agregar ítem al checklist');
     }
   };
@@ -79,7 +81,8 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
     const updated = currentList.filter(item => item.id !== itemId);
     try {
       await ticketService.updateTicketChecklist(ticket.id, updated);
-    } catch {
+    } catch (err) {
+      console.error('Error al eliminar ítem del checklist:', err);
       toast.error('Error al eliminar ítem');
     }
   };
@@ -97,7 +100,8 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
     try {
       await ticketService.updateTicketChecklist(ticket.id, []);
       toast.success('Checklist eliminado');
-    } catch {
+    } catch (err) {
+      console.error('Error al eliminar checklist:', err);
       toast.error('Error al eliminar checklist');
     }
   };

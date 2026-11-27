@@ -78,12 +78,17 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
     const ticket = tickets.find((t) => t.id === draggableId);
 
     if (ticket && ticket.status !== newStatus) {
-      await ticketService.updateTicketStatus(
-        ticket.id,
-        newStatus,
-        { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role },
-        { suppressEmail: silentDragNotify }
-      );
+      try {
+        await ticketService.updateTicketStatus(
+          ticket.id,
+          newStatus,
+          { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role },
+          { suppressEmail: silentDragNotify }
+        );
+      } catch (err: any) {
+        console.error('Error actualizando estado en drag & drop:', err);
+        toast.error(err?.message || 'No se pudo actualizar el estado del ticket', 'Error');
+      }
     }
   };
 
@@ -99,7 +104,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
     const loadCompanySubs = () => {
       ticketService.getSubSections(companyFilter)
         .then((subs) => { if (active) setConfiguredSubSections(subs); })
-        .catch(() => { if (active) setConfiguredSubSections([]); });
+        .catch((err) => {
+          console.warn('Error cargando subsecciones del proyecto:', err);
+          if (active) {
+            setConfiguredSubSections([]);
+            toast.error('No se pudieron cargar los subtipos del proyecto', 'Error');
+          }
+        });
     };
 
     loadCompanySubs();

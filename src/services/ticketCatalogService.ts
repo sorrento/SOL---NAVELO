@@ -51,7 +51,9 @@ export const ticketCatalogService = {
           if (d) deletedCompanies.add(d.toLowerCase().trim());
         });
       }
-    } catch {}
+    } catch (e) {
+      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
+    }
 
     const filterActive = (names: string[]): string[] =>
       names.filter((n) => n && !deletedCompanies.has(n.toLowerCase().trim()));
@@ -78,7 +80,9 @@ export const ticketCatalogService = {
       try {
         const parsed = JSON.parse(local);
         return uniqueCompanyNames(filterActive([...defaultCompanies, ...parsed]));
-      } catch {}
+      } catch (e) {
+      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
+    }
     }
     return uniqueCompanyNames(filterActive(defaultCompanies));
   },
@@ -87,23 +91,21 @@ export const ticketCatalogService = {
     const cleanName = name.trim();
     if (!cleanName) return;
 
+    if (isFirebaseConnected()) {
+      const companyDocId = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      await setDoc(doc(db, 'companies', companyDocId), {
+        id: companyDocId,
+        name: cleanName,
+        createdAt: new Date().toISOString()
+      }, { merge: true });
+    }
+
     try {
       const storedDeleted: string[] = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
       const updatedDeleted = storedDeleted.filter((d) => d.toLowerCase().trim() !== cleanName.toLowerCase());
       localStorage.setItem('ticketator_deleted_companies', JSON.stringify(updatedDeleted));
-    } catch {}
-
-    if (isFirebaseConnected()) {
-      try {
-        const companyDocId = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '_');
-        await setDoc(doc(db, 'companies', companyDocId), {
-          id: companyDocId,
-          name: cleanName,
-          createdAt: new Date().toISOString()
-        }, { merge: true });
-      } catch (e) {
-        console.warn('Error guardando empresa en Firestore:', e);
-      }
+    } catch (e) {
+      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
     }
 
     const companies = await ticketCatalogService.getCompanies();
@@ -115,13 +117,20 @@ export const ticketCatalogService = {
     if (!cleanName) return;
     const norm = cleanName.toLowerCase();
 
+    if (isFirebaseConnected()) {
+      const companyDocId = norm.replace(/[^a-z0-9]/g, '_');
+      await deleteDoc(doc(db, 'companies', companyDocId));
+    }
+
     try {
       const storedDeleted: string[] = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
       if (!storedDeleted.some((d) => d.toLowerCase().trim() === norm)) {
         storedDeleted.push(cleanName);
         localStorage.setItem('ticketator_deleted_companies', JSON.stringify(storedDeleted));
       }
-    } catch {}
+    } catch (e) {
+      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
+    }
 
     try {
       const local = localStorage.getItem('ticketator_companies');
@@ -130,36 +139,25 @@ export const ticketCatalogService = {
         const filtered = parsed.filter((c) => c.toLowerCase().trim() !== norm);
         localStorage.setItem('ticketator_companies', JSON.stringify(filtered));
       }
-    } catch {}
-
-    if (isFirebaseConnected()) {
-      try {
-        const companyDocId = norm.replace(/[^a-z0-9]/g, '_');
-        await deleteDoc(doc(db, 'companies', companyDocId));
-      } catch (e) {
-        console.warn('Error eliminando empresa de Firestore:', e);
-      }
+    } catch (e) {
+      console.warn('Error leyendo ticketator_companies de localStorage:', e);
     }
 
     if (unassignFromTickets) {
       const updatedAt = new Date().toISOString();
       if (isFirebaseConnected()) {
-        try {
-          const ticketsSnap = await getDocs(collection(db, 'tickets'));
-          const batch = writeBatch(db);
-          let count = 0;
-          ticketsSnap.forEach((snap) => {
-            const data = snap.data();
-            if ((data.companyName || '').toLowerCase().trim() === norm) {
-              batch.update(snap.ref, { companyName: null, updatedAt });
-              count++;
-            }
-          });
-          if (count > 0) {
-            await batch.commit();
+        const ticketsSnap = await getDocs(collection(db, 'tickets'));
+        const batch = writeBatch(db);
+        let count = 0;
+        ticketsSnap.forEach((snap) => {
+          const data = snap.data();
+          if ((data.companyName || '').toLowerCase().trim() === norm) {
+            batch.update(snap.ref, { companyName: null, updatedAt });
+            count++;
           }
-        } catch (e) {
-          console.warn('Error desasignando empresa de tickets en Firestore:', e);
+        });
+        if (count > 0) {
+          await batch.commit();
         }
       }
 
@@ -204,7 +202,9 @@ export const ticketCatalogService = {
           if (s && s.trim()) subSet.add(s.trim());
         });
       }
-    } catch {}
+    } catch (e) {
+      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
+    }
 
     try {
       let tickets: Ticket[] = [];
@@ -239,17 +239,13 @@ export const ticketCatalogService = {
     const norm = cleanProject.toLowerCase();
 
     if (isFirebaseConnected()) {
-      try {
-        const companyDocId = cleanProject.toLowerCase().replace(/[^a-z0-9]/g, '_');
-        await setDoc(doc(db, 'companies', companyDocId), {
-          id: companyDocId,
-          name: cleanProject,
-          subSections: arrayUnion(cleanSub),
-          updatedAt: new Date().toISOString()
-        }, { merge: true });
-      } catch (e) {
-        console.warn('Error guardando subsección en Firestore:', e);
-      }
+      const companyDocId = cleanProject.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      await setDoc(doc(db, 'companies', companyDocId), {
+        id: companyDocId,
+        name: cleanProject,
+        subSections: arrayUnion(cleanSub),
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
     }
 
     try {
@@ -259,7 +255,9 @@ export const ticketCatalogService = {
         localMap[norm] = [...existing, cleanSub];
         localStorage.setItem('ticketator_subsections', JSON.stringify(localMap));
       }
-    } catch {}
+    } catch (e) {
+      console.warn('Error guardando ticketator_subsections en localStorage:', e);
+    }
 
     window.dispatchEvent(new CustomEvent('ticketator_subsections_updated', {
       detail: { projectName: cleanProject, subSection: cleanSub }
@@ -274,15 +272,11 @@ export const ticketCatalogService = {
     const norm = cleanProject.toLowerCase();
 
     if (isFirebaseConnected()) {
-      try {
-        const companyDocId = cleanProject.toLowerCase().replace(/[^a-z0-9]/g, '_');
-        await updateDoc(doc(db, 'companies', companyDocId), {
-          subSections: arrayRemove(cleanSub),
-          updatedAt: new Date().toISOString()
-        });
-      } catch (e) {
-        console.warn('Error eliminando subsección en Firestore:', e);
-      }
+      const companyDocId = cleanProject.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      await updateDoc(doc(db, 'companies', companyDocId), {
+        subSections: arrayRemove(cleanSub),
+        updatedAt: new Date().toISOString()
+      });
     }
 
     try {
@@ -291,7 +285,9 @@ export const ticketCatalogService = {
         localMap[norm] = localMap[norm].filter((s: string) => s.toLowerCase() !== cleanSub.toLowerCase());
         localStorage.setItem('ticketator_subsections', JSON.stringify(localMap));
       }
-    } catch {}
+    } catch (e) {
+      console.warn('Error eliminando subsección en localStorage:', e);
+    }
 
     window.dispatchEvent(new CustomEvent('ticketator_subsections_updated', {
       detail: { projectName: cleanProject, subSection: cleanSub, deleted: true }

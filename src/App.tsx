@@ -28,7 +28,7 @@ import { Sparkles, Inbox } from 'lucide-react';
 import { useToast } from './context/ToastContext';
 
 export function App() {
-  const { currentUser, isDev, isApproved, loading } = useAuth();
+  const { currentUser, isDev, isApproved, loading, profileSyncError, retryProfileSync, signOut } = useAuth();
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [timeSessions, setTimeSessions] = useState<TimeSession[]>([]);
@@ -70,8 +70,17 @@ export function App() {
   const handleQuickSaveFromPip = async () => {
     if (!recorder.recordedResult?.blob || !currentUser) return;
 
-    const ticketId = await dispatchQuickClipTicket(recorder.recordedResult, currentUser);
-    toast.ai(`Ticket #${ticketId} dispatched to background`, 'Auto Dispatched');
+    try {
+      const ticketId = await dispatchQuickClipTicket(recorder.recordedResult, currentUser, {
+        onWarning: (id, msg) => toast.warning(msg, `Clip #${id}`),
+        onError: (id, err) =>
+          toast.error(`No se pudo guardar el clip #${id}: ${err.message}`, 'Error en Quick Clip')
+      });
+      toast.ai(`Ticket #${ticketId} dispatched to background`, 'Auto Dispatched');
+    } catch (err: any) {
+      console.error('Error iniciando dispatchQuickClipTicket:', err);
+      toast.error(err?.message || 'No se pudo iniciar la creación del ticket', 'Error en Quick Clip');
+    }
   };
 
   // Si se accede directamente mediante el enlace público de dudas del cliente, no requerir login
@@ -107,6 +116,54 @@ export function App() {
             to { transform: rotate(360deg); }
           }
         `}</style>
+      </div>
+    );
+  }
+
+  // If profile sync failed -> explicit error screen with retry
+  if (profileSyncError) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'var(--bg-main)',
+        padding: '1.5rem'
+      }}>
+        <div className="card" style={{ maxWidth: '460px', width: '100%', padding: '2rem', textAlign: 'center' }}>
+          <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#991b1b', marginBottom: '0.5rem' }}>
+            Error al sincronizar tu perfil
+          </h2>
+          <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: '1.25rem', lineHeight: 1.5 }}>
+            {profileSyncError}
+          </p>
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+            <button
+              type="button"
+              onClick={retryProfileSync}
+              className="btn-primary"
+              style={{ padding: '0.55rem 1.1rem', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Reintentar sincronización
+            </button>
+            <button
+              type="button"
+              onClick={signOut}
+              style={{
+                padding: '0.55rem 1.1rem',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#334155',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

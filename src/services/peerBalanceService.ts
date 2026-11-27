@@ -90,7 +90,9 @@ export const peerBalanceService = {
           return parsed;
         }
       }
-    } catch {}
+    } catch (e) {
+      console.warn('Error leyendo cache local de tipo de cambio:', e);
+    }
 
     // 2. Intentar recuperar desde Firestore
     try {
@@ -149,12 +151,17 @@ export const peerBalanceService = {
       console.warn('Error fetching EUR rate from mindicador:', err2);
     }
 
-    // 5. Fallback por defecto
+    // 5. Fallback por defecto (observable)
+    const warning =
+      'No se pudo obtener el tipo de cambio en línea. Se usa una tasa estimada de referencia (1 EUR = $1.035 CLP).';
+    console.warn(`[peerBalanceService] ${warning}`);
     const fallbackRate: ExchangeRateInfo = {
       rateEurToClp: DEFAULT_FALLBACK_EUR_CLP,
       date: todayStr,
       source: 'Tasa Estimada de Referencia (1 EUR = $1.035 CLP)',
-      lastUpdated: new Date().toISOString()
+      lastUpdated: new Date().toISOString(),
+      isFallback: true,
+      warning
     };
     return fallbackRate;
   },
@@ -175,7 +182,10 @@ export const peerBalanceService = {
   /**
    * Suscribirse en tiempo real a todas las transacciones entre pares
    */
-  subscribeTransactions(callback: (txs: PeerTransaction[]) => void) {
+  subscribeTransactions(
+    callback: (txs: PeerTransaction[]) => void,
+    onError?: (error: Error) => void
+  ) {
     listeners.add(callback);
 
     // 1. Emitir inmediatamente el estado local
@@ -204,11 +214,13 @@ export const peerBalanceService = {
           }
         },
         (err) => {
-          console.warn('Firestore subscription permission error, using local data:', err);
+          console.error('Error en suscripción de Firestore (peer_transactions):', err);
+          onError?.(err);
         }
       );
-    } catch (e) {
-      console.warn('Error initializing firestore subscription:', e);
+    } catch (e: any) {
+      console.error('Error inicializando suscripción de Firestore (peer_transactions):', e);
+      onError?.(e instanceof Error ? e : new Error(String(e)));
     }
 
     return () => {
@@ -275,18 +287,14 @@ export const peerBalanceService = {
       auditTrail: [initialAudit]
     };
 
-    // 1. Guardar y notificar inmediatamente a la UI
+    // 1. Persistir en Firestore primero; si falla, propagar error sin simular éxito
+    const docRef = doc(db, TRANSACTIONS_COLLECTION, id);
+    await setDoc(docRef, newTx);
+
+    // 2. Actualizar cache local y notificar a la UI tras confirmar persistencia
     const local = getLocalTransactions();
     const updatedLocal = [newTx, ...local.filter((t) => t.id !== id)];
     saveLocalTransactions(updatedLocal);
-
-    // 2. Persistir en Firestore
-    try {
-      const docRef = doc(db, TRANSACTIONS_COLLECTION, id);
-      await setDoc(docRef, newTx);
-    } catch (e: any) {
-      console.warn('Guardado en local. Error en Firebase:', e);
-    }
 
     return id;
   },
@@ -366,32 +374,24 @@ export const peerBalanceService = {
       auditTrail: [auditLog, ...(currentData?.auditTrail || [])]
     };
 
-    // Actualizar y notificar localmente
+    // 1. Persistir en Firestore primero; si falla, propagar error
+    const docRef = doc(db, TRANSACTIONS_COLLECTION, id);
+    await setDoc(docRef, mergedTx, { merge: true });
+
+    // 2. Actualizar y notificar localmente tras confirmar persistencia
     const nextLocal = local.map(t => (t.id === id ? mergedTx : t));
     saveLocalTransactions(nextLocal);
-
-    // Intentar actualizar Firestore
-    try {
-      const docRef = doc(db, TRANSACTIONS_COLLECTION, id);
-      await setDoc(docRef, mergedTx, { merge: true });
-    } catch (e) {
-      console.warn('Actualizado en local. Error Firestore:', e);
-    }
   },
 
   /**
    * Eliminar transacción
    */
   async deleteTransaction(id: string): Promise<void> {
+    const docRef = doc(db, TRANSACTIONS_COLLECTION, id);
+    await deleteDoc(docRef);
+
     const local = getLocalTransactions();
     saveLocalTransactions(local.filter(t => t.id !== id));
-
-    try {
-      const docRef = doc(db, TRANSACTIONS_COLLECTION, id);
-      await deleteDoc(docRef);
-    } catch (e) {
-      console.warn('Eliminado en local. Error Firestore:', e);
-    }
   },
 
   /**

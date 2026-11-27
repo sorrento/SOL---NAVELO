@@ -53,7 +53,7 @@ export const ticketMaintenanceService = {
     return closedCount;
   },
 
-  async checkAndSendClientReminders(): Promise<{ sentCount: number }> {
+  async checkAndSendClientReminders(): Promise<{ sentCount: number; error?: string }> {
     const LAST_REMINDER_CHECK_KEY = 'ticketator_last_client_reminders_check';
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
     const now = Date.now();
@@ -75,11 +75,12 @@ export const ticketMaintenanceService = {
         localStorage.setItem(LAST_REMINDER_CHECK_KEY, String(now));
         return { sentCount: data.emailsSent || 0 };
       }
-    } catch (err) {
+      const errMsg = `Error HTTP ${res.status} al ejecutar recordatorios de clientes`;
+      console.warn(`⚠️ ${errMsg}`);
+      return { sentCount: 0, error: errMsg };
+    } catch (err: any) {
       console.warn('⚠️ No se pudo disparar recordatorios automáticos de clientes:', err);
+      return { sentCount: 0, error: err?.message || 'Error de red' };
     }
-
-    localStorage.setItem(LAST_REMINDER_CHECK_KEY, String(now));
-    return { sentCount: 0 };
   }
 };

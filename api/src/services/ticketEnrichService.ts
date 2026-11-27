@@ -219,18 +219,35 @@ export async function processTicketAndEnrich(ticketId: string, rawTicket: Record
   const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
   const emailPrefix = finalCompanyName ? `[Ticketator | ${finalCompanyName}]` : '[Ticketator]';
 
-  await sendEmailNotification(
+  const emailResult = await sendEmailNotification(
     recipients,
     `${alertEmojiPrefix}${emailPrefix} New Ticket #${ticketId}: ${finalTitle}`,
     buildNewTicketNotificationHtml(ticketId, rawTicket, enriched),
     { cc: projectCc }
   );
 
-  try {
-    await db.collection('tickets').doc(ticketId).update({ creationNotificationSent: true });
-  } catch {
-    // Non-blocking flag update
+  if (emailResult.sent) {
+    try {
+      await db.collection('tickets').doc(ticketId).update({
+        creationNotificationSent: true,
+        creationNotificationError: null
+      });
+    } catch (flagErr) {
+      console.error(`[Ticketator API] Error actualizando creationNotificationSent en #${ticketId}:`, flagErr);
+    }
+  } else {
+    console.error(
+      `[Ticketator API] Falló notificación de creación para #${ticketId}: ${emailResult.error || 'Error desconocido'}`
+    );
+    try {
+      await db.collection('tickets').doc(ticketId).update({
+        creationNotificationSent: false,
+        creationNotificationError: emailResult.error || 'Error enviando notificación'
+      });
+    } catch (flagErr) {
+      console.error(`[Ticketator API] Error registrando fallo de notificación en #${ticketId}:`, flagErr);
+    }
   }
 
-  return { finalTitle, finalDescription, finalCategory, finalPriority };
+  return { finalTitle, finalDescription, finalCategory, finalPriority, notificationSent: emailResult.sent };
 }

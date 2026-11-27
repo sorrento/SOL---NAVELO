@@ -71,22 +71,6 @@ export const authService = {
     return userService.subscribeUserProfile(uid, callback);
   },
 
-  buildFallbackProfile(sessionUser: AuthSessionUser): UserProfile {
-    const isDevAdmin = (sessionUser.email || '').toLowerCase() === DEV_ADMIN_EMAIL.toLowerCase();
-    return {
-      id: sessionUser.uid,
-      email: sessionUser.email || '',
-      name: sessionUser.displayName || sessionUser.email?.split('@')[0] || 'Usuario',
-      avatar: sessionUser.photoURL || '👤',
-      role: isDevAdmin ? 'dev' : 'user',
-      status: isDevAdmin ? 'approved' : 'pending',
-      companyName: isDevAdmin ? 'Ticketator Dev' : '',
-      department: '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-  },
-
   signInWithGoogle() {
     return signInWithProvider(googleProvider);
   },

@@ -202,7 +202,13 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
 
       // Guardar informe en la base de datos
       await releaseReportService.saveReport(newReport);
-      setSuccessMsg('¡Informe generado y guardado correctamente!');
+      if (aiResult.isFallback) {
+        setSuccessMsg(
+          `⚠️ ${aiResult.warning || 'Se generó un borrador sin IA (respaldo).'} Informe guardado.`
+        );
+      } else {
+        setSuccessMsg('¡Informe generado y guardado correctamente!');
+      }
     } catch (err: any) {
       console.error('Error generando notas de versión:', err);
       setErrorMsg(err?.message || 'Error al procesar con IA');

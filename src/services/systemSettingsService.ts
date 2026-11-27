@@ -12,7 +12,7 @@ export const systemSettingsService = {
   /**
    * Suscribe en tiempo real a la configuración del sistema (duración máxima de vídeo, etc.)
    */
-  subscribeSettings(callback: (settings: SystemSettings) => void) {
+  subscribeSettings(callback: (settings: SystemSettings) => void, onError?: (error: Error) => void) {
     try {
       const docRef = doc(db, SYSTEM_COLLECTION, SETTINGS_DOC_ID);
       return onSnapshot(
@@ -41,13 +41,13 @@ export const systemSettingsService = {
           }
         },
         (err) => {
-          console.warn('Error subscribing to system settings:', err);
-          callback(DEFAULT_SYSTEM_SETTINGS);
+          console.error('Error subscribing to system settings:', err);
+          onError?.(err);
         }
       );
-    } catch (e) {
-      console.warn('Fallback error subscribing to system settings:', e);
-      callback(DEFAULT_SYSTEM_SETTINGS);
+    } catch (e: any) {
+      console.error('Fallback error subscribing to system settings:', e);
+      onError?.(e instanceof Error ? e : new Error(String(e)));
       return () => {};
     }
   },
@@ -56,33 +56,28 @@ export const systemSettingsService = {
    * Obtiene la configuración del sistema una única vez
    */
   async getSettings(): Promise<SystemSettings> {
-    try {
-      const docRef = doc(db, SYSTEM_COLLECTION, SETTINGS_DOC_ID);
-      const snap = await getDoc(docRef);
-      if (snap.exists()) {
-        const data = snap.data();
-        return {
-          videoMaxDurationSeconds:
-            typeof data.videoMaxDurationSeconds === 'number' && data.videoMaxDurationSeconds > 0
-              ? data.videoMaxDurationSeconds
-              : DEFAULT_SYSTEM_SETTINGS.videoMaxDurationSeconds,
-          copyPromptPrefix:
-            typeof data.copyPromptPrefix === 'string'
-              ? data.copyPromptPrefix
-              : DEFAULT_SYSTEM_SETTINGS.copyPromptPrefix,
-          hourlyRateEur:
-            typeof data.hourlyRateEur === 'number' && data.hourlyRateEur >= 0
-              ? data.hourlyRateEur
-              : DEFAULT_SYSTEM_SETTINGS.hourlyRateEur,
-          updatedAt: data.updatedAt,
-          updatedBy: data.updatedBy
-        };
-      }
-      return DEFAULT_SYSTEM_SETTINGS;
-    } catch (e) {
-      console.warn('Error reading system settings:', e);
-      return DEFAULT_SYSTEM_SETTINGS;
+    const docRef = doc(db, SYSTEM_COLLECTION, SETTINGS_DOC_ID);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      const data = snap.data();
+      return {
+        videoMaxDurationSeconds:
+          typeof data.videoMaxDurationSeconds === 'number' && data.videoMaxDurationSeconds > 0
+            ? data.videoMaxDurationSeconds
+            : DEFAULT_SYSTEM_SETTINGS.videoMaxDurationSeconds,
+        copyPromptPrefix:
+          typeof data.copyPromptPrefix === 'string'
+            ? data.copyPromptPrefix
+            : DEFAULT_SYSTEM_SETTINGS.copyPromptPrefix,
+        hourlyRateEur:
+          typeof data.hourlyRateEur === 'number' && data.hourlyRateEur >= 0
+            ? data.hourlyRateEur
+            : DEFAULT_SYSTEM_SETTINGS.hourlyRateEur,
+        updatedAt: data.updatedAt,
+        updatedBy: data.updatedBy
+      };
     }
+    return DEFAULT_SYSTEM_SETTINGS;
   },
 
   /**

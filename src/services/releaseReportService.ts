@@ -37,6 +37,8 @@ export const releaseReportService = {
     bugFixes: string[];
     otherChanges: string[];
     markdownFull: string;
+    isFallback?: boolean;
+    warning?: string;
   }> {
     // 1. Llamar a API (Gemini en backend)
     const endpoint = getApiUrl('/api/v1/ai/release-notes');
@@ -56,9 +58,12 @@ export const releaseReportService = {
           improvements: data.improvements || [],
           bugFixes: data.bugFixes || [],
           otherChanges: data.otherChanges || [],
-          markdownFull: data.markdownFull || ''
+          markdownFull: data.markdownFull || '',
+          isFallback: Boolean(data.isFallback),
+          warning: data.warning
         };
       }
+      console.warn(`Endpoint ${endpoint} respondió con status ${response.status}. Usando plantilla local de respaldo.`);
     } catch (err) {
       console.warn(`Error llamando a endpoint ${endpoint}:`, err);
     }
@@ -81,7 +86,9 @@ export const releaseReportService = {
       improvements,
       bugFixes,
       otherChanges,
-      markdownFull: `# Release Notes: ${params.projectName}\n\n**Versiones:** ${params.fromVersion} → ${params.toVersion}`
+      markdownFull: `# Release Notes: ${params.projectName}\n\n**Versiones:** ${params.fromVersion} → ${params.toVersion}`,
+      isFallback: true,
+      warning: 'No se pudo conectar con Gemini en el servidor. Se generó un borrador local sin IA.'
     };
   },
 
@@ -90,17 +97,10 @@ export const releaseReportService = {
    */
   async uploadPdf(reportId: string, pdfBlob: Blob): Promise<{ pdfUrl: string; pdfStoragePath: string }> {
     const storagePath = `release_reports/${reportId}/Release_${Date.now()}.pdf`;
-    try {
-      const storageRef = ref(storage, storagePath);
-      await uploadBytes(storageRef, pdfBlob, { contentType: 'application/pdf' });
-      const pdfUrl = await getDownloadURL(storageRef);
-      return { pdfUrl, pdfStoragePath: storagePath };
-    } catch (err) {
-      console.warn('Error subiendo PDF a Firebase Storage:', err);
-      // Fallback a objeto local
-      const localUrl = URL.createObjectURL(pdfBlob);
-      return { pdfUrl: localUrl, pdfStoragePath: storagePath };
-    }
+    const storageRef = ref(storage, storagePath);
+    await uploadBytes(storageRef, pdfBlob, { contentType: 'application/pdf' });
+    const pdfUrl = await getDownloadURL(storageRef);
+    return { pdfUrl, pdfStoragePath: storagePath };
   },
 
   /**

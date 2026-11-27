@@ -41,6 +41,7 @@ export const PeerBalanceMainView: React.FC = () => {
     lastUpdated: new Date().toISOString()
   });
   const [loading, setLoading] = useState(true);
+  const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
   const [isRefreshingRate, setIsRefreshingRate] = useState(false);
 
   // Sub-tabs: perspective | matrix | list
@@ -72,16 +73,30 @@ export const PeerBalanceMainView: React.FC = () => {
     if (!isAuthorized) return;
 
     // 1. Fetch Exchange Rate
-    peerBalanceService.getExchangeRate().then((rate) => {
-      setExchangeRate(rate);
-      setManualRateInput(rate.rateEurToClp.toString());
-    });
+    peerBalanceService
+      .getExchangeRate()
+      .then((rate) => {
+        setExchangeRate(rate);
+        setManualRateInput(rate.rateEurToClp.toString());
+      })
+      .catch((err) => {
+        console.error('Error al obtener tipo de cambio:', err);
+        toast.error('No se pudo obtener el tipo de cambio', 'Error');
+      });
 
     // 2. Subscribe to transactions
-    const unsub = peerBalanceService.subscribeTransactions((list) => {
-      setTransactions(list);
-      setLoading(false);
-    });
+    const unsub = peerBalanceService.subscribeTransactions(
+      (list) => {
+        setTransactions(list);
+        setSubscriptionError(null);
+        setLoading(false);
+      },
+      (err) => {
+        setSubscriptionError(err.message || 'Error al sincronizar transacciones con Firestore');
+        setLoading(false);
+        toast.error('No se pudieron sincronizar las transacciones desde la nube', 'Error de Firestore');
+      }
+    );
 
     return () => unsub();
   }, [isAuthorized]);
@@ -92,10 +107,17 @@ export const PeerBalanceMainView: React.FC = () => {
       const rate = await peerBalanceService.getExchangeRate();
       setExchangeRate(rate);
       setManualRateInput(rate.rateEurToClp.toString());
-      toast.success(
-        `Tasa actualizada: 1 EUR = $${rate.rateEurToClp.toLocaleString('es-CL')} CLP (${rate.source})`,
-        'Tipo de Cambio'
-      );
+      if (rate.isFallback) {
+        toast.warning(
+          rate.warning || 'Se está usando una tasa estimada de referencia (1 EUR = $1.035 CLP).',
+          'Tasa Estimada'
+        );
+      } else {
+        toast.success(
+          `Tasa actualizada: 1 EUR = $${rate.rateEurToClp.toLocaleString('es-CL')} CLP (${rate.source})`,
+          'Tipo de Cambio'
+        );
+      }
     } catch (e) {
       toast.error('No se pudo actualizar el tipo de cambio en línea', 'Error');
     } finally {
@@ -295,6 +317,52 @@ export const PeerBalanceMainView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Warning Banners (Fallback Rate / Firestore Error) */}
+      {exchangeRate.isFallback && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: '#fffbeb',
+            border: '1px solid #f59e0b',
+            borderRadius: '10px',
+            padding: '0.75rem 1.1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.65rem',
+            color: '#92400e',
+            fontSize: '0.85rem',
+            fontWeight: 600
+          }}
+        >
+          <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0 }} />
+          <span>
+            {exchangeRate.warning ||
+              `Tasa estimada de referencia en uso (1 EUR = $${exchangeRate.rateEurToClp.toLocaleString('es-CL')} CLP). Verifica la conexión o ajusta la tasa manualmente.`}
+          </span>
+        </div>
+      )}
+
+      {subscriptionError && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: '#fef2f2',
+            border: '1px solid #f87171',
+            borderRadius: '10px',
+            padding: '0.75rem 1.1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.65rem',
+            color: '#991b1b',
+            fontSize: '0.85rem',
+            fontWeight: 600
+          }}
+        >
+          <AlertTriangle size={18} color="#dc2626" style={{ flexShrink: 0 }} />
+          <span>Error de sincronización con Firestore: {subscriptionError}</span>
+        </div>
+      )}
 
       {/* Manual Rate Edit Inline Form */}
       {isEditingRate && (

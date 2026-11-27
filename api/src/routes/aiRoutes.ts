@@ -12,6 +12,21 @@ import { z } from 'zod';
 const router = Router();
 router.use(authenticate);
 
+function handleRouteError(res: Response, routeLabel: string, err: any) {
+  if (err instanceof z.ZodError) {
+    return res.status(400).json({
+      error: 'ValidationError',
+      message: 'Payload inválido.',
+      details: err.errors
+    });
+  }
+  console.error(`[AI Routes] Error en ${routeLabel}:`, err);
+  return res.status(500).json({
+    error: 'InternalServerError',
+    message: err?.message || 'Error interno del servidor.'
+  });
+}
+
 const summarizeSchema = z.object({
   ticketId: z.string().min(1)
 });
@@ -38,7 +53,7 @@ router.post('/summarize-ticket', async (req: Request, res: Response) => {
       summary
     });
   } catch (err: any) {
-    return res.status(400).json({ error: 'Error', message: err.message });
+    return handleRouteError(res, 'POST /summarize-ticket', err);
   }
 });
 
@@ -57,7 +72,7 @@ router.post('/process-ticket', async (req: Request, res: Response) => {
     const result = await processTicketAndEnrich(ticketId, ticketData);
     return res.json({ success: true, ...result });
   } catch (err: any) {
-    return res.status(400).json({ error: 'Error', message: err.message });
+    return handleRouteError(res, 'POST /release-notes', err);
   }
 });
 
@@ -93,7 +108,7 @@ router.post('/release-notes', async (req: Request, res: Response) => {
     });
     return res.json({ success: true, ...result });
   } catch (err: any) {
-    return res.status(400).json({ error: 'Error', message: err.message });
+    return handleRouteError(res, 'POST /release-notes', err);
   }
 });
 
@@ -111,7 +126,7 @@ router.post('/checklist', async (req: Request, res: Response) => {
     const tasks = await generateChecklistWithGemini(description);
     return res.json({ success: true, tasks });
   } catch (err: any) {
-    return res.status(400).json({ error: 'Error', message: err.message });
+    return handleRouteError(res, 'POST /checklist', err);
   }
 });
 

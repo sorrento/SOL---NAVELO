@@ -116,7 +116,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
         setCompanyInput('');
         setIsEditingCompany(false);
       }
-    } catch {
+    } catch (err) {
+      console.error('Error al eliminar la empresa:', err);
       toast.error('Error al eliminar la empresa');
     }
   };
@@ -131,7 +132,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
       }
       setIsEditingSubSection(false);
       toast.success(cleanSub ? 'Subtipo actualizado' : 'Subtipo eliminado');
-    } catch {
+    } catch (err) {
+      console.error('Error al actualizar el subtipo:', err);
       toast.error('Error al actualizar el subtipo');
     }
   };
@@ -143,7 +145,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
       await ticketService.updateAntigravityConversationId(ticket.id, finalId);
       setIsEditingConversationId(false);
       toast.success(finalId ? 'Conversation ID actualizado' : 'Conversation ID eliminado');
-    } catch {
+    } catch (err) {
+      console.error('Error al guardar el Conversation ID:', err);
       toast.error('Error al guardar el Conversation ID');
     } finally {
       setIsSavingConversationId(false);
@@ -165,7 +168,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
       await ticketService.updateTicketTitle(ticket.id, cleanTitle);
       setIsEditingTitle(false);
       toast.success('Título actualizado');
-    } catch {
+    } catch (err) {
+      console.error('Error al guardar el título:', err);
       toast.error('Error al guardar el título');
     } finally {
       setIsSavingTitle(false);
@@ -180,7 +184,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
       setCopiedConversationId(true);
       toast.success('Conversation ID copiado al portapapeles');
       setTimeout(() => setCopiedConversationId(false), 2000);
-    } catch {
+    } catch (err) {
+      console.error('No se pudo copiar el Conversation ID:', err);
       toast.error('No se pudo copiar el Conversation ID');
     }
   };
@@ -191,7 +196,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
       setCopiedFullMd(true);
       toast.success('Ticket completo copiado en formato Markdown');
       setTimeout(() => setCopiedFullMd(false), 2000);
-    } catch {
+    } catch (err) {
+      console.error('No se pudo copiar el ticket al portapapeles:', err);
       toast.error('No se pudo copiar el ticket al portapapeles');
     }
   };
@@ -210,7 +216,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
         await ticketService.restoreTicket(ticket.id);
         toast.success(`Ticket #${ticket.id} restaurado`, 'Restaurado');
         onClose();
-      } catch {
+      } catch (err) {
+        console.error('No se pudo restaurar el ticket:', err);
         toast.error('No se pudo restaurar el ticket');
       }
     }
@@ -233,7 +240,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
         });
         toast.success(`Ticket #${ticket.id} archivado`, 'Ticket Archivado');
         onClose();
-      } catch {
+      } catch (err) {
+        console.error('No se pudo archivar el ticket:', err);
         toast.error('No se pudo archivar el ticket', 'Error');
       }
     }
@@ -253,7 +261,8 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
         await ticketService.permanentlyDeleteTicket(ticket.id);
         toast.success(`Ticket #${ticket.id} eliminado de forma permanente`, 'Eliminado');
         onClose();
-      } catch {
+      } catch (err) {
+        console.error('No se pudo eliminar definitivamente el ticket:', err);
         toast.error('No se pudo eliminar el ticket');
       }
     }

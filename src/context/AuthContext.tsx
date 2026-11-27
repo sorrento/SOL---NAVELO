@@ -6,6 +6,8 @@ interface AuthContextType {
   currentUser: UserProfile | null;
   firebaseUser: AuthSessionUser | null;
   loading: boolean;
+  profileSyncError: string | null;
+  retryProfileSync: () => Promise<void>;
   isDev: boolean;
   isApproved: boolean;
   signInWithGoogle: () => Promise<void>;
@@ -29,6 +31,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<AuthSessionUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileSyncError, setProfileSyncError] = useState<string | null>(null);
 
   // Estado de impersonación
   const [impersonatedUser, setImpersonatedUser] = useState<UserProfile | null>(() =>
@@ -50,6 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (user) {
         try {
+          setProfileSyncError(null);
           const profile = await authService.syncUserProfile(user);
           setCurrentUser(profile);
 
@@ -60,9 +64,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setCurrentUser(updated);
             }
           });
-        } catch (err) {
+        } catch (err: any) {
           console.error('Error sincronizando perfil de usuario:', err);
-          setCurrentUser(authService.buildFallbackProfile(user));
+          setCurrentUser(null);
+          setProfileSyncError(
+            err?.message || 'No se pudo sincronizar tu perfil de usuario con Firestore.'
+          );
         } finally {
           setLoading(false);
         }
@@ -71,6 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           unsubscribeProfile();
           unsubscribeProfile = null;
         }
+        setProfileSyncError(null);
         setCurrentUser(null);
         setLoading(false);
       }
@@ -82,12 +90,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  const retryProfileSync = async () => {
+    if (!firebaseUser) return;
+    try {
+      setLoading(true);
+      setProfileSyncError(null);
+      const profile = await authService.syncUserProfile(firebaseUser);
+      setCurrentUser(profile);
+    } catch (err: any) {
+      console.error('Error reintentando sincronización de perfil:', err);
+      setCurrentUser(null);
+      setProfileSyncError(
+        err?.message || 'No se pudo sincronizar tu perfil de usuario con Firestore.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleProviderSignIn = async (
     signInFn: () => ReturnType<typeof authService.signInWithGoogle>,
     providerLabel: string
   ) => {
     try {
       setLoading(true);
+      setProfileSyncError(null);
       const result = await signInFn();
       if (result) {
         setFirebaseUser(result.sessionUser);
@@ -159,6 +186,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentUser: activeUser,
         firebaseUser,
         loading,
+        profileSyncError,
+        retryProfileSync,
         isDev: Boolean(isDev),
         isApproved: Boolean(isApproved),
         signInWithGoogle,

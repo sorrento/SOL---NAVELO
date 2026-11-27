@@ -192,7 +192,8 @@ export const ticketStorageService = {
     } catch (backendErr) {
       console.warn('Fallback backend falló para adjunto:', backendErr);
 
-      if (fileType.startsWith('image/') && fileSize < 2 * 1024 * 1024) {
+      // Límite estricto < 300 KB para no superar el límite de 1 MB de documento en Firestore (incluyendo overhead base64)
+      if (fileType.startsWith('image/') && fileSize < 300 * 1024) {
         try {
           const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -200,6 +201,9 @@ export const ticketStorageService = {
             reader.onerror = reject;
             reader.readAsDataURL(file);
           });
+          console.warn(
+            `[ticketStorageService] Usando fallback data:// para "${fileName}" (${(fileSize / 1024).toFixed(1)} KB) por fallo en Storage/Backend.`
+          );
           return {
             url: dataUrl,
             storagePath: `data://tickets/${ticketId}/attachments/${fileName}`,
@@ -207,7 +211,9 @@ export const ticketStorageService = {
             size: fileSize,
             name: fileName
           };
-        } catch (_) {}
+        } catch (readerErr) {
+          console.error(`Error leyendo "${fileName}" con FileReader en fallback:`, readerErr);
+        }
       }
 
       throw new Error(

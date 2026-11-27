@@ -26,24 +26,32 @@ export const ClientQuestionnaireView: React.FC<ClientQuestionnaireViewProps> = (
   useEffect(() => {
     setLoading(true);
     hasInitializedThankYouRef.current = false;
-    const unsub = questionnaireService.subscribeByToken(token, (data) => {
-      setLoading(false);
-      if (!data) {
-        setError('No se ha encontrado este cuestionario o el enlace ya no es válido.');
-      } else {
-        setQuestionnaire(data);
-        if (!hasInitializedThankYouRef.current) {
-          hasInitializedThankYouRef.current = true;
-          if (data.status === 'completed') setShowThankYou(true);
+    const unsub = questionnaireService.subscribeByToken(
+      token,
+      (data) => {
+        setLoading(false);
+        if (!data) {
+          setError('No se ha encontrado este cuestionario o el enlace ya no es válido.');
+        } else {
+          setError(null);
+          setQuestionnaire(data);
+          if (!hasInitializedThankYouRef.current) {
+            hasInitializedThankYouRef.current = true;
+            if (data.status === 'completed') setShowThankYou(true);
+          }
+          if (data.questions && data.questions.length > 0) {
+            setSelectedCategory((prev) => {
+              if (prev && data.questions.some((q) => q.category === prev)) return prev;
+              return data.questions[0].category || 'General';
+            });
+          }
         }
-        if (data.questions && data.questions.length > 0) {
-          setSelectedCategory((prev) => {
-            if (prev && data.questions.some((q) => q.category === prev)) return prev;
-            return data.questions[0].category || 'General';
-          });
-        }
+      },
+      (err) => {
+        setLoading(false);
+        setError(`Error de conexión al cargar el cuestionario: ${err.message}`);
       }
-    });
+    );
 
     return () => unsub();
   }, [token]);

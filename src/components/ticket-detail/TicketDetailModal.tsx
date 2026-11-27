@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Ticket, TicketStatus, TicketComment } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { ticketService } from '../../services/ticketService';
 import { CommentSection } from './CommentSection';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
@@ -31,6 +32,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   onClose
 }) => {
   const { currentUser, isDev } = useAuth();
+  const { toast } = useToast();
 
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -61,9 +63,15 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
   useEffect(() => {
     if (!ticket) return;
-    const unsub = ticketService.subscribeComments(ticket.id, (list) => {
-      setComments(list);
-    });
+    const unsub = ticketService.subscribeComments(
+      ticket.id,
+      (list) => {
+        setComments(list);
+      },
+      (err) => {
+        toast.error(err.message || 'No se pudieron cargar los comentarios del ticket', 'Error');
+      }
+    );
     return () => unsub();
   }, [ticket]);
 

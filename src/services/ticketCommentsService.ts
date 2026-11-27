@@ -277,35 +277,44 @@ export const ticketCommentsService = {
 
   async getComments(ticketId: string): Promise<TicketComment[]> {
     if (isFirebaseConnected()) {
-      try {
-        const q = query(collection(db, 'tickets', ticketId, 'comments'), orderBy('createdAt', 'asc'));
-        const snapshot = await getDocs(q);
-        const list: TicketComment[] = [];
-        snapshot.forEach((docSnap) => {
-          list.push({ ...docSnap.data(), id: docSnap.id } as TicketComment);
-        });
-        return list;
-      } catch (e) {
-        console.warn('Error obteniendo comentarios de Firestore:', e);
-      }
+      const q = query(collection(db, 'tickets', ticketId, 'comments'), orderBy('createdAt', 'asc'));
+      const snapshot = await getDocs(q);
+      const list: TicketComment[] = [];
+      snapshot.forEach((docSnap) => {
+        list.push({ ...docSnap.data(), id: docSnap.id } as TicketComment);
+      });
+      return list;
     }
     return getLocalComments(ticketId);
   },
 
-  subscribeComments(ticketId: string, callback: (comments: TicketComment[]) => void): () => void {
+  subscribeComments(
+    ticketId: string,
+    callback: (comments: TicketComment[]) => void,
+    onError?: (error: Error) => void
+  ): () => void {
     if (isFirebaseConnected()) {
       try {
         const q = query(collection(db, 'tickets', ticketId, 'comments'), orderBy('createdAt', 'asc'));
-        return onSnapshot(q, (snapshot) => {
-          const list: TicketComment[] = [];
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            list.push({ ...data, id: docSnap.id } as TicketComment);
-          });
-          callback(list);
-        });
-      } catch (e) {
-        console.warn('Error suscribiendo comentarios Firestore:', e);
+        return onSnapshot(
+          q,
+          (snapshot) => {
+            const list: TicketComment[] = [];
+            snapshot.forEach((docSnap) => {
+              const data = docSnap.data();
+              list.push({ ...data, id: docSnap.id } as TicketComment);
+            });
+            callback(list);
+          },
+          (err) => {
+            console.error('Error en suscripción de comentarios Firestore:', err);
+            onError?.(err);
+          }
+        );
+      } catch (e: any) {
+        console.error('Error suscribiendo comentarios Firestore:', e);
+        onError?.(e instanceof Error ? e : new Error(String(e)));
+        return () => {};
       }
     }
 

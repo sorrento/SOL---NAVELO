@@ -82,6 +82,8 @@ export interface AIAnalysisResult {
   companyName?: string;
   category: 'bug' | 'feature' | 'support';
   priority: 'normal' | 'high' | 'urgent';
+  isFallback?: boolean;
+  warning?: string;
 }
 
 export interface GenerateReleaseNotesParams {
@@ -104,6 +106,8 @@ export interface ReleaseNotesAIResult {
   bugFixes: string[];
   otherChanges: string[];
   markdownFull: string;
+  isFallback?: boolean;
+  warning?: string;
 }
 
 /**
@@ -111,7 +115,7 @@ export interface ReleaseNotesAIResult {
  */
 export async function summarizeTicketText(title: string, description: string, comments: string[]): Promise<string> {
   if (!apiKey) {
-    return 'Resumen no disponible: GEMINI_API_KEY no configurada.';
+    throw new Error('GEMINI_API_KEY no configurada en el servidor.');
   }
 
   const genAI = new GoogleGenerativeAI(apiKey);
@@ -132,7 +136,7 @@ Responde en español de forma profesional y orientada a la acción.`;
     return response.response.text();
   } catch (err: any) {
     console.error('[Gemini Service] Error generando resumen:', err);
-    return `Error generando resumen con IA: ${err.message}`;
+    throw new Error(`Error generando resumen con IA: ${err?.message || err}`);
   }
 }
 
@@ -148,7 +152,8 @@ export async function processTicketWithGemini(params: {
   attachments?: Array<{ url: string; type?: string }>;
 }): Promise<AIAnalysisResult> {
   if (!apiKey) {
-    console.log('⚠️ GEMINI_API_KEY not configured. Generating fallback structured data.');
+    const warning = 'GEMINI_API_KEY no configurada. Se usaron metadatos de respaldo sin análisis IA.';
+    console.warn(`⚠️ ${warning}`);
     const fallbackTitle = params.rawText
       ? params.rawText.slice(0, 50) + (params.rawText.length > 50 ? '...' : '')
       : 'Reported issue with multimedia evidence';
@@ -158,7 +163,9 @@ export async function processTicketWithGemini(params: {
       description: params.rawText || 'Reported issue with screenshot/audio attached for development team review.',
       transcription: params.transcription || params.rawText || '',
       category: 'bug',
-      priority: 'normal'
+      priority: 'normal',
+      isFallback: true,
+      warning
     };
   }
 
@@ -216,12 +223,16 @@ export async function processTicketWithGemini(params: {
     }
   }
 
+  const fallbackWarning = 'Todos los modelos de Gemini fallaron al analizar el ticket. Se usaron metadatos de respaldo.';
+  console.warn(`⚠️ ${fallbackWarning}`);
   return {
     title: params.rawText ? params.rawText.slice(0, 60) : 'Reported Technical Issue',
     description: params.rawText || 'Issue processed with fallback.',
     transcription: params.transcription || params.rawText || '',
     category: 'bug',
-    priority: 'normal'
+    priority: 'normal',
+    isFallback: true,
+    warning: fallbackWarning
   };
 }
 
@@ -231,17 +242,20 @@ export async function processTicketWithGemini(params: {
 export async function generateReleaseNotesWithGemini(
   params: GenerateReleaseNotesParams
 ): Promise<ReleaseNotesAIResult> {
-  const buildFallback = (): ReleaseNotesAIResult => ({
+  const buildFallback = (warning: string): ReleaseNotesAIResult => ({
     summary: `Release notes for ${params.projectName} spanning versions ${params.fromVersion} to ${params.toVersion}. Including ${params.tickets.length} tickets.`,
     improvements: params.tickets.filter((t) => t.category === 'feature').map((t) => `#${t.id}: ${t.title}`),
     bugFixes: params.tickets.filter((t) => t.category === 'bug').map((t) => `#${t.id}: ${t.title}`),
     otherChanges: params.tickets.filter((t) => t.category !== 'feature' && t.category !== 'bug').map((t) => `#${t.id}: ${t.title}`),
-    markdownFull: `# Release Notes: ${params.projectName}\n\nFrom **${params.fromVersion}** to **${params.toVersion}**`
+    markdownFull: `# Release Notes: ${params.projectName}\n\nFrom **${params.fromVersion}** to **${params.toVersion}**`,
+    isFallback: true,
+    warning
   });
 
   if (!apiKey) {
-    console.warn('⚠️ GEMINI_API_KEY not set for release notes generation.');
-    return buildFallback();
+    const warning = 'GEMINI_API_KEY no configurada. Las notas de release se generaron sin IA.';
+    console.warn(`⚠️ ${warning}`);
+    return buildFallback(warning);
   }
 
   const lang = params.language || 'es';
@@ -302,7 +316,9 @@ Return ONLY the raw JSON without markdown code blocks.`;
     }
   }
 
-  return buildFallback();
+  const warning = 'No fue posible generar las notas con Gemini. Se devolvió una plantilla de respaldo.';
+  console.warn(`⚠️ ${warning}`);
+  return buildFallback(warning);
 }
 
 /**

@@ -38,7 +38,10 @@ export const questionnaireService = {
   /**
    * Suscribirse a todos los cuestionarios (para administradores / devs)
    */
-  subscribeQuestionnaires(callback: (questionnaires: Questionnaire[]) => void): () => void {
+  subscribeQuestionnaires(
+    callback: (questionnaires: Questionnaire[]) => void,
+    onError?: (error: Error) => void
+  ): () => void {
     const q = query(collection(db, COLLECTION_NAME), orderBy('updatedAt', 'desc'));
     return onSnapshot(
       q,
@@ -51,7 +54,7 @@ export const questionnaireService = {
       },
       (error) => {
         console.error('Error suscribiendo cuestionarios:', error);
-        callback([]);
+        onError?.(error);
       }
     );
   },
@@ -60,36 +63,30 @@ export const questionnaireService = {
    * Obtener cuestionario por ID
    */
   async getQuestionnaireById(id: string): Promise<Questionnaire | null> {
-    try {
-      const snap = await getDoc(doc(db, COLLECTION_NAME, id));
-      if (!snap.exists()) return null;
-      return { id: snap.id, ...snap.data() } as Questionnaire;
-    } catch (error) {
-      console.error('Error al obtener cuestionario:', error);
-      return null;
-    }
+    const snap = await getDoc(doc(db, COLLECTION_NAME, id));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...snap.data() } as Questionnaire;
   },
 
   /**
    * Obtener cuestionario por Token público (usado por la vista del cliente)
    */
   async getQuestionnaireByToken(token: string): Promise<Questionnaire | null> {
-    try {
-      const q = query(collection(db, COLLECTION_NAME), where('token', '==', token));
-      const snap = await getDocs(q);
-      if (snap.empty) return null;
-      const firstDoc = snap.docs[0];
-      return { id: firstDoc.id, ...firstDoc.data() } as Questionnaire;
-    } catch (error) {
-      console.error('Error buscando cuestionario por token:', error);
-      return null;
-    }
+    const q = query(collection(db, COLLECTION_NAME), where('token', '==', token));
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const firstDoc = snap.docs[0];
+    return { id: firstDoc.id, ...firstDoc.data() } as Questionnaire;
   },
 
   /**
    * Suscribirse en tiempo real a un cuestionario por Token público
    */
-  subscribeByToken(token: string, callback: (q: Questionnaire | null) => void): () => void {
+  subscribeByToken(
+    token: string,
+    callback: (q: Questionnaire | null) => void,
+    onError?: (error: Error) => void
+  ): () => void {
     const q = query(collection(db, COLLECTION_NAME), where('token', '==', token));
     return onSnapshot(
       q,
@@ -103,7 +100,11 @@ export const questionnaireService = {
       },
       (error) => {
         console.error('Error suscribiendo cuestionario por token:', error);
-        callback(null);
+        if (onError) {
+          onError(error);
+        } else {
+          callback(null);
+        }
       }
     );
   },

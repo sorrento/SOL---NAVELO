@@ -64,6 +64,8 @@ export interface ExchangeRateInfo {
   source: string;
   lastUpdated: string;
   isCustom?: boolean;
+  isFallback?: boolean;
+  warning?: string;
 }
 
 export interface NettingPairBalance {

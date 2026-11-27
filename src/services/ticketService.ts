@@ -41,11 +41,7 @@ async function updateTicketFields(
   const updatedAt = new Date().toISOString();
 
   if (isFirebaseConnected()) {
-    try {
-      await updateDoc(doc(db, 'tickets', ticketId), { ...firestoreFields, updatedAt });
-    } catch (e) {
-      console.warn('Error actualizando ticket en Firestore:', e);
-    }
+    await updateDoc(doc(db, 'tickets', ticketId), { ...firestoreFields, updatedAt });
   }
 
   const tickets = getLocalTickets().map((t) => (t.id === ticketId ? localUpdater(t, updatedAt) : t));
@@ -111,19 +107,15 @@ export const ticketService = {
 
   async getNextTicketId(): Promise<string> {
     if (isFirebaseConnected()) {
-      try {
-        const counterRef = doc(db, 'system', 'ticket_counter');
-        const nextNumber = await runTransaction(db, async (transaction) => {
-          const counterDoc = await transaction.get(counterRef);
-          const current = counterDoc.exists() ? counterDoc.data().current || 0 : 0;
-          const next = current + 1;
-          transaction.set(counterRef, { current: next, updatedAt: new Date().toISOString() }, { merge: true });
-          return next;
-        });
-        return `TCK-${String(nextNumber).padStart(4, '0')}`;
-      } catch (err) {
-        console.warn('Error en runTransaction contador Firestore, recurriendo a local:', err);
-      }
+      const counterRef = doc(db, 'system', 'ticket_counter');
+      const nextNumber = await runTransaction(db, async (transaction) => {
+        const counterDoc = await transaction.get(counterRef);
+        const current = counterDoc.exists() ? counterDoc.data().current || 0 : 0;
+        const next = current + 1;
+        transaction.set(counterRef, { current: next, updatedAt: new Date().toISOString() }, { merge: true });
+        return next;
+      });
+      return `TCK-${String(nextNumber).padStart(4, '0')}`;
     }
 
     const localCounter = parseInt(localStorage.getItem('ticketator_local_counter') || '0', 10) + 1;
@@ -294,9 +286,8 @@ export const ticketService = {
     const normalizedActor = { id: actorId, name: actorName, email: actorEmail, role: actorRole };
 
     if (isFirebaseConnected()) {
-      try {
-        const docRef = doc(db, 'tickets', ticketId);
-        const docSnap = await getDoc(docRef);
+      const docRef = doc(db, 'tickets', ticketId);
+      const docSnap = await getDoc(docRef);
         const currentData = docSnap.exists() ? (docSnap.data() as Ticket) : undefined;
         const patch = buildStatusTransitionPatch(currentData, newStatus, normalizedActor, updatedAt, suppressAutoClose);
 
@@ -332,9 +323,6 @@ export const ticketService = {
         }
         await batch.commit();
         return;
-      } catch (e) {
-        console.warn('Error Firestore updateStatus:', e);
-      }
     }
 
     const tickets = getLocalTickets();
@@ -419,18 +407,14 @@ export const ticketService = {
   async removeAttachmentFromTicket(ticketId: string, attachmentId: string): Promise<void> {
     const updatedAt = new Date().toISOString();
     if (isFirebaseConnected()) {
-      try {
-        const ticketRef = doc(db, 'tickets', ticketId);
-        const snap = await getDoc(ticketRef);
-        if (snap.exists()) {
-          const currentAtts: TicketAttachment[] = snap.data().attachments || [];
-          await updateDoc(ticketRef, {
-            attachments: currentAtts.filter((a) => a.id !== attachmentId),
-            updatedAt
-          });
-        }
-      } catch (e) {
-        console.warn('Error eliminando adjunto en Firestore:', e);
+      const ticketRef = doc(db, 'tickets', ticketId);
+      const snap = await getDoc(ticketRef);
+      if (snap.exists()) {
+        const currentAtts: TicketAttachment[] = snap.data().attachments || [];
+        await updateDoc(ticketRef, {
+          attachments: currentAtts.filter((a) => a.id !== attachmentId),
+          updatedAt
+        });
       }
     }
     const tickets = getLocalTickets().map((t) =>

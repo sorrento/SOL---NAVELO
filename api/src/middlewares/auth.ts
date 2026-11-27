@@ -47,26 +47,47 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     // 2. Caso Bearer JWT (Firebase Auth)
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split('Bearer ')[1].trim();
-      const decoded = await auth.verifyIdToken(token);
+      let decoded;
+      try {
+        decoded = await auth.verifyIdToken(token);
+      } catch (tokenErr: any) {
+        console.error('[Auth Middleware] Token inválido o expirado:', tokenErr);
+        return res.status(401).json({
+          error: 'Unauthorized',
+          message: 'Credenciales inválidas o expiradas.'
+        });
+      }
 
       // Obtener datos complementarios del perfil en Firestore
-      let userRole: Role = 'user';
-      let userName = decoded.name || decoded.email || 'Usuario';
-      let companyName = '';
-
-      const userDoc = await db.collection('users').doc(decoded.uid).get();
-      if (userDoc.exists) {
-        const userData = userDoc.data();
-        if (userData?.role) userRole = userData.role;
-        if (userData?.name) userName = userData.name;
-        if (userData?.companyName) companyName = userData.companyName;
-      } else {
-        // Fallback para admin definido en variables
-        const devAdminEmail = process.env.DEV_ADMIN_EMAIL || 'brain@npr.cl';
-        if (decoded.email && decoded.email.toLowerCase() === devAdminEmail.toLowerCase()) {
-          userRole = 'dev';
-        }
+      let userDoc;
+      try {
+        userDoc = await db.collection('users').doc(decoded.uid).get();
+      } catch (dbErr: any) {
+        console.error('[Auth Middleware] Error consultando perfil en Firestore:', dbErr);
+        return res.status(503).json({
+          error: 'Service Unavailable',
+          message: 'No se pudo verificar el perfil de usuario en la base de datos.'
+        });
       }
+
+      if (!userDoc.exists) {
+        return res.status(403).json({
+          error: 'Forbidden',
+          message: 'Usuario no registrado en el sistema.'
+        });
+      }
+
+      const userData = userDoc.data();
+      if (userData?.status !== 'approved') {
+        return res.status(403).json({
+          error: 'Forbidden',
+          message: 'Tu cuenta aún no ha sido aprobada o se encuentra deshabilitada.'
+        });
+      }
+
+      const userRole: Role = userData?.role || 'user';
+      const userName = userData?.name || decoded.name || decoded.email || 'Usuario';
+      const companyName = userData?.companyName || '';
 
       req.user = {
         id: decoded.uid,
@@ -85,10 +106,10 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       message: 'Falta cabecera de autenticación (X-API-Key o Authorization Bearer).'
     });
   } catch (err: any) {
-    console.error('[Auth Middleware] Error autenticando:', err);
-    return res.status(401).json({
-      error: 'Unauthorized',
-      message: 'Credenciales inválidas o expiradas.'
+    console.error('[Auth Middleware] Error inesperado autenticando:', err);
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Error interno al procesar la autenticación.'
     });
   }
 }

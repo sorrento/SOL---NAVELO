@@ -54,15 +54,20 @@ export const EmailerMainView: React.FC = () => {
   // Load clients
   useEffect(() => {
     if (!isAuthorized) return;
-    const unsub = emailerService.subscribeClients((list) => {
-      setClients(list);
-      if (!selectedClient && list.length > 0) {
-        setSelectedClient(list[0]);
-      } else if (selectedClient) {
-        const found = list.find((c) => c.id === selectedClient.id);
-        if (found) setSelectedClient(found);
+    const unsub = emailerService.subscribeClients(
+      (list) => {
+        setClients(list);
+        if (!selectedClient && list.length > 0) {
+          setSelectedClient(list[0]);
+        } else if (selectedClient) {
+          const found = list.find((c) => c.id === selectedClient.id);
+          if (found) setSelectedClient(found);
+        }
+      },
+      (err) => {
+        toast.error(err.message || 'No se pudieron cargar los clientes desde Firestore', 'Error');
       }
-    });
+    );
     return () => unsub();
   }, [isAuthorized, selectedClient?.id]);
 

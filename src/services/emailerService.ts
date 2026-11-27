@@ -28,7 +28,7 @@ export const emailerService = {
   /**
    * Suscripción en tiempo real a clientes
    */
-  subscribeClients(callback: (clients: EmailerClient[]) => void) {
+  subscribeClients(callback: (clients: EmailerClient[]) => void, onError?: (error: Error) => void) {
     try {
       const q = query(collection(db, CLIENTS_COLLECTION), orderBy('companyName', 'asc'));
       return onSnapshot(
@@ -42,12 +42,12 @@ export const emailerService = {
         },
         (err) => {
           console.error('Error subscribing to emailer_clients:', err);
-          callback([]);
+          onError?.(err);
         }
       );
-    } catch (e) {
-      console.warn('Fallback error subscribing clients:', e);
-      callback([]);
+    } catch (e: any) {
+      console.error('Fallback error subscribing clients:', e);
+      onError?.(e instanceof Error ? e : new Error(String(e)));
       return () => {};
     }
   },
@@ -87,7 +87,11 @@ export const emailerService = {
   /**
    * Suscripción a reportes de un cliente específico
    */
-  subscribeClientReports(clientId: string, callback: (reports: EmailerReport[]) => void) {
+  subscribeClientReports(
+    clientId: string,
+    callback: (reports: EmailerReport[]) => void,
+    onError?: (error: Error) => void
+  ) {
     try {
       const q = query(
         collection(db, REPORTS_COLLECTION),
@@ -107,12 +111,12 @@ export const emailerService = {
         },
         (err) => {
           console.error('Error subscribing to client reports:', err);
-          callback([]);
+          onError?.(err);
         }
       );
-    } catch (e) {
-      console.warn('Fallback client reports subscription:', e);
-      callback([]);
+    } catch (e: any) {
+      console.error('Fallback client reports subscription:', e);
+      onError?.(e instanceof Error ? e : new Error(String(e)));
       return () => {};
     }
   },

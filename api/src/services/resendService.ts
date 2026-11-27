@@ -9,6 +9,12 @@ export interface SendEmailOptions {
   bcc?: string | string[];
 }
 
+export interface SendEmailResult {
+  sent: boolean;
+  id?: string;
+  error?: string;
+}
+
 function normalizeEmailList(input?: string | string[]): string[] {
   if (!input) return [];
   const raw = Array.isArray(input) ? input : [input];
@@ -29,17 +35,19 @@ export async function sendEmailNotification(
   subject: string,
   html: string,
   options?: SendEmailOptions
-) {
+): Promise<SendEmailResult> {
   const resendApiKey = process.env.RESEND_API_KEY;
   if (!resendApiKey) {
-    console.warn('⚠️ [Resend] RESEND_API_KEY no configurada. Omitiendo envío.');
-    return null;
+    const error = 'RESEND_API_KEY no configurada';
+    console.warn(`⚠️ [Resend] ${error}. Omitiendo envío.`);
+    return { sent: false, error };
   }
 
   const recipients = normalizeEmailList(to);
   if (recipients.length === 0) {
-    console.warn('⚠️ [Resend] Sin destinatarios válidos. Omitiendo envío.');
-    return null;
+    const error = 'Sin destinatarios válidos';
+    console.warn(`⚠️ [Resend] ${error}. Omitiendo envío.`);
+    return { sent: false, error };
   }
 
   try {
@@ -67,13 +75,14 @@ export async function sendEmailNotification(
 
     const data = await resend.emails.send(emailPayload as any);
     if (data.error) {
-      console.warn('⚠️ [Resend Warning]:', data.error.message);
-    } else {
-      console.log(`✅ Email enviado vía Resend a [${recipients.join(', ')}]`);
+      console.error('❌ [Resend Error]:', data.error.message);
+      return { sent: false, error: data.error.message };
     }
-    return data;
-  } catch (error) {
+
+    console.log(`✅ Email enviado vía Resend a [${recipients.join(', ')}]`);
+    return { sent: true, id: data.data?.id };
+  } catch (error: any) {
     console.error('❌ Error enviando email con Resend:', error);
-    return null;
+    return { sent: false, error: error?.message || 'Error enviando email con Resend' };
   }
 }

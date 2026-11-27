@@ -9,6 +9,7 @@ import {
   DelayOwnerType
 } from '../../types/emailer';
 import { Plus, Trash2, AlertCircle, CheckCircle, Clock, FileEdit, Sparkles, Milestone } from 'lucide-react';
+import { ReportStringListCard } from './ReportStringListCard';
 
 interface ReportSectionsEditorProps {
   sections: EmailerReportSections;
@@ -649,255 +650,57 @@ export const ReportSectionsEditor: React.FC<ReportSectionsEditorProps> = ({
       </div>
 
       {/* 6. Bloqueantes */}
-      <div style={{
-        backgroundColor: '#fef2f2',
-        borderRadius: '12px',
-        border: '1px solid #fecaca',
-        padding: '1.25rem'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-          <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#991b1b', textTransform: 'uppercase' }}>
-            3. Bloqueantes (Blockers)
-          </span>
-          <button
-            type="button"
-            onClick={() => handleAddListItem('blockers')}
-            style={{
-              padding: '0.3rem 0.6rem',
-              backgroundColor: '#ffffff',
-              border: '1px solid #fca5a5',
-              borderRadius: '6px',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: '#991b1b',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-          >
-            <Plus size={13} /> Añadir Bloqueante
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          {sections.blockers.length === 0 ? (
-            <span style={{ fontSize: '0.8rem', color: '#16a34a', fontWeight: 600 }}>
-              ✓ Sin bloqueantes activos
-            </span>
-          ) : (
-            sections.blockers.map((blk, idx) => (
-              <div key={idx} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  placeholder="Detalle del bloqueante o dependencia..."
-                  value={blk}
-                  onChange={(e) => handleListChange('blockers', idx, e.target.value)}
-                  style={{
-                    flex: 1,
-                    padding: '0.45rem 0.65rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.8rem',
-                    backgroundColor: '#ffffff'
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveListItem('blockers', idx)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#ef4444',
-                    cursor: 'pointer',
-                    padding: '4px'
-                  }}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+      <ReportStringListCard
+        title="3. Bloqueantes (Blockers)"
+        items={sections.blockers}
+        placeholder="Detalle del bloqueante o dependencia..."
+        emptyText="✓ Sin bloqueantes activos"
+        addButtonLabel="Añadir Bloqueante"
+        cardBg="#fef2f2"
+        cardBorder="#fecaca"
+        titleColor="#991b1b"
+        addBtnBg="#ffffff"
+        addBtnBorder="#fca5a5"
+        addBtnColor="#991b1b"
+        onAdd={() => handleAddListItem('blockers')}
+        onChange={(idx, val) => handleListChange('blockers', idx, val)}
+        onRemove={(idx) => handleRemoveListItem('blockers', idx)}
+      />
 
       {/* 7. Trabajo Semana Pasada & Próxima Semana en Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-        {/* Pasada */}
-        <div style={{
-          backgroundColor: '#ffffff',
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          padding: '1.25rem'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase' }}>
-              4. Trabajo Semana Pasada
-            </span>
-            <button
-              type="button"
-              onClick={() => handleAddListItem('pastWeekWork')}
-              style={{
-                padding: '0.25rem 0.5rem',
-                backgroundColor: '#f1f5f9',
-                border: '1px solid #cbd5e1',
-                borderRadius: '6px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              + Añadir
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            {sections.pastWeekWork.map((item, idx) => (
-              <div key={idx} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  value={item}
-                  onChange={(e) => handleListChange('pastWeekWork', idx, e.target.value)}
-                  placeholder="Hito completado..."
-                  style={{
-                    flex: 1,
-                    padding: '0.4rem 0.6rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.8rem'
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveListItem('pastWeekWork', idx)}
-                  style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Próxima */}
-        <div style={{
-          backgroundColor: '#ffffff',
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          padding: '1.25rem'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase' }}>
-              5. Trabajo Próxima Semana
-            </span>
-            <button
-              type="button"
-              onClick={() => handleAddListItem('nextWeekWork')}
-              style={{
-                padding: '0.25rem 0.5rem',
-                backgroundColor: '#f1f5f9',
-                border: '1px solid #cbd5e1',
-                borderRadius: '6px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              + Añadir
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            {sections.nextWeekWork.map((item, idx) => (
-              <div key={idx} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  value={item}
-                  onChange={(e) => handleListChange('nextWeekWork', idx, e.target.value)}
-                  placeholder="Compromiso siguiente semana..."
-                  style={{
-                    flex: 1,
-                    padding: '0.4rem 0.6rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.8rem'
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveListItem('nextWeekWork', idx)}
-                  style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ReportStringListCard
+          title="4. Trabajo Semana Pasada"
+          items={sections.pastWeekWork}
+          placeholder="Hito completado..."
+          onAdd={() => handleAddListItem('pastWeekWork')}
+          onChange={(idx, val) => handleListChange('pastWeekWork', idx, val)}
+          onRemove={(idx) => handleRemoveListItem('pastWeekWork', idx)}
+        />
+        <ReportStringListCard
+          title="5. Trabajo Próxima Semana"
+          items={sections.nextWeekWork}
+          placeholder="Compromiso siguiente semana..."
+          onAdd={() => handleAddListItem('nextWeekWork')}
+          onChange={(idx, val) => handleListChange('nextWeekWork', idx, val)}
+          onRemove={(idx) => handleRemoveListItem('nextWeekWork', idx)}
+        />
       </div>
 
       {/* 8. Desviaciones */}
-      <div style={{
-        backgroundColor: '#ffffff',
-        borderRadius: '12px',
-        border: '1px solid #e2e8f0',
-        padding: '1.25rem'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#854d0e', textTransform: 'uppercase' }}>
-            6. Desviaciones respecto a Planificación
-          </span>
-          <button
-            type="button"
-            onClick={() => handleAddListItem('scheduleDeviations')}
-            style={{
-              padding: '0.25rem 0.5rem',
-              backgroundColor: '#fefce8',
-              border: '1px solid #fef08a',
-              borderRadius: '6px',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              color: '#854d0e',
-              cursor: 'pointer'
-            }}
-          >
-            + Añadir
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-          {sections.scheduleDeviations.length === 0 ? (
-            <span style={{ fontSize: '0.8rem', color: '#16a34a', fontWeight: 600 }}>
-              ✓ Alineado al cronograma acordado
-            </span>
-          ) : (
-            sections.scheduleDeviations.map((dev, idx) => (
-              <div key={idx} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  value={dev}
-                  onChange={(e) => handleListChange('scheduleDeviations', idx, e.target.value)}
-                  placeholder="Detalle de desviación o ajuste..."
-                  style={{
-                    flex: 1,
-                    padding: '0.4rem 0.6rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.8rem'
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveListItem('scheduleDeviations', idx)}
-                  style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+      <ReportStringListCard
+        title="6. Desviaciones respecto a Planificación"
+        items={sections.scheduleDeviations}
+        placeholder="Detalle de desviación o ajuste..."
+        emptyText="✓ Alineado al cronograma acordado"
+        titleColor="#854d0e"
+        addBtnBg="#fefce8"
+        addBtnBorder="#fef08a"
+        addBtnColor="#854d0e"
+        onAdd={() => handleAddListItem('scheduleDeviations')}
+        onChange={(idx, val) => handleListChange('scheduleDeviations', idx, val)}
+        onRemove={(idx) => handleRemoveListItem('scheduleDeviations', idx)}
+      />
     </div>
   );
 };

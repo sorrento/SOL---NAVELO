@@ -17,10 +17,15 @@ import {
   PeerAuditLog,
   ExchangeRateInfo,
   PEER_ENTITIES,
-  NettingPairBalance,
-  EntityPerspectiveSummary,
   PeerEntityId
 } from '../types/peerBalance';
+import {
+  calculateNettingMatrix,
+  calculatePerspectiveSummary,
+  formatCurrencyAmount
+} from '../utils/peerBalanceCalculations';
+
+export { formatCurrencyAmount };
 
 const TRANSACTIONS_COLLECTION = 'peer_transactions';
 const SETTINGS_COLLECTION = 'peer_settings';
@@ -392,168 +397,10 @@ export const peerBalanceService = {
   /**
    * CÁLCULO DE NETEO BILATERAL
    */
-  calculateNettingMatrix(transactions: PeerTransaction[], exchangeRateEurToClp: number): NettingPairBalance[] {
-    const activeTx = transactions.filter((t) => !t.isSettled);
-    const entities = PEER_ENTITIES;
-    const pairBalances: NettingPairBalance[] = [];
-
-    for (let i = 0; i < entities.length; i++) {
-      for (let j = i + 1; j < entities.length; j++) {
-        const entA = entities[i];
-        const entB = entities[j];
-
-        const aOwesB_tx = activeTx.filter(t => t.debtorId === entA.id && t.creditorId === entB.id);
-        const aOwesB_EUR = aOwesB_tx.filter(t => t.currency === 'EUR').reduce((acc, t) => acc + t.amount, 0);
-        const aOwesB_CLP = aOwesB_tx.filter(t => t.currency === 'CLP').reduce((acc, t) => acc + t.amount, 0);
-
-        const bOwesA_tx = activeTx.filter(t => t.debtorId === entB.id && t.creditorId === entA.id);
-        const bOwesA_EUR = bOwesA_tx.filter(t => t.currency === 'EUR').reduce((acc, t) => acc + t.amount, 0);
-        const bOwesA_CLP = bOwesA_tx.filter(t => t.currency === 'CLP').reduce((acc, t) => acc + t.amount, 0);
-
-        if (aOwesB_EUR === 0 && aOwesB_CLP === 0 && bOwesA_EUR === 0 && bOwesA_CLP === 0) {
-          continue;
-        }
-
-        const aOwesB_TotalInEur = aOwesB_EUR + (exchangeRateEurToClp > 0 ? aOwesB_CLP / exchangeRateEurToClp : 0);
-        const bOwesA_TotalInEur = bOwesA_EUR + (exchangeRateEurToClp > 0 ? bOwesA_CLP / exchangeRateEurToClp : 0);
-
-        const netBalanceEur = bOwesA_TotalInEur - aOwesB_TotalInEur;
-        const netBalanceClp = netBalanceEur * exchangeRateEurToClp;
-
-        let debtorId: PeerEntityId | null = null;
-        let creditorId: PeerEntityId | null = null;
-        let summaryText = 'Cuentas saldadas (Saldo neto $0)';
-        const absEur = Math.abs(netBalanceEur);
-        const absClp = Math.abs(netBalanceClp);
-
-        if (netBalanceEur > 0.01) {
-          debtorId = entB.id;
-          creditorId = entA.id;
-          summaryText = `${entB.name} le debe a ${entA.name}`;
-        } else if (netBalanceEur < -0.01) {
-          debtorId = entA.id;
-          creditorId = entB.id;
-          summaryText = `${entA.name} le debe a ${entB.name}`;
-        }
-
-        pairBalances.push({
-          entityAId: entA.id,
-          entityAName: entA.name,
-          entityBId: entB.id,
-          entityBName: entB.name,
-          aOwesB_EUR,
-          aOwesB_CLP,
-          bOwesA_EUR,
-          bOwesA_CLP,
-          netBalanceEur,
-          netBalanceClp,
-          summaryText,
-          debtorId,
-          creditorId,
-          netAmountEur: absEur,
-          netAmountClp: absClp
-        });
-      }
-    }
-
-    return pairBalances;
-  },
+  calculateNettingMatrix,
 
   /**
    * CÁLCULO DE PERSPECTIVA INDIVIDUAL
    */
-  calculatePerspectiveSummary(
-    perspectiveEntityId: PeerEntityId,
-    transactions: PeerTransaction[],
-    exchangeRateEurToClp: number
-  ): EntityPerspectiveSummary {
-    const activeTx = transactions.filter((t) => !t.isSettled);
-    const targetEntity = PEER_ENTITIES.find((e) => e.id === perspectiveEntityId) || {
-      id: perspectiveEntityId,
-      name: perspectiveEntityId
-    };
-
-    let totalOwedToMeEur = 0;
-    let totalOwedToMeClp = 0;
-    let totalIOweEur = 0;
-    let totalIOweClp = 0;
-
-    const otherEntities = PEER_ENTITIES.filter((e) => e.id !== perspectiveEntityId);
-    const balancesWithOthers = [];
-
-    for (const other of otherEntities) {
-      const iOwe_tx = activeTx.filter(t => t.debtorId === perspectiveEntityId && t.creditorId === other.id);
-      const iOweEur = iOwe_tx.filter(t => t.currency === 'EUR').reduce((acc, t) => acc + t.amount, 0);
-      const iOweClp = iOwe_tx.filter(t => t.currency === 'CLP').reduce((acc, t) => acc + t.amount, 0);
-
-      const theyOwe_tx = activeTx.filter(t => t.debtorId === other.id && t.creditorId === perspectiveEntityId);
-      const theyOweEur = theyOwe_tx.filter(t => t.currency === 'EUR').reduce((acc, t) => acc + t.amount, 0);
-      const theyOweClp = theyOwe_tx.filter(t => t.currency === 'CLP').reduce((acc, t) => acc + t.amount, 0);
-
-      totalIOweEur += iOweEur;
-      totalIOweClp += iOweClp;
-      totalOwedToMeEur += theyOweEur;
-      totalOwedToMeClp += theyOweClp;
-
-      if (iOweEur > 0 || iOweClp > 0 || theyOweEur > 0 || theyOweClp > 0) {
-        const iOweNormalizedEur = iOweEur + (exchangeRateEurToClp > 0 ? iOweClp / exchangeRateEurToClp : 0);
-        const theyOweNormalizedEur = theyOweEur + (exchangeRateEurToClp > 0 ? theyOweClp / exchangeRateEurToClp : 0);
-        const netEur = theyOweNormalizedEur - iOweNormalizedEur;
-        const netClp = netEur * exchangeRateEurToClp;
-
-        let settlementProposal = 'Saldado / Sin diferencia';
-        if (netEur > 0.01) {
-          settlementProposal = `${other.name} debe pagarte ${formatCurrencyAmount(netEur, 'EUR')} (ó ${formatCurrencyAmount(netClp, 'CLP')})`;
-        } else if (netEur < -0.01) {
-          settlementProposal = `Debes pagarle a ${other.name} ${formatCurrencyAmount(Math.abs(netEur), 'EUR')} (ó ${formatCurrencyAmount(Math.abs(netClp), 'CLP')})`;
-        }
-
-        balancesWithOthers.push({
-          otherEntityId: other.id,
-          otherEntityName: other.name,
-          theyOweMeEur: theyOweEur,
-          theyOweMeClp: theyOweClp,
-          iOweThemEur: iOweEur,
-          iOweThemClp: iOweClp,
-          netEur,
-          netClp,
-          settlementProposal
-        });
-      }
-    }
-
-    const totalOwedToMeInEur = totalOwedToMeEur + (exchangeRateEurToClp > 0 ? totalOwedToMeClp / exchangeRateEurToClp : 0);
-    const totalIOweInEur = totalIOweEur + (exchangeRateEurToClp > 0 ? totalIOweClp / exchangeRateEurToClp : 0);
-    const netBalanceEur = totalOwedToMeInEur - totalIOweInEur;
-    const netBalanceClp = netBalanceEur * exchangeRateEurToClp;
-
-    return {
-      entityId: perspectiveEntityId,
-      entityName: targetEntity.name,
-      totalOwedToMeEur,
-      totalOwedToMeClp,
-      totalIOweEur,
-      totalIOweClp,
-      netBalanceEur,
-      netBalanceClp,
-      balancesWithOthers
-    };
-  }
+  calculatePerspectiveSummary
 };
-
-export function formatCurrencyAmount(amount: number, currency: 'EUR' | 'CLP'): string {
-  if (currency === 'EUR') {
-    return new Intl.NumberFormat('de-DE', {
-      style: 'currency',
-      currency: 'EUR',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(amount);
-  }
-  return new Intl.NumberFormat('es-CL', {
-    style: 'currency',
-    currency: 'CLP',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0
-  }).format(Math.round(amount));
-}

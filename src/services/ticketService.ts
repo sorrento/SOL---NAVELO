@@ -52,6 +52,56 @@ async function updateTicketFields(
   saveLocalTickets(tickets);
 }
 
+export function buildStatusTransitionPatch(
+  currentTicket: Ticket | undefined,
+  newStatus: TicketStatus,
+  actor: { id: string; name: string; email?: string; role: 'user' | 'dev' },
+  updatedAt: string,
+  suppressEmail: boolean
+): Record<string, any> {
+  const patch: Record<string, any> = {
+    status: newStatus,
+    lastActorId: actor.id,
+    lastActorRole: actor.role,
+    lastActorName: actor.name,
+    lastActorEmail: actor.email,
+    lastActivityAt: updatedAt,
+    lastActivityType: 'status_change',
+    lastUpdatedByEmail: actor.email,
+    suppressEmail,
+    updatedAt
+  };
+
+  if (!currentTicket) return patch;
+
+  const waitingFor = getWaitingForAfterStatusChange(currentTicket, newStatus);
+  patch.waitingFor = waitingFor;
+  patch.clientWaitTimeMs = computeAccumulatedClientWaitMs(currentTicket, updatedAt);
+  patch.clientEnteredAt = waitingFor === 'user' ? updatedAt : undefined;
+
+  if (!currentTicket.takenAt && ['en_revision', 'requiere_info', 'pendiente_despliegue', 'validar_usuario', 'resuelto', 'cerrado'].includes(newStatus)) {
+    patch.takenAt = updatedAt;
+  }
+  if (!currentTicket.firstResolvedAt && ['pendiente_despliegue', 'validar_usuario', 'resuelto', 'cerrado'].includes(newStatus)) {
+    patch.firstResolvedAt = updatedAt;
+  }
+  if (newStatus === 'resuelto' || (newStatus === 'cerrado' && currentTicket.status !== 'resuelto')) {
+    patch.finalResolvedAt = updatedAt;
+  } else if (newStatus === 'cerrado' && !currentTicket.finalResolvedAt) {
+    patch.finalResolvedAt = currentTicket.lastActivityAt || currentTicket.updatedAt || updatedAt;
+  }
+
+  if (currentTicket.status !== newStatus) {
+    const nextInReview = computeNextInReviewFields(currentTicket, newStatus, updatedAt);
+    patch.inReviewSegments = nextInReview.inReviewSegments;
+    patch.inReviewPaused = nextInReview.inReviewPaused;
+    patch.inReviewPausedAt = nextInReview.inReviewPausedAt;
+    patch.inReviewTotalMs = nextInReview.inReviewTotalMs;
+  }
+
+  return patch;
+}
+
 export const ticketService = {
   ...ticketStorageService,
   ...ticketCommentsService,
@@ -220,10 +270,6 @@ export const ticketService = {
     }
   },
 
-  async deleteTicket(ticketId: string, actor?: { name?: string; email?: string }): Promise<void> {
-    return ticketService.archiveTicket(ticketId, actor);
-  },
-
   async updateTicketStatus(
     ticketId: string,
     newStatus: TicketStatus,
@@ -240,43 +286,29 @@ export const ticketService = {
       throw new Error('Solo el desarrollador puede cambiar el estado a En Revisión.');
     }
 
-    const slaMilestones: { takenAt?: string; firstResolvedAt?: string; finalResolvedAt?: string } = {};
-    if (['en_revision', 'requiere_info', 'pendiente_despliegue', 'validar_usuario', 'resuelto', 'cerrado'].includes(newStatus)) {
-      slaMilestones.takenAt = updatedAt;
-    }
-    if (['pendiente_despliegue', 'validar_usuario', 'resuelto', 'cerrado'].includes(newStatus)) {
-      slaMilestones.firstResolvedAt = updatedAt;
-    }
-    if (newStatus === 'resuelto' || newStatus === 'cerrado') {
-      slaMilestones.finalResolvedAt = updatedAt;
-    }
-
     const suppressAutoClose =
       options.suppressEmail === true ||
       actorId === 'system_auto_close' ||
       (newStatus === 'cerrado' && actorName.includes('Auto-cierre'));
 
+    const normalizedActor = { id: actorId, name: actorName, email: actorEmail, role: actorRole };
+
     if (isFirebaseConnected()) {
       try {
         const docRef = doc(db, 'tickets', ticketId);
-        const updatePayload: any = {
-          status: newStatus,
-          lastActorId: actorId,
-          lastActorRole: actorRole,
-          lastActorName: actorName,
-          lastActorEmail: actorEmail || null,
-          lastActivityAt: updatedAt,
-          lastActivityType: 'status_change',
-          lastUpdatedByEmail: actorEmail || null,
-          suppressEmail: suppressAutoClose,
-          updatedAt
+        const docSnap = await getDoc(docRef);
+        const currentData = docSnap.exists() ? (docSnap.data() as Ticket) : undefined;
+        const patch = buildStatusTransitionPatch(currentData, newStatus, normalizedActor, updatedAt, suppressAutoClose);
+
+        const updatePayload: Record<string, any> = {
+          ...patch,
+          lastActorEmail: patch.lastActorEmail ?? null,
+          lastUpdatedByEmail: patch.lastUpdatedByEmail ?? null,
+          clientEnteredAt: patch.clientEnteredAt ?? null
         };
 
-        const docSnap = await getDoc(docRef);
         let statusChangeComment: TicketComment | undefined;
-        if (docSnap.exists()) {
-          const currentData = docSnap.data() as Ticket;
-          updatePayload.waitingFor = getWaitingForAfterStatusChange(currentData, newStatus);
+        if (currentData) {
           statusChangeComment = {
             id: `cmt_${Date.now()}`,
             ticketId,
@@ -291,24 +323,6 @@ export const ticketService = {
           };
           updatePayload.commentCount = (currentData.commentCount || 0) + 1;
           updatePayload.statusChangeCommentId = statusChangeComment.id;
-          if (!currentData.takenAt && slaMilestones.takenAt) updatePayload.takenAt = slaMilestones.takenAt;
-          if (!currentData.firstResolvedAt && slaMilestones.firstResolvedAt) updatePayload.firstResolvedAt = slaMilestones.firstResolvedAt;
-          if (newStatus === 'resuelto' || (newStatus === 'cerrado' && currentData.status !== 'resuelto')) {
-            updatePayload.finalResolvedAt = slaMilestones.finalResolvedAt;
-          } else if (newStatus === 'cerrado' && !currentData.finalResolvedAt) {
-            updatePayload.finalResolvedAt = currentData.lastActivityAt || currentData.updatedAt || updatedAt;
-          }
-
-          updatePayload.clientWaitTimeMs = computeAccumulatedClientWaitMs(currentData, updatedAt);
-          updatePayload.clientEnteredAt = updatePayload.waitingFor === 'user' ? updatedAt : null;
-
-          if (currentData.status !== newStatus) {
-            const nextInReview = computeNextInReviewFields(currentData, newStatus, updatedAt);
-            updatePayload.inReviewSegments = nextInReview.inReviewSegments;
-            updatePayload.inReviewPaused = nextInReview.inReviewPaused;
-            updatePayload.inReviewPausedAt = nextInReview.inReviewPausedAt;
-            updatePayload.inReviewTotalMs = nextInReview.inReviewTotalMs;
-          }
         }
 
         const batch = writeBatch(db);
@@ -327,36 +341,12 @@ export const ticketService = {
     const idx = tickets.findIndex((t) => t.id === ticketId);
     if (idx !== -1) {
       const oldStatus = tickets[idx].status;
-      const oldLastActivityAt = tickets[idx].lastActivityAt;
-      tickets[idx].waitingFor = getWaitingForAfterStatusChange(tickets[idx], newStatus);
-      tickets[idx].clientWaitTimeMs = computeAccumulatedClientWaitMs(tickets[idx], updatedAt);
-      tickets[idx].clientEnteredAt = tickets[idx].waitingFor === 'user' ? updatedAt : undefined;
-
-      if (oldStatus !== newStatus) {
-        const nextInReview = computeNextInReviewFields(tickets[idx], newStatus, updatedAt);
-        tickets[idx].inReviewSegments = nextInReview.inReviewSegments;
-        tickets[idx].inReviewPaused = nextInReview.inReviewPaused;
-        tickets[idx].inReviewPausedAt = undefined;
-        tickets[idx].inReviewTotalMs = nextInReview.inReviewTotalMs;
-      }
-
-      tickets[idx].status = newStatus;
-      tickets[idx].lastActorRole = actorRole;
-      tickets[idx].lastActorName = actorName;
-      tickets[idx].lastActorEmail = actorEmail;
-      tickets[idx].lastActivityAt = updatedAt;
-      tickets[idx].lastActivityType = 'status_change';
-      tickets[idx].lastUpdatedByEmail = actorEmail;
-      tickets[idx].suppressEmail = suppressAutoClose;
-      tickets[idx].updatedAt = updatedAt;
-
-      if (!tickets[idx].takenAt && slaMilestones.takenAt) tickets[idx].takenAt = slaMilestones.takenAt;
-      if (!tickets[idx].firstResolvedAt && slaMilestones.firstResolvedAt) tickets[idx].firstResolvedAt = slaMilestones.firstResolvedAt;
-      if (newStatus === 'resuelto' || (newStatus === 'cerrado' && oldStatus !== 'resuelto')) {
-        tickets[idx].finalResolvedAt = slaMilestones.finalResolvedAt;
-      } else if (newStatus === 'cerrado' && !tickets[idx].finalResolvedAt) {
-        tickets[idx].finalResolvedAt = oldLastActivityAt || tickets[idx].updatedAt || updatedAt;
-      }
+      const patch = buildStatusTransitionPatch(tickets[idx], newStatus, normalizedActor, updatedAt, suppressAutoClose);
+      tickets[idx] = {
+        ...tickets[idx],
+        ...patch,
+        inReviewPausedAt: undefined
+      };
 
       saveLocalTickets(tickets);
       await ticketCommentsService.addComment({
@@ -453,10 +443,6 @@ export const ticketService = {
 
   async updateTicketChecklist(ticketId: string, checklist: TicketChecklistItem[]): Promise<void> {
     await updateTicketFields(ticketId, { checklist }, (t, updatedAt) => ({ ...t, checklist, updatedAt }));
-  },
-
-  async autoCloseResolvedTickets(tickets: Ticket[]): Promise<number> {
-    return ticketMaintenanceService.autoCloseResolvedTickets(tickets, ticketService.updateTicketStatus);
   },
 
   checkAndSendClientReminders: ticketMaintenanceService.checkAndSendClientReminders,

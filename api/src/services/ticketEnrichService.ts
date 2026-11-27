@@ -65,10 +65,22 @@ async function getProjectCcEmails(companyName?: string): Promise<string[]> {
   return [];
 }
 
-/**
- * Enriquece un ticket recién creado con Gemini y envía la notificación inicial por Resend (idempotente).
- */
-export async function processTicketAndEnrich(ticketId: string, rawTicket: Record<string, any>) {
+interface EnrichedTicketSummary {
+  finalTitle: any;
+  finalDescription: any;
+  finalCategory: any;
+  finalPriority: any;
+}
+
+interface EnrichedTicketContext extends EnrichedTicketSummary {
+  finalTranscription: any;
+  finalCompanyName: any;
+}
+
+async function getAlreadyEnrichedTicket(
+  ticketId: string,
+  rawTicket: Record<string, any>
+): Promise<EnrichedTicketSummary | null> {
   try {
     const existingSnap = await db.collection('tickets').doc(ticketId).get();
     if (existingSnap.exists) {
@@ -85,7 +97,13 @@ export async function processTicketAndEnrich(ticketId: string, rawTicket: Record
   } catch (errCheck) {
     console.warn('Error en verificación de idempotencia:', errCheck);
   }
+  return null;
+}
 
+async function applyAiEnrichment(
+  ticketId: string,
+  rawTicket: Record<string, any>
+): Promise<EnrichedTicketContext> {
   let finalTitle = rawTicket.title;
   let finalDescription = rawTicket.description;
   let finalCategory = rawTicket.category;
@@ -94,23 +112,6 @@ export async function processTicketAndEnrich(ticketId: string, rawTicket: Record
   let finalCompanyName = rawTicket.companyName;
 
   try {
-    let knownCompanies: string[] = ['One Shipping', 'ArtBPO', 'Ticketator', 'Commercial CRM', 'Customer Portal', 'Billing'];
-    try {
-      const compSnap = await db.collection('companies').get();
-      if (!compSnap.empty) {
-        const fromDb: string[] = [];
-        compSnap.forEach((doc) => {
-          const d = doc.data();
-          if (d.name) fromDb.push(d.name);
-        });
-        if (fromDb.length > 0) {
-          knownCompanies = Array.from(new Set([...knownCompanies, ...fromDb]));
-        }
-      }
-    } catch (errComp) {
-      console.warn('No se pudieron cargar companies desde Firestore:', errComp);
-    }
-
     const rawComp = (rawTicket.companyName || '').trim();
     const aiResult = await processTicketWithGemini({
       rawText: rawTicket.rawInputText || rawTicket.description,
@@ -118,9 +119,7 @@ export async function processTicketAndEnrich(ticketId: string, rawTicket: Record
       videoUrl: rawTicket.videoUrl,
       imageUrl: rawTicket.imageUrl,
       audioUrl: rawTicket.audioUrl,
-      attachments: rawTicket.attachments,
-      knownCompanies,
-      skipCompanyPrediction: true
+      attachments: rawTicket.attachments
     });
 
     finalTitle = aiResult.title;
@@ -145,18 +144,23 @@ export async function processTicketAndEnrich(ticketId: string, rawTicket: Record
     console.warn('[Ticketator API] Error procesando ticket con IA:', e);
   }
 
-  const devEmails = await getDevEmails();
-  const recipients = Array.from(new Set([...devEmails, rawTicket.authorEmail].filter(Boolean)));
-  const projectCc = await getProjectCcEmails(finalCompanyName);
+  return {
+    finalTitle,
+    finalDescription,
+    finalCategory,
+    finalPriority,
+    finalTranscription,
+    finalCompanyName
+  };
+}
 
-  const isUrgentTicket = rawTicket.isUserUrgent || rawTicket.priority === 'urgent' || finalPriority === 'urgent';
-  const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
-  const emailPrefix = finalCompanyName ? `[Ticketator | ${finalCompanyName}]` : '[Ticketator]';
-
-  await sendEmailNotification(
-    recipients,
-    `${alertEmojiPrefix}${emailPrefix} New Ticket #${ticketId}: ${finalTitle}`,
-    `
+function buildNewTicketNotificationHtml(
+  ticketId: string,
+  rawTicket: Record<string, any>,
+  enriched: EnrichedTicketContext
+): string {
+  const { finalTitle, finalDescription, finalCategory, finalPriority, finalTranscription, finalCompanyName } = enriched;
+  return `
       <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
         <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px;">
           <h2 style="color: #0284c7; margin: 0; font-size: 20px;">New Ticket Processed by AI</h2>
@@ -194,7 +198,31 @@ export async function processTicketAndEnrich(ticketId: string, rawTicket: Record
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
         <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
       </div>
-    `,
+    `;
+}
+
+/**
+ * Enriquece un ticket recién creado con Gemini y envía la notificación inicial por Resend (idempotente).
+ */
+export async function processTicketAndEnrich(ticketId: string, rawTicket: Record<string, any>) {
+  const alreadyProcessed = await getAlreadyEnrichedTicket(ticketId, rawTicket);
+  if (alreadyProcessed) return alreadyProcessed;
+
+  const enriched = await applyAiEnrichment(ticketId, rawTicket);
+  const { finalTitle, finalDescription, finalCategory, finalPriority, finalCompanyName } = enriched;
+
+  const devEmails = await getDevEmails();
+  const recipients = Array.from(new Set([...devEmails, rawTicket.authorEmail].filter(Boolean)));
+  const projectCc = await getProjectCcEmails(finalCompanyName);
+
+  const isUrgentTicket = rawTicket.isUserUrgent || rawTicket.priority === 'urgent' || finalPriority === 'urgent';
+  const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
+  const emailPrefix = finalCompanyName ? `[Ticketator | ${finalCompanyName}]` : '[Ticketator]';
+
+  await sendEmailNotification(
+    recipients,
+    `${alertEmojiPrefix}${emailPrefix} New Ticket #${ticketId}: ${finalTitle}`,
+    buildNewTicketNotificationHtml(ticketId, rawTicket, enriched),
     { cc: projectCc }
   );
 

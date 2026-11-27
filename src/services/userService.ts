@@ -1,7 +1,7 @@
 import {
   collection,
-  collectionGroup,
   doc,
+  DocumentReference,
   getDoc,
   getDocs,
   setDoc,
@@ -17,6 +17,135 @@ import { UserProfile, DEV_ADMIN_EMAIL, isDevAdminEmail } from '../types/user';
 
 const USERS_COLLECTION = 'users';
 
+interface AuthUserInput {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+}
+
+async function syncExistingUserDoc(
+  userRef: DocumentReference,
+  data: UserProfile,
+  authUser: AuthUserInput,
+  email: string,
+  isDevAdmin: boolean
+): Promise<UserProfile> {
+  const updates: Partial<UserProfile> = {};
+
+  if (data.status === 'rejected') {
+    const qEmail = query(collection(db, USERS_COLLECTION), where('email', '==', email));
+    const qSnap = await getDocs(qEmail);
+    const approvedDoc = qSnap.docs.find((d) => d.data().status === 'approved');
+
+    if (approvedDoc || isDevAdmin) {
+      const preData = approvedDoc?.data() as UserProfile | undefined;
+      updates.status = 'approved';
+      updates.role = isDevAdmin ? 'dev' : (preData?.role || 'user');
+      updates.companyName = isDevAdmin ? 'Ticketator Dev' : (preData?.companyName || data.companyName || 'One Shipping');
+      updates.department = preData?.department || data.department || '';
+      updates.approvedAt = new Date().toISOString();
+      updates.approvedBy = DEV_ADMIN_EMAIL;
+
+      if (approvedDoc && approvedDoc.id !== authUser.uid) {
+        try {
+          await deleteDoc(doc(db, USERS_COLLECTION, approvedDoc.id));
+        } catch (e) {
+          console.warn('Error limpiando doc temporal de whitelist:', e);
+        }
+      }
+    }
+  }
+
+  const hasPlaceholderName =
+    !data.name || data.name === 'Usuario' || data.name === 'Usuario no autorizado' || data.name === email.split('@')[0];
+  if (authUser.displayName && hasPlaceholderName) {
+    updates.name = authUser.displayName;
+  }
+  if (authUser.photoURL && (!data.avatar || data.avatar === '👤')) {
+    updates.avatar = authUser.photoURL;
+  }
+  if (isDevAdmin && (data.role !== 'dev' || data.status !== 'approved')) {
+    updates.role = 'dev';
+    updates.status = 'approved';
+  }
+
+  if (Object.keys(updates).length === 0) return data;
+
+  updates.updatedAt = new Date().toISOString();
+  await updateDoc(userRef, updates);
+  return { ...data, ...updates };
+}
+
+async function registerUserFromWhitelistOrReject(
+  userRef: DocumentReference,
+  authUser: AuthUserInput,
+  email: string,
+  isDevAdmin: boolean
+): Promise<UserProfile> {
+  const qEmail = query(collection(db, USERS_COLLECTION), where('email', '==', email));
+  const querySnap = await getDocs(qEmail);
+
+  let preRegisteredData: UserProfile | null = null;
+  let oldDocIdToDelete: string | null = null;
+
+  if (!querySnap.empty) {
+    const foundDoc = querySnap.docs.find((d) => d.data().status === 'approved') || querySnap.docs[0];
+    preRegisteredData = foundDoc.data() as UserProfile;
+    if (foundDoc.id !== authUser.uid) {
+      oldDocIdToDelete = foundDoc.id;
+    }
+  }
+
+  if ((preRegisteredData && preRegisteredData.status === 'approved') || isDevAdmin) {
+    const now = new Date().toISOString();
+    const authorizedUser: UserProfile = {
+      id: authUser.uid,
+      email,
+      name: authUser.displayName || preRegisteredData?.name || email.split('@')[0] || 'Usuario',
+      avatar: authUser.photoURL || preRegisteredData?.avatar || '👤',
+      role: isDevAdmin ? 'dev' : (preRegisteredData?.role || 'user'),
+      status: 'approved',
+      companyName: isDevAdmin ? 'Ticketator Dev' : (preRegisteredData?.companyName || 'One Shipping'),
+      department: preRegisteredData?.department || '',
+      phone: preRegisteredData?.phone || '',
+      createdAt: preRegisteredData?.createdAt || now,
+      updatedAt: now,
+      approvedAt: preRegisteredData?.approvedAt || now,
+      approvedBy: preRegisteredData?.approvedBy || DEV_ADMIN_EMAIL
+    };
+
+    await setDoc(userRef, authorizedUser);
+
+    if (oldDocIdToDelete) {
+      try {
+        await deleteDoc(doc(db, USERS_COLLECTION, oldDocIdToDelete));
+      } catch (delErr) {
+        console.warn('Error eliminando doc temporal de pre-alta:', delErr);
+      }
+    }
+
+    return authorizedUser;
+  }
+
+  const now = new Date().toISOString();
+  const unauthorizedUser: UserProfile = {
+    id: authUser.uid,
+    email,
+    name: authUser.displayName || email.split('@')[0] || 'Usuario no autorizado',
+    avatar: authUser.photoURL || '👤',
+    role: 'user',
+    status: 'rejected',
+    companyName: '',
+    department: '',
+    createdAt: now,
+    updatedAt: now
+  };
+
+  await setDoc(userRef, unauthorizedUser);
+  return unauthorizedUser;
+}
+
 export const userService = {
   /**
    * Obtiene o sincroniza el perfil del usuario autenticado con Microsoft o Google.
@@ -26,131 +155,17 @@ export const userService = {
    * 3. Si es Administrador / Dev (brain@npr.cl, milenko@halat.cl) -> acceso directo como 'dev'.
    * 4. Si NO está en la lista blanca -> queda registrado como 'rejected' (acceso denegado).
    */
-  async syncAuthUser(authUser: {
-    uid: string;
-    email: string | null;
-    displayName: string | null;
-    photoURL: string | null;
-  }): Promise<UserProfile> {
+  async syncAuthUser(authUser: AuthUserInput): Promise<UserProfile> {
     const userRef = doc(db, USERS_COLLECTION, authUser.uid);
     const snap = await getDoc(userRef);
-
     const email = (authUser.email || '').toLowerCase().trim();
     const isDevAdmin = isDevAdminEmail(email);
 
-    // 1. Si ya existe el documento con su UID de Firebase
     if (snap.exists()) {
-      let data = snap.data() as UserProfile;
-      const updates: Partial<UserProfile> = {};
-
-      // Si estaba rechazado previamente, comprobar si ahora fue autorizado en la Whitelist
-      if (data.status === 'rejected') {
-        const qEmail = query(collection(db, USERS_COLLECTION), where('email', '==', email));
-        const qSnap = await getDocs(qEmail);
-        const approvedDoc = qSnap.docs.find(d => d.data().status === 'approved');
-        
-        if (approvedDoc || isDevAdmin) {
-          const preData = approvedDoc?.data() as UserProfile | undefined;
-          updates.status = 'approved';
-          updates.role = isDevAdmin ? 'dev' : (preData?.role || 'user');
-          updates.companyName = isDevAdmin ? 'Ticketator Dev' : (preData?.companyName || data.companyName || 'One Shipping');
-          updates.department = preData?.department || data.department || '';
-          updates.approvedAt = new Date().toISOString();
-          updates.approvedBy = DEV_ADMIN_EMAIL;
-
-          if (approvedDoc && approvedDoc.id !== authUser.uid) {
-            try {
-              await deleteDoc(doc(db, USERS_COLLECTION, approvedDoc.id));
-            } catch (e) {
-              console.warn('Error limpiando doc temporal de whitelist:', e);
-            }
-          }
-        }
-      }
-
-      // Si el nombre o avatar vienen de Microsoft/Google y no estaban completos, actualizarlos
-      if (authUser.displayName && (!data.name || data.name === 'Usuario' || data.name === 'Usuario no autorizado' || data.name === email.split('@')[0])) {
-        updates.name = authUser.displayName;
-      }
-      if (authUser.photoURL && (!data.avatar || data.avatar === '👤')) {
-        updates.avatar = authUser.photoURL;
-      }
-      if (isDevAdmin && (data.role !== 'dev' || data.status !== 'approved')) {
-        updates.role = 'dev';
-        updates.status = 'approved';
-      }
-
-      if (Object.keys(updates).length > 0) {
-        updates.updatedAt = new Date().toISOString();
-        await updateDoc(userRef, updates);
-        return { ...data, ...updates };
-      }
-      return data;
+      return syncExistingUserDoc(userRef, snap.data() as UserProfile, authUser, email, isDevAdmin);
     }
 
-    // 2. Buscar si existe en la Whitelist / Pre-alta por EMAIL
-    const qEmail = query(collection(db, USERS_COLLECTION), where('email', '==', email));
-    const querySnap = await getDocs(qEmail);
-
-    let preRegisteredData: UserProfile | null = null;
-    let oldDocIdToDelete: string | null = null;
-
-    if (!querySnap.empty) {
-      const foundDoc = querySnap.docs.find(d => d.data().status === 'approved') || querySnap.docs[0];
-      preRegisteredData = foundDoc.data() as UserProfile;
-      if (foundDoc.id !== authUser.uid) {
-        oldDocIdToDelete = foundDoc.id;
-      }
-    }
-
-    // Si estaba pre-registrado en la Whitelist o es el Dev Admin
-    if ((preRegisteredData && preRegisteredData.status === 'approved') || isDevAdmin) {
-      const authorizedUser: UserProfile = {
-        id: authUser.uid,
-        email: email,
-        name: authUser.displayName || preRegisteredData?.name || email.split('@')[0] || 'Usuario',
-        avatar: authUser.photoURL || preRegisteredData?.avatar || '👤',
-        role: isDevAdmin ? 'dev' : (preRegisteredData?.role || 'user'),
-        status: 'approved',
-        companyName: isDevAdmin ? 'Ticketator Dev' : (preRegisteredData?.companyName || 'One Shipping'),
-        department: preRegisteredData?.department || '',
-        phone: preRegisteredData?.phone || '',
-        createdAt: preRegisteredData?.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        approvedAt: preRegisteredData?.approvedAt || new Date().toISOString(),
-        approvedBy: preRegisteredData?.approvedBy || DEV_ADMIN_EMAIL
-      };
-
-      await setDoc(userRef, authorizedUser);
-
-      // Limpiar el documento temporal de pre-alta si tenía un ID diferente al UID
-      if (oldDocIdToDelete) {
-        try {
-          await deleteDoc(doc(db, USERS_COLLECTION, oldDocIdToDelete));
-        } catch (delErr) {
-          console.warn('Error eliminando doc temporal de pre-alta:', delErr);
-        }
-      }
-
-      return authorizedUser;
-    }
-
-    // 3. Si NO está en la Whitelist -> Se rechaza automáticamente
-    const unauthorizedUser: UserProfile = {
-      id: authUser.uid,
-      email: email,
-      name: authUser.displayName || email.split('@')[0] || 'Usuario no autorizado',
-      avatar: authUser.photoURL || '👤',
-      role: 'user',
-      status: 'rejected',
-      companyName: '',
-      department: '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-
-    await setDoc(userRef, unauthorizedUser);
-    return unauthorizedUser;
+    return registerUserFromWhitelistOrReject(userRef, authUser, email, isDevAdmin);
   },
 
   /**
@@ -288,70 +303,5 @@ export const userService = {
       ...partial,
       updatedAt: new Date().toISOString()
     });
-  },
-
-  /**
-   * Corrige el rol de un usuario a 'user' y actualiza retroactivamente
-   * todos sus comentarios en Firestore que hayan quedado guardados con role 'dev'.
-   */
-  async fixUserCommentsToUserRole(email: string): Promise<number> {
-    const cleanEmail = email.toLowerCase().trim();
-    let updatedCount = 0;
-
-    // 1. Actualizar el perfil del usuario en la colección users si existe
-    try {
-      const qUser = query(collection(db, USERS_COLLECTION), where('email', '==', cleanEmail));
-      const userSnap = await getDocs(qUser);
-      for (const uDoc of userSnap.docs) {
-        await updateDoc(doc(db, USERS_COLLECTION, uDoc.id), {
-          role: 'user',
-          updatedAt: new Date().toISOString()
-        });
-      }
-    } catch (e) {
-      console.warn('Error actualizando perfil a rol user:', e);
-    }
-
-    // 2. Buscar comentarios con authorRole == 'dev' vía collectionGroup (evita N+1 por cada ticket)
-    try {
-      const commentsSnap = await getDocs(
-        query(collectionGroup(db, 'comments'), where('authorRole', '==', 'dev'))
-      );
-      for (const cDoc of commentsSnap.docs) {
-        const cData = cDoc.data();
-        const authorEmail = (cData.authorEmail || '').toLowerCase().trim();
-        const authorName = (cData.authorName || '').toLowerCase().trim();
-
-        const matches =
-          authorEmail === cleanEmail ||
-          (cleanEmail === 'boss@npr.cl' && authorName.includes('julio'));
-
-        if (matches) {
-          await updateDoc(cDoc.ref, {
-            authorRole: 'user'
-          });
-          updatedCount++;
-        }
-      }
-
-      // 3. Actualizar lastActorRole en tickets donde aún figure como 'dev' para este usuario
-      const ticketsSnap = await getDocs(
-        query(collection(db, 'tickets'), where('lastActorRole', '==', 'dev'))
-      );
-      for (const tDoc of ticketsSnap.docs) {
-        const tData = tDoc.data();
-        const lastActorEmail = (tData.lastActorEmail || '').toLowerCase().trim();
-        const lastActorName = (tData.lastActorName || '').toLowerCase().trim();
-        if (lastActorEmail === cleanEmail || (cleanEmail === 'boss@npr.cl' && lastActorName.includes('julio'))) {
-          await updateDoc(tDoc.ref, {
-            lastActorRole: 'user'
-          });
-        }
-      }
-    } catch (err) {
-      console.error('Error actualizando comentarios en Firestore:', err);
-    }
-
-    return updatedCount;
   }
 };

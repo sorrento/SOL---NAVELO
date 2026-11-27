@@ -19,6 +19,7 @@ import { isUserSystemAdmin } from '../../types/systemConfig';
 import { Ticket } from '../../types/ticket';
 import { TimeSession } from '../../types/timeSession';
 import { HeaderTimerWidget } from '../time-tracking/HeaderTimerWidget';
+import { HeaderActionButton } from './HeaderActionButton';
 
 interface HeaderProps {
   activeView: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking';
@@ -200,137 +201,80 @@ export const Header: React.FC<HeaderProps> = ({
                 <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
                   {isDev && (
                     <>
-                      <button
-                        type="button"
+                      <HeaderActionButton
                         onClick={() => onToggleView('kanban')}
                         title="Vista Tablero Kanban"
-                        aria-label="Vista Tablero Kanban"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: '0.45rem',
-                          border: 'none',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          backgroundColor: activeView === 'kanban' ? 'white' : 'transparent',
-                          color: activeView === 'kanban' ? 'var(--primary)' : 'var(--text-muted)',
-                          boxShadow: activeView === 'kanban' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
-                        }}
+                        ariaLabel="Vista Tablero Kanban"
+                        isActive={activeView === 'kanban'}
                       >
                         <LayoutDashboard size={16} />
-                      </button>
-                      <button
-                        type="button"
+                      </HeaderActionButton>
+                      <HeaderActionButton
                         onClick={() => onToggleView('list')}
                         title="Vista Listado de Tickets"
-                        aria-label="Vista Listado de Tickets"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: '0.45rem',
-                          border: 'none',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          backgroundColor: activeView === 'list' ? 'white' : 'transparent',
-                          color: activeView === 'list' ? 'var(--primary)' : 'var(--text-muted)',
-                          boxShadow: activeView === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
-                        }}
+                        ariaLabel="Vista Listado de Tickets"
+                        isActive={activeView === 'list'}
                       >
                         <Layers size={16} />
-                      </button>
-
-                      <button
-                        type="button"
+                      </HeaderActionButton>
+                      <HeaderActionButton
                         onClick={() => onToggleView('time-tracking')}
                         title="Control de Horas de Desarrollo (In Review)"
-                        aria-label="Control de Horas"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: '0.45rem',
-                          border: 'none',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          backgroundColor: activeView === 'time-tracking' ? '#2563eb' : 'transparent',
-                          color: activeView === 'time-tracking' ? '#ffffff' : '#1d4ed8',
-                          boxShadow: activeView === 'time-tracking' ? '0 1px 3px rgba(37, 99, 235, 0.3)' : 'none'
-                        }}
+                        ariaLabel="Control de Horas"
+                        isActive={activeView === 'time-tracking'}
+                        activeBg="#2563eb"
+                        activeColor="#ffffff"
+                        inactiveColor="#1d4ed8"
+                        activeShadow="0 1px 3px rgba(37, 99, 235, 0.3)"
                       >
                         <Clock size={16} />
-                      </button>
+                      </HeaderActionButton>
                     </>
                   )}
 
                   {canAccessEmailer && (
-                    <button
-                      type="button"
+                    <HeaderActionButton
                       onClick={() => onToggleView('emailer')}
                       title="Reportes NPR (Generador de correos de estado)"
-                      aria-label="Reportes NPR"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: '0.45rem',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        backgroundColor: activeView === 'emailer' ? '#0284c7' : 'transparent',
-                        color: activeView === 'emailer' ? '#ffffff' : '#0369a1',
-                        boxShadow: activeView === 'emailer' ? '0 1px 3px rgba(2, 132, 199, 0.3)' : 'none'
-                      }}
+                      ariaLabel="Reportes NPR"
+                      isActive={activeView === 'emailer'}
+                      activeBg="#0284c7"
+                      activeColor="#ffffff"
+                      inactiveColor="#0369a1"
+                      activeShadow="0 1px 3px rgba(2, 132, 199, 0.3)"
                     >
                       <Mail size={16} />
-                    </button>
+                    </HeaderActionButton>
                   )}
 
                   {canAccessPeerBalance && (
-                    <button
-                      type="button"
+                    <HeaderActionButton
                       onClick={() => onToggleView('peer-balance')}
                       title="Balance y Neteo de Horas entre Socios"
-                      aria-label="Balance y Neteo"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: '0.45rem',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        backgroundColor: activeView === 'peer-balance' ? '#0f172a' : 'transparent',
-                        color: activeView === 'peer-balance' ? '#38bdf8' : '#334155',
-                        boxShadow: activeView === 'peer-balance' ? '0 1px 3px rgba(15, 23, 42, 0.4)' : 'none'
-                      }}
+                      ariaLabel="Balance y Neteo"
+                      isActive={activeView === 'peer-balance'}
+                      activeBg="#0f172a"
+                      activeColor="#38bdf8"
+                      inactiveColor="#334155"
+                      activeShadow="0 1px 3px rgba(15, 23, 42, 0.4)"
                     >
                       <Scale size={16} />
-                    </button>
+                    </HeaderActionButton>
                   )}
 
                   {isDev && (
-                    <button
-                      type="button"
+                    <HeaderActionButton
                       onClick={() => onToggleView('questionnaire')}
                       title="Dudas & Briefings de Desarrollo para Clientes"
-                      aria-label="Dudas y Briefings"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: '0.45rem',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        backgroundColor: activeView === 'questionnaire' ? '#4f46e5' : 'transparent',
-                        color: activeView === 'questionnaire' ? '#ffffff' : '#4f46e5',
-                        boxShadow: activeView === 'questionnaire' ? '0 1px 3px rgba(79, 70, 229, 0.3)' : 'none'
-                      }}
+                      ariaLabel="Dudas y Briefings"
+                      isActive={activeView === 'questionnaire'}
+                      activeBg="#4f46e5"
+                      activeColor="#ffffff"
+                      inactiveColor="#4f46e5"
+                      activeShadow="0 1px 3px rgba(79, 70, 229, 0.3)"
                     >
                       <HelpCircle size={16} />
-                    </button>
+                    </HeaderActionButton>
                   )}
                 </div>
               )}

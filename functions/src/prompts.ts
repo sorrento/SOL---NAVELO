@@ -1,8 +1,6 @@
 export interface BuildPromptParams {
   rawText?: string;
   transcription?: string;
-  knownCompanies?: string[];
-  skipCompanyPrediction?: boolean;
 }
 
 /**
@@ -10,22 +8,9 @@ export interface BuildPromptParams {
  */
 export function buildTriagePrompt(params: BuildPromptParams): string {
   const userText = params.transcription || params.rawText || 'No explicit text provided. Analyze visual evidence in attached images.';
-  const companiesList = (params.knownCompanies && params.knownCompanies.length > 0)
-    ? params.knownCompanies.join(', ')
-    : 'One Shipping, ArtBPO, Ticketator, Commercial CRM, Customer Portal, Billing';
-
-  const companyDetectionInstruction = params.skipCompanyPrediction
-    ? `2. COMPANY / APP DETECTION:
-   - The user/author explicitly defines the project/company.
-   - DO NOT predict or deduce the company/app. Always return null for "companyName".`
-    : `2. COMPANY / APP DETECTION:
-   - Do NOT attempt to guess or invent the company/app. Return null for "companyName".`;
 
   return `You are an AI assistant for technical ticket triage in Ticketator.
 Analyze the information provided by the user (text / voice dictation / transcription) and any attached screenshots or images.
-
-KNOWN COMPANIES / PRODUCTS / APPS CATALOG:
-[${companiesList}]
 
 USER TEXT / DICTATION / TRANSCRIPTION:
 """
@@ -34,7 +19,9 @@ ${userText}
 
 KEY INSTRUCTIONS:
 1. IMAGES / SCREENSHOTS: Analyze them thoroughly (detect error messages, modal alerts, broken UI elements, console logs).
-${companyDetectionInstruction}
+2. COMPANY / APP DETECTION:
+   - The user/author explicitly defines the project/company.
+   - DO NOT predict or deduce the company/app. Always return null for "companyName".
 
 TASK:
 Generate a strict JSON object with the following keys:

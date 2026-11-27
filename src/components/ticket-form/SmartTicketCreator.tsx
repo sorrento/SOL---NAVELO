@@ -371,19 +371,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       }
 
       const subSectionName = selectedSubSection.trim() || undefined;
-
-      const newTicket: Ticket = {
-        id: ticketId,
+      const newTicket = await finalizeAndCreateTicket(ticketId, {
         title: 'Analyzing clip with AI...',
         description: recordedResult.transcription || 'Screen recording submitted for team review.',
         transcription: recordedResult.transcription,
-        category: 'bug',
-        priority: isUrgent ? 'urgent' : 'normal',
-        isUserUrgent: isUrgent,
-        status: (isDev && isBacklog) ? 'backlog' : 'abierto',
-        authorId: effectiveAuthor.id,
-        authorName: effectiveAuthor.name,
-        authorEmail: effectiveAuthor.email,
         companyName: projectName,
         subSection: subSectionName,
         videoUrl: uploadRes.videoUrl,
@@ -393,20 +384,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         attachments: uploadedAttachments,
         clipDuration: recordedResult.duration,
         clipSize: recordedResult.size,
-        creationMethod: 'screen_recording',
-        aiProcessed: false,
-        commentCount: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
+        creationMethod: 'screen_recording'
+      });
 
-      if (projectName) {
-        await ticketService.addCompany(projectName);
-        if (subSectionName) {
-          await ticketService.addSubSection(projectName, subSectionName);
-        }
-      }
-      await ticketService.createTicket(newTicket);
       onTicketCreated(newTicket);
       onResetRecord();
       clearAttachments();
@@ -419,6 +399,37 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const finalizeAndCreateTicket = async (
+    ticketId: string,
+    fields: Omit<Ticket, 'id' | 'category' | 'priority' | 'isUserUrgent' | 'status' | 'authorId' | 'authorName' | 'authorEmail' | 'aiProcessed' | 'commentCount' | 'createdAt' | 'updatedAt'>
+  ): Promise<Ticket> => {
+    const now = new Date().toISOString();
+    const newTicket: Ticket = {
+      ...fields,
+      id: ticketId,
+      category: 'bug',
+      priority: isUrgent ? 'urgent' : 'normal',
+      isUserUrgent: isUrgent,
+      status: (isDev && isBacklog) ? 'backlog' : 'abierto',
+      authorId: effectiveAuthor.id,
+      authorName: effectiveAuthor.name,
+      authorEmail: effectiveAuthor.email,
+      aiProcessed: false,
+      commentCount: 0,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    if (fields.companyName) {
+      await ticketService.addCompany(fields.companyName);
+      if (fields.subSection) {
+        await ticketService.addSubSection(fields.companyName, fields.subSection);
+      }
+    }
+    await ticketService.createTicket(newTicket);
+    return newTicket;
   };
 
   // Submit from Note / Screenshots / Voice
@@ -452,40 +463,20 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       }
 
       const subSectionName = selectedSubSection.trim() || undefined;
-
-      const newTicket: Ticket = {
-        id: ticketId,
+      const newTicket = await finalizeAndCreateTicket(ticketId, {
         title: 'Analyzing note with AI...',
         description: 'Processing text, screenshots, and audio with Gemini in backend...',
         rawInputText: inputText.trim(),
         transcription: inputText.trim(),
-        category: 'bug',
-        priority: isUrgent ? 'urgent' : 'normal',
-        isUserUrgent: isUrgent,
-        status: (isDev && isBacklog) ? 'backlog' : 'abierto',
-        authorId: effectiveAuthor.id,
-        authorName: effectiveAuthor.name,
-        authorEmail: effectiveAuthor.email,
         companyName: projectName,
         subSection: subSectionName,
         attachments: uploadedAttachments,
         audioUrl,
         audioStoragePath,
         audioDuration: voiceAudioBlob?.duration,
-        creationMethod: 'note_image_voice',
-        aiProcessed: false,
-        commentCount: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
+        creationMethod: 'note_image_voice'
+      });
 
-      if (projectName) {
-        await ticketService.addCompany(projectName);
-        if (subSectionName) {
-          await ticketService.addSubSection(projectName, subSectionName);
-        }
-      }
-      await ticketService.createTicket(newTicket);
       onTicketCreated(newTicket);
 
       setInputText('');

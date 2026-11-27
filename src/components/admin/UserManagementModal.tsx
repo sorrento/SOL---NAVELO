@@ -18,6 +18,8 @@ import {
   Eye
 } from 'lucide-react';
 import { UserAvatar } from '../common/UserAvatar';
+import { UserPreRegisterModal } from './UserPreRegisterModal';
+import { UserEditApprovalModal } from './UserEditApprovalModal';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -44,12 +46,6 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
 
   // Whitelist pre-registration
   const [showPreRegModal, setShowPreRegModal] = useState(false);
-  const [preRegEmail, setPreRegEmail] = useState('');
-  const [preRegCompany, setPreRegCompany] = useState('One Shipping');
-  const [preRegDepartment, setPreRegDepartment] = useState('');
-  const [preRegRole, setPreRegRole] = useState<'user' | 'dev'>('user');
-  const [preRegLoading, setPreRegLoading] = useState(false);
-  const [preRegError, setPreRegError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -60,34 +56,6 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const handlePreRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!preRegEmail || !preRegEmail.includes('@')) {
-      setPreRegError('Please enter a valid corporate email');
-      return;
-    }
-
-    try {
-      setPreRegLoading(true);
-      setPreRegError(null);
-      await userService.preRegisterUser({
-        email: preRegEmail.trim(),
-        role: preRegRole,
-        companyName: preRegCompany.trim() || 'One Shipping',
-        department: preRegDepartment.trim()
-      });
-      setPreRegEmail('');
-      setPreRegDepartment('');
-      setShowPreRegModal(false);
-      setActiveTab('approved');
-    } catch (err: any) {
-      console.error('Error pre-registering user:', err);
-      setPreRegError(err.message || 'Error creating user pre-registration');
-    } finally {
-      setPreRegLoading(false);
-    }
-  };
 
   const pendingUsers = users.filter((u) => u.status === 'pending');
   const approvedUsers = users.filter((u) => u.status === 'approved');
@@ -290,13 +258,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <button
-              onClick={() => {
-                setPreRegEmail('');
-                setPreRegDepartment('');
-                setPreRegCompany('One Shipping');
-                setPreRegError(null);
-                setShowPreRegModal(true);
-              }}
+              onClick={() => setShowPreRegModal(true)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -514,318 +476,27 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
           )}
         </div>
 
-        {/* Edit / Approve Modal */}
-        {selectedUserForEdit && (
-          <div style={{
-            position: 'absolute',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            backdropFilter: 'blur(3px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1.5rem',
-            zIndex: 10
-          }}>
-            <div style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '16px',
-              padding: '1.75rem',
-              maxWidth: '480px',
-              width: '100%',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)'
-            }}>
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: '0 0 0.5rem 0' }}>
-                Approve / Edit User
-              </h3>
-              <p style={{ fontSize: '0.825rem', color: '#64748b', marginBottom: '1.25rem' }}>
-                Configure access permissions and organization for <strong>{selectedUserForEdit.name}</strong> ({selectedUserForEdit.email}).
-              </p>
+        <UserEditApprovalModal
+          user={selectedUserForEdit}
+          editCompany={editCompany}
+          editDepartment={editDepartment}
+          editRole={editRole}
+          isSaving={isSaving}
+          onChangeCompany={setEditCompany}
+          onChangeDepartment={setEditDepartment}
+          onChangeRole={setEditRole}
+          onCancel={() => setSelectedUserForEdit(null)}
+          onSave={handleSaveApproval}
+        />
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                    Company / Organization:
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. One Shipping, ArtBPO, Billing..."
-                    value={editCompany}
-                    onChange={(e) => setEditCompany(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.85rem',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.875rem'
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                    Department / Area:
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Operations, Logistics, Sales..."
-                    value={editDepartment}
-                    onChange={(e) => setEditDepartment(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.85rem',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.875rem'
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                    Platform Role:
-                  </label>
-                  <select
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as 'user' | 'dev')}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.85rem',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.875rem',
-                      backgroundColor: '#ffffff'
-                    }}
-                  >
-                    <option value="user">User (Create & track tickets)</option>
-                    <option value="dev">Developer / Dev Team (Full Kanban & ticket resolution)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                <button
-                  onClick={() => setSelectedUserForEdit(null)}
-                  style={{
-                    padding: '0.6rem 1rem',
-                    backgroundColor: '#f1f5f9',
-                    color: '#475569',
-                    border: 'none',
-                    borderRadius: '8px',
-                    fontWeight: 700,
-                    fontSize: '0.85rem',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveApproval}
-                  disabled={isSaving}
-                  style={{
-                    padding: '0.6rem 1.25rem',
-                    backgroundColor: '#0284c7',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '8px',
-                    fontWeight: 700,
-                    fontSize: '0.85rem',
-                    cursor: isSaving ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  {isSaving ? 'Saving...' : 'Save & Approve'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Pre-registration Modal */}
-        {showPreRegModal && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.75)',
-            zIndex: 10001,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem'
-          }}>
-            <div style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '16px',
-              maxWidth: '480px',
-              width: '100%',
-              padding: '1.75rem',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <div style={{
-                    width: '36px',
-                    height: '36px',
-                    backgroundColor: '#e0f2fe',
-                    color: '#0284c7',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}>
-                    <UserPlus size={20} />
-                  </div>
-                  <div>
-                    <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                      Pre-register User (Whitelist)
-                    </h3>
-                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                      Authorize access prior to first sign-in
-                    </span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowPreRegModal(false)}
-                  style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {preRegError && (
-                <div style={{
-                  backgroundColor: '#fee2e2',
-                  border: '1px solid #fecaca',
-                  color: '#b91c1c',
-                  padding: '0.6rem 0.85rem',
-                  borderRadius: '8px',
-                  fontSize: '0.8rem',
-                  marginBottom: '1rem'
-                }}>
-                  {preRegError}
-                </div>
-              )}
-
-              <form onSubmit={handlePreRegister} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                    Corporate Email (Microsoft 365 / Google): <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="e.g. user@oneshipping.com"
-                    value={preRegEmail}
-                    onChange={(e) => setPreRegEmail(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.85rem',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.875rem'
-                    }}
-                  />
-                  <span style={{ fontSize: '0.725rem', color: '#64748b', marginTop: '0.25rem', display: 'block' }}>
-                    ℹ️ The full name will be automatically retrieved from Microsoft/Google upon their first sign-in.
-                  </span>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                    Company / Organization:
-                  </label>
-                  <input
-                    type="text"
-                    value={preRegCompany}
-                    onChange={(e) => setPreRegCompany(e.target.value)}
-                    placeholder="One Shipping"
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.85rem',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.875rem'
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                    Department:
-                  </label>
-                  <input
-                    type="text"
-                    value={preRegDepartment}
-                    onChange={(e) => setPreRegDepartment(e.target.value)}
-                    placeholder="e.g. Operations, Logistics, Billing..."
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.85rem',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.875rem'
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                    Platform Role:
-                  </label>
-                  <select
-                    value={preRegRole}
-                    onChange={(e) => setPreRegRole(e.target.value as 'user' | 'dev')}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.85rem',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.875rem',
-                      backgroundColor: '#ffffff'
-                    }}
-                  >
-                    <option value="user">User (Create & track tickets)</option>
-                    <option value="dev">Developer / Dev Team (Full access & Kanban)</option>
-                  </select>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowPreRegModal(false)}
-                    style={{
-                      padding: '0.6rem 1rem',
-                      backgroundColor: '#f1f5f9',
-                      color: '#475569',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontWeight: 700,
-                      fontSize: '0.85rem',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={preRegLoading}
-                    style={{
-                      padding: '0.6rem 1.25rem',
-                      backgroundColor: '#0284c7',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontWeight: 700,
-                      fontSize: '0.85rem',
-                      cursor: preRegLoading ? 'not-allowed' : 'pointer'
-                    }}
-                  >
-                    {preRegLoading ? 'Saving...' : 'Authorize User'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
+        <UserPreRegisterModal
+          isOpen={showPreRegModal}
+          onClose={() => setShowPreRegModal(false)}
+          onSuccess={() => {
+            setShowPreRegModal(false);
+            setActiveTab('approved');
+          }}
+        />
       </div>
     </div>
   );

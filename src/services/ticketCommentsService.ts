@@ -11,6 +11,56 @@ import {
   saveLocalTickets
 } from './ticketLocalStore';
 
+export function buildTicketPatchForComment(
+  currentTicket: Ticket | undefined,
+  comment: TicketComment,
+  newStatus: TicketStatus | undefined,
+  now: string
+): Partial<Ticket> {
+  const waitingFor = getWaitingForAfterComment(comment.authorRole, newStatus);
+  const patch: Partial<Ticket> = {
+    waitingFor,
+    clientEnteredAt: waitingFor === 'user' ? now : undefined,
+    lastActorRole: comment.authorRole,
+    lastActorName: comment.authorName,
+    lastActorEmail: comment.authorEmail,
+    lastActivityAt: now,
+    lastActivityType: newStatus ? 'status_change' : 'comment',
+    lastUpdatedByEmail: comment.authorEmail,
+    updatedAt: now
+  };
+
+  if (currentTicket) {
+    patch.clientWaitTimeMs = computeAccumulatedClientWaitMs(currentTicket, now);
+    if (comment.authorRole === 'dev' && !currentTicket.takenAt) {
+      patch.takenAt = now;
+    }
+  }
+
+  if (comment.clarificationRequest) {
+    patch.activeClarification = comment.clarificationRequest;
+  }
+
+  if (newStatus) {
+    patch.status = newStatus;
+    patch.statusChangeCommentId = comment.id;
+    if (
+      comment.authorRole === 'dev' &&
+      !currentTicket?.firstResolvedAt &&
+      (newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado')
+    ) {
+      patch.firstResolvedAt = now;
+    }
+    if (newStatus === 'resuelto' || (newStatus === 'cerrado' && currentTicket?.status !== 'resuelto')) {
+      patch.finalResolvedAt = now;
+    } else if (newStatus === 'cerrado' && !currentTicket?.finalResolvedAt) {
+      patch.finalResolvedAt = currentTicket?.lastActivityAt || currentTicket?.updatedAt || now;
+    }
+  }
+
+  return patch;
+}
+
 export const ticketCommentsService = {
   async addComment(comment: TicketComment, newStatus?: TicketStatus): Promise<void> {
     if (newStatus === 'en_revision' && comment.authorRole !== 'dev') {
@@ -26,48 +76,17 @@ export const ticketCommentsService = {
         await setDoc(commentDocRef, sanitizedComment);
 
         const ticketRef = doc(db, 'tickets', comment.ticketId);
-        const updateData: any = {
-          waitingFor: getWaitingForAfterComment(comment.authorRole, newStatus),
-          lastActorRole: comment.authorRole,
-          lastActorName: comment.authorName,
-          lastActorEmail: comment.authorEmail || null,
-          lastActivityAt: now,
-          lastActivityType: newStatus ? 'status_change' : 'comment',
-          lastUpdatedByEmail: comment.authorEmail || null,
-          commentCount: increment(1),
-          updatedAt: now
-        };
-
         const docSnap = await getDoc(ticketRef);
         const currentData = docSnap.exists() ? (docSnap.data() as Ticket) : undefined;
-        if (currentData) {
-          updateData.clientWaitTimeMs = computeAccumulatedClientWaitMs(currentData, now);
-          updateData.clientEnteredAt = updateData.waitingFor === 'user' ? now : null;
-          if (comment.authorRole === 'dev' && !currentData.takenAt) {
-            updateData.takenAt = now;
-          }
-        }
+        const patch = buildTicketPatchForComment(currentData, comment, newStatus, now);
 
-        if (comment.clarificationRequest) {
-          updateData.activeClarification = comment.clarificationRequest;
-        }
-
-        if (newStatus) {
-          updateData.status = newStatus;
-          updateData.statusChangeCommentId = comment.id;
-          if (
-            comment.authorRole === 'dev' &&
-            !currentData?.firstResolvedAt &&
-            (newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado')
-          ) {
-            updateData.firstResolvedAt = now;
-          }
-          if (newStatus === 'resuelto' || (newStatus === 'cerrado' && currentData?.status !== 'resuelto')) {
-            updateData.finalResolvedAt = now;
-          } else if (newStatus === 'cerrado' && !currentData?.finalResolvedAt) {
-            updateData.finalResolvedAt = currentData?.lastActivityAt || currentData?.updatedAt || now;
-          }
-        }
+        const updateData: Record<string, any> = {
+          ...patch,
+          lastActorEmail: patch.lastActorEmail ?? null,
+          lastUpdatedByEmail: patch.lastUpdatedByEmail ?? null,
+          clientEnteredAt: patch.clientEnteredAt ?? null,
+          commentCount: increment(1)
+        };
 
         await updateDoc(ticketRef, updateData);
         return;
@@ -83,40 +102,12 @@ export const ticketCommentsService = {
     const tickets = getLocalTickets();
     const tIdx = tickets.findIndex((t) => t.id === comment.ticketId);
     if (tIdx !== -1) {
-      const previousStatus = tickets[tIdx].status;
-      tickets[tIdx].clientWaitTimeMs = computeAccumulatedClientWaitMs(tickets[tIdx], now);
-      if (newStatus) {
-        tickets[tIdx].status = newStatus;
-        tickets[tIdx].statusChangeCommentId = comment.id;
-        if (
-          comment.authorRole === 'dev' &&
-          !tickets[tIdx].firstResolvedAt &&
-          (newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado')
-        ) {
-          tickets[tIdx].firstResolvedAt = now;
-        }
-        if (newStatus === 'resuelto' || (newStatus === 'cerrado' && previousStatus !== 'resuelto')) {
-          tickets[tIdx].finalResolvedAt = now;
-        } else if (newStatus === 'cerrado' && !tickets[tIdx].finalResolvedAt) {
-          tickets[tIdx].finalResolvedAt = tickets[tIdx].lastActivityAt || tickets[tIdx].updatedAt || now;
-        }
-      }
-      tickets[tIdx].waitingFor = getWaitingForAfterComment(comment.authorRole, newStatus);
-      tickets[tIdx].clientEnteredAt = tickets[tIdx].waitingFor === 'user' ? now : undefined;
-      if (comment.clarificationRequest) {
-        tickets[tIdx].activeClarification = comment.clarificationRequest;
-      }
-      if (comment.authorRole === 'dev' && !tickets[tIdx].takenAt) {
-        tickets[tIdx].takenAt = now;
-      }
-      tickets[tIdx].commentCount = (tickets[tIdx].commentCount || 0) + 1;
-      tickets[tIdx].lastActorRole = comment.authorRole;
-      tickets[tIdx].lastActorName = comment.authorName;
-      tickets[tIdx].lastActorEmail = comment.authorEmail;
-      tickets[tIdx].lastActivityAt = now;
-      tickets[tIdx].lastActivityType = newStatus ? 'status_change' : 'comment';
-      tickets[tIdx].lastUpdatedByEmail = comment.authorEmail;
-      tickets[tIdx].updatedAt = now;
+      const patch = buildTicketPatchForComment(tickets[tIdx], comment, newStatus, now);
+      tickets[tIdx] = {
+        ...tickets[tIdx],
+        ...patch,
+        commentCount: (tickets[tIdx].commentCount || 0) + 1
+      };
       saveLocalTickets(tickets);
     }
 
@@ -229,30 +220,6 @@ export const ticketCommentsService = {
     };
 
     await ticketCommentsService.addComment(newComment, 'abierto');
-
-    if (isFirebaseConnected()) {
-      try {
-        const ticketRef = doc(db, 'tickets', ticket.id);
-        await updateDoc(ticketRef, {
-          activeClarification: updatedClarification,
-          status: 'abierto',
-          updatedAt: now
-        });
-      } catch (err) {
-        console.warn('Error updating clarification in Firestore:', err);
-      }
-    } else {
-      const tickets = getLocalTickets();
-      const tIdx = tickets.findIndex((t) => t.id === ticket.id);
-      if (tIdx !== -1) {
-        tickets[tIdx].activeClarification = updatedClarification;
-        tickets[tIdx].status = 'abierto';
-        tickets[tIdx].updatedAt = now;
-        saveLocalTickets(tickets);
-      }
-    }
-
-    window.dispatchEvent(new CustomEvent('ticketator_comment_added', { detail: { ticketId: ticket.id } }));
   },
 
   async deleteComment(ticketId: string, commentId: string): Promise<void> {

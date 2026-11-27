@@ -4,6 +4,26 @@ import { buildTriagePrompt } from './prompts';
 const apiKey = process.env.GEMINI_API_KEY || '';
 const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
+const TRIAGE_MODEL_CANDIDATES = [
+  configuredModel,
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite'
+].filter((val, idx, arr) => arr.indexOf(val) === idx);
+
+const CHECKLIST_MODEL_CANDIDATES = [
+  configuredModel,
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.1-flash-lite'
+].filter((val, idx, arr) => arr.indexOf(val) === idx);
+
+function stripJsonCodeFences(text: string): string {
+  return text.replace(/```json/gi, '').replace(/```/gi, '').trim();
+}
+
 export interface AIAnalysisResult {
   title: string;
   description?: string;
@@ -43,19 +63,8 @@ export async function processTicketWithGemini(params: {
   imageUrl?: string;
   audioUrl?: string;
   attachments?: Array<{ url: string; type?: string }>;
-  knownCompanies?: string[];
-  skipCompanyPrediction?: boolean;
 }): Promise<AIAnalysisResult> {
   // Modelos candidatos compatibles con las nuevas claves de Google Generative AI
-  const modelCandidates = [
-    configuredModel,
-    'gemini-3.7-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash',
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite'
-  ].filter((val, idx, arr) => arr.indexOf(val) === idx);
-
   if (!apiKey) {
     console.log('⚠️ GEMINI_API_KEY not configured. Generating fallback structured data.');
     const fallbackTitle = params.rawText
@@ -102,14 +111,12 @@ export async function processTicketWithGemini(params: {
 
   const prompt = buildTriagePrompt({
     rawText: params.rawText,
-    transcription: params.transcription,
-    knownCompanies: params.knownCompanies,
-    skipCompanyPrediction: params.skipCompanyPrediction
+    transcription: params.transcription
   });
 
   const genAI = new GoogleGenerativeAI(apiKey);
 
-  for (const modelName of modelCandidates) {
+  for (const modelName of TRIAGE_MODEL_CANDIDATES) {
     try {
       console.log(`🧠 Invoking ${modelName} with ${imageParts.length} images...`);
       const model = genAI.getGenerativeModel({ model: modelName });
@@ -119,7 +126,7 @@ export async function processTicketWithGemini(params: {
       const response = await result.response;
       const text = response.text() || '';
 
-      const cleanedJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
+      const cleanedJson = stripJsonCodeFences(text);
       const parsed = JSON.parse(cleanedJson);
 
       const deducedCompany = parsed.companyName && parsed.companyName !== 'Desconocido' && parsed.companyName !== 'null'
@@ -171,18 +178,19 @@ export interface ReleaseNotesAIResult {
   markdownFull: string;
 }
 
+function buildReleaseNotesFallback(params: GenerateReleaseNotesParams, summary: string, markdownFull: string): ReleaseNotesAIResult {
+  return {
+    summary,
+    improvements: params.tickets.filter(t => t.category === 'feature').map(t => `#${t.id}: ${t.title}`),
+    bugFixes: params.tickets.filter(t => t.category === 'bug').map(t => `#${t.id}: ${t.title}`),
+    otherChanges: params.tickets.filter(t => t.category !== 'feature' && t.category !== 'bug').map(t => `#${t.id}: ${t.title}`),
+    markdownFull
+  };
+}
+
 export async function generateReleaseNotesWithGemini(
   params: GenerateReleaseNotesParams
 ): Promise<ReleaseNotesAIResult> {
-  const modelCandidates = [
-    configuredModel,
-    'gemini-3.7-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash',
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite'
-  ].filter((val, idx, arr) => arr.indexOf(val) === idx);
-
   const lang = params.language || 'es';
   const isSpanish = lang.toLowerCase().startsWith('es');
   const langName = isSpanish ? 'Spanish (Español)' : (lang.toLowerCase().startsWith('en') ? 'English' : lang);
@@ -219,18 +227,16 @@ Return ONLY the raw JSON without markdown code blocks.`;
 
   if (!apiKey) {
     console.warn('⚠️ GEMINI_API_KEY not set for release notes generation.');
-    return {
-      summary: `Release summary for ${params.projectName} (${params.fromVersion} -> ${params.toVersion}). Total tickets: ${params.tickets.length}.`,
-      improvements: params.tickets.filter(t => t.category === 'feature').map(t => `#${t.id}: ${t.title}`),
-      bugFixes: params.tickets.filter(t => t.category === 'bug').map(t => `#${t.id}: ${t.title}`),
-      otherChanges: params.tickets.filter(t => t.category !== 'feature' && t.category !== 'bug').map(t => `#${t.id}: ${t.title}`),
-      markdownFull: `# Release Notes - ${params.projectName}\n\n**Range:** ${params.fromVersion} to ${params.toVersion}\n\nTotal tickets: ${params.tickets.length}`
-    };
+    return buildReleaseNotesFallback(
+      params,
+      `Release summary for ${params.projectName} (${params.fromVersion} -> ${params.toVersion}). Total tickets: ${params.tickets.length}.`,
+      `# Release Notes - ${params.projectName}\n\n**Range:** ${params.fromVersion} to ${params.toVersion}\n\nTotal tickets: ${params.tickets.length}`
+    );
   }
 
   const genAI = new GoogleGenerativeAI(apiKey);
 
-  for (const modelName of modelCandidates) {
+  for (const modelName of TRIAGE_MODEL_CANDIDATES) {
     try {
       console.log(`🧠 [ReleaseNotes] Invoking ${modelName}...`);
       const model = genAI.getGenerativeModel({ model: modelName });
@@ -238,7 +244,7 @@ Return ONLY the raw JSON without markdown code blocks.`;
       const response = await result.response;
       const text = response.text() || '';
 
-      const cleanedJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
+      const cleanedJson = stripJsonCodeFences(text);
       const parsed = JSON.parse(cleanedJson);
 
       return {
@@ -254,13 +260,11 @@ Return ONLY the raw JSON without markdown code blocks.`;
   }
 
   // Fallback
-  return {
-    summary: `Release notes for ${params.projectName} spanning versions ${params.fromVersion} to ${params.toVersion}. Including ${params.tickets.length} tickets.`,
-    improvements: params.tickets.filter(t => t.category === 'feature').map(t => `#${t.id}: ${t.title}`),
-    bugFixes: params.tickets.filter(t => t.category === 'bug').map(t => `#${t.id}: ${t.title}`),
-    otherChanges: params.tickets.filter(t => t.category !== 'feature' && t.category !== 'bug').map(t => `#${t.id}: ${t.title}`),
-    markdownFull: `# Release Notes: ${params.projectName}\n\nFrom **${params.fromVersion}** to **${params.toVersion}**`
-  };
+  return buildReleaseNotesFallback(
+    params,
+    `Release notes for ${params.projectName} spanning versions ${params.fromVersion} to ${params.toVersion}. Including ${params.tickets.length} tickets.`,
+    `# Release Notes: ${params.projectName}\n\nFrom **${params.fromVersion}** to **${params.toVersion}**`
+  );
 }
 
 /**
@@ -271,13 +275,6 @@ export async function generateChecklistWithGemini(description: string): Promise<
     console.warn('⚠️ GEMINI_API_KEY not set for checklist generation.');
     return [];
   }
-
-  const modelCandidates = [
-    configuredModel,
-    'gemini-3.5-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3.1-flash-lite'
-  ].filter((val, idx, arr) => arr.indexOf(val) === idx);
 
   const prompt = `Eres un Lead Software Developer y gestor técnico. A partir de la siguiente descripción de una petición de software, extrae un listado de tareas técnicas claras, concretas y procesables para un checklist de desarrollo.
 Reglas:
@@ -291,12 +288,12 @@ ${description}`;
 
   const genAI = new GoogleGenerativeAI(apiKey);
 
-  for (const modelName of modelCandidates) {
+  for (const modelName of CHECKLIST_MODEL_CANDIDATES) {
     try {
       const model = genAI.getGenerativeModel({ model: modelName });
       const res = await model.generateContent(prompt);
       const responseText = res.response.text() || '';
-      const cleanedJson = responseText.replace(/```json/gi, '').replace(/```/gi, '').trim();
+      const cleanedJson = stripJsonCodeFences(responseText);
       const parsed = JSON.parse(cleanedJson);
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed.map((item: unknown) => String(item).trim()).filter(Boolean);

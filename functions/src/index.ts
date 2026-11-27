@@ -13,16 +13,3 @@ export {
 } from './triggers/userTriggers';
 
 export { ticketator_onEmailerReportCreated } from './triggers/emailerTriggers';
-
-export {
-  ticketator_processTicketHttp,
-  ticketator_generateReleaseNotesHttp,
-  ticketator_generateChecklistHttp
-} from './http/aiEndpoints';
-
-export {
-  ticketator_getImageProxy,
-  ticketator_uploadFile
-} from './http/uploadEndpoint';
-
-export { ticketator_sendClientRemindersHttp } from './http/remindersEndpoint';

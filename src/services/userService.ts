@@ -1,5 +1,6 @@
 import {
   collection,
+  collectionGroup,
   doc,
   getDoc,
   getDocs,
@@ -311,40 +312,40 @@ export const userService = {
       console.warn('Error actualizando perfil a rol user:', e);
     }
 
-    // 2. Buscar en todos los tickets los comentarios de este email
+    // 2. Buscar comentarios con authorRole == 'dev' vía collectionGroup (evita N+1 por cada ticket)
     try {
-      const ticketsSnap = await getDocs(collection(db, 'tickets'));
-      for (const tDoc of ticketsSnap.docs) {
-        const commentsRef = collection(db, 'tickets', tDoc.id, 'comments');
-        const cSnap = await getDocs(commentsRef);
-        for (const cDoc of cSnap.docs) {
-          const cData = cDoc.data();
-          const authorEmail = (cData.authorEmail || '').toLowerCase().trim();
-          const authorName = (cData.authorName || '').toLowerCase().trim();
+      const commentsSnap = await getDocs(
+        query(collectionGroup(db, 'comments'), where('authorRole', '==', 'dev'))
+      );
+      for (const cDoc of commentsSnap.docs) {
+        const cData = cDoc.data();
+        const authorEmail = (cData.authorEmail || '').toLowerCase().trim();
+        const authorName = (cData.authorName || '').toLowerCase().trim();
 
-          // Coincidencia por correo o por nombre conocido si no vino email
-          const matches =
-            authorEmail === cleanEmail ||
-            (cleanEmail === 'boss@npr.cl' && authorName.includes('julio'));
+        const matches =
+          authorEmail === cleanEmail ||
+          (cleanEmail === 'boss@npr.cl' && authorName.includes('julio'));
 
-          if (matches && cData.authorRole === 'dev') {
-            await updateDoc(doc(db, 'tickets', tDoc.id, 'comments', cDoc.id), {
-              authorRole: 'user'
-            });
-            updatedCount++;
-          }
+        if (matches) {
+          await updateDoc(cDoc.ref, {
+            authorRole: 'user'
+          });
+          updatedCount++;
         }
+      }
 
-        // Si el ticket tiene como lastActorEmail este usuario o el último comentario es de él, asegurar lastActorRole en el ticket
+      // 3. Actualizar lastActorRole en tickets donde aún figure como 'dev' para este usuario
+      const ticketsSnap = await getDocs(
+        query(collection(db, 'tickets'), where('lastActorRole', '==', 'dev'))
+      );
+      for (const tDoc of ticketsSnap.docs) {
         const tData = tDoc.data();
         const lastActorEmail = (tData.lastActorEmail || '').toLowerCase().trim();
         const lastActorName = (tData.lastActorName || '').toLowerCase().trim();
         if (lastActorEmail === cleanEmail || (cleanEmail === 'boss@npr.cl' && lastActorName.includes('julio'))) {
-          if (tData.lastActorRole !== 'user') {
-            await updateDoc(doc(db, 'tickets', tDoc.id), {
-              lastActorRole: 'user'
-            });
-          }
+          await updateDoc(tDoc.ref, {
+            lastActorRole: 'user'
+          });
         }
       }
     } catch (err) {

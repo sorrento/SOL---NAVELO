@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, increment, onSnapshot, orderBy, query, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { ClarificationRequest, Ticket, TicketComment, TicketStatus } from '../types/ticket';
 import { getWaitingForAfterComment } from '../utils/ticketFlow';
@@ -34,6 +34,7 @@ export const ticketCommentsService = {
           lastActivityAt: now,
           lastActivityType: newStatus ? 'status_change' : 'comment',
           lastUpdatedByEmail: comment.authorEmail || null,
+          commentCount: increment(1),
           updatedAt: now
         };
 

@@ -37,8 +37,8 @@
   - **SDKs directos en cliente:** `firebase ^10.13.1` (Auth, Firestore, Storage) y `@google/generative-ai ^0.24.1`.
 - **Backend Serverless (`functions/package.json`, `functions/src/index.ts`):**
   - Node.js 22 + TypeScript `^5.3.3` sobre `firebase-functions ^5.0.0` y `firebase-admin ^12.0.0`.
-  - Librerías: `busboy` (subida multipart), `resend` (emails), `@google/generative-ai ^0.17.1`.
-  - Región observada en endpoints HTTP invocados desde frontend: `us-central1` (`us-central1-artbpo.cloudfunctions.net`).
+  - Librerías: `resend` (emails) y `@google/generative-ai ^0.17.1`.
+  - Rol actual *(actualizado 2026-11-27)*: exclusivamente **7 triggers de eventos de Firestore** (`ticketTriggers.ts`, `userTriggers.ts`, `emailerTriggers.ts`); sin endpoints HTTP ni proxy de Storage.
 - **Backend API REST (`api/package.json`, `api/src/server.ts`):**
   - Node.js + TypeScript `^5.5.3` + Express `^4.19.2` (preparado para Cloud Run con endpoint `/health`).
   - Librerías: `firebase-admin ^12.0.0`, `helmet`, `cors`, `multer`, `zod`, `resend`, `@google/generative-ai ^0.17.1`.
@@ -50,7 +50,7 @@
   - **Auth:** Firebase Authentication (proveedores Google y Microsoft OAuth).
   - **Hosting:** Firebase Hosting sirviendo `dist/`.
 
-### 3.2. Esquema de Arquitectura Actual
+### 3.2. Esquema de Arquitectura Actual *(actualizado 2026-11-27 tras consolidación HTTP 5.2)*
 
 ```mermaid
 flowchart LR
@@ -58,16 +58,16 @@ flowchart LR
   Hosting -->|"Auth (Google / MS)"| FAuth["Firebase Auth"]
   Hosting -->|"onSnapshot / getDocs directo"| Firestore[("Cloud Firestore\n(BD: ticketator)")]
   Hosting -->|"Subida directa"| Storage[("Firebase Storage\n(gs://ticketator)")]
-  Hosting -->|"HTTP POST/GET (us-central1)"| CF["Cloud Functions\n(functions/)"]
-  CF -->|"Triggers Firestore"| Firestore
-  CF -->|"Proxy / Upload"| Storage
+  Hosting -->|"REST /api/v1/* (Bearer JWT)"| API["Express API / Cloud Run\n(api/)"]
+  Firestore -->|"7 Triggers (onCreate / onUpdate)"| CF["Cloud Functions\n(functions/)"]
+  CF -->|"Lectura / Enriquecimiento"| Firestore
   CF -->|"IA"| Gemini["Google Gemini API"]
   CF -->|"Emails"| Resend["Resend API"]
-  ClientsExt["Clientes / Automatizaciones"] -->|"REST /api/v1/*"| API["Express API / Cloud Run\n(api/)"]
+  ClientsExt["Clientes / Automatizaciones"] -->|"REST /api/v1/* (API Key)"| API
   MCP["Agentes IA"] -->|"MCP stdio/SSE"| MCPServer["MCP Server\n(mcp-server/)"]
   MCPServer -->|"HTTP"| API
   API -->|"firebase-admin"| Firestore
-  API -->|"firebase-admin"| Storage
+  API -->|"firebase-admin (Upload / Proxy)"| Storage
   API --> Gemini
   API --> Resend
 ```

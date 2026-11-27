@@ -1,5 +1,5 @@
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { storage, auth } from '../config/firebase';
+import { getApiAuthHeaders, getApiUrl, storage } from '../config/firebase';
 import { isFirebaseConnected } from './ticketLocalStore';
 
 export const MAX_ATTACHMENT_SIZE_MB = 100;
@@ -102,47 +102,27 @@ export const ticketStorageService = {
     formData.append('type', type);
     formData.append('file', fileOrBlob, fileName);
 
-    const headers: Record<string, string> = {};
-    if (auth.currentUser) {
-      try {
-        const token = await auth.currentUser.getIdToken();
-        headers['Authorization'] = `Bearer ${token}`;
-      } catch (authErr) {
-        console.warn('No se pudo obtener token de autenticación para upload backend:', authErr);
-      }
+    const headers = await getApiAuthHeaders();
+    const endpoint = getApiUrl('/api/v1/upload');
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: formData
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      return {
+        url: data.url,
+        storagePath: data.storagePath,
+        name: data.name || fileName,
+        size: data.size || fileOrBlob.size,
+        type: data.type || fileOrBlob.type || 'application/octet-stream'
+      };
     }
 
-    const apiEndpoints = [
-      'https://ticketator-api-zlkwvwa5la-uc.a.run.app/api/v1/upload',
-      'https://us-central1-artbpo.cloudfunctions.net/ticketator_uploadFile'
-    ];
-
-    let lastError = null;
-    for (const endpoint of apiEndpoints) {
-      try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers,
-          body: formData
-        });
-        if (res.ok) {
-          const data = await res.json();
-          return {
-            url: data.url,
-            storagePath: data.storagePath,
-            name: data.name || fileName,
-            size: data.size || fileOrBlob.size,
-            type: data.type || fileOrBlob.type || 'application/octet-stream'
-          };
-        } else {
-          lastError = new Error(`Backend upload failed (${res.status} ${res.statusText}) en ${endpoint}`);
-        }
-      } catch (err) {
-        lastError = err;
-      }
-    }
-
-    throw lastError || new Error('Fallo la subida a través del backend');
+    throw new Error(`Backend upload failed (${res.status} ${res.statusText}) en ${endpoint}`);
   },
 
   // 1. Subir vídeo: Primero frontend directo, si falla o se congela -> Fallback Backend

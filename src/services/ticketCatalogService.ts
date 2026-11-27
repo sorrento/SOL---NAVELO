@@ -1,4 +1,4 @@
-import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { Ticket } from '../types/ticket';
 import { uniqueCompanyNames } from '../utils/companyUtils';
@@ -10,7 +10,12 @@ export const ticketCatalogService = {
 
     if (isFirebaseConnected()) {
       try {
-        const q = query(collection(db, 'tickets'), where('authorId', '==', authorId));
+        const q = query(
+          collection(db, 'tickets'),
+          where('authorId', '==', authorId),
+          orderBy('createdAt', 'desc'),
+          limit(50)
+        );
         const snapshot = await getDocs(q);
         tickets = snapshot.docs.map((ticketDoc) => ({
           ...ticketDoc.data(),

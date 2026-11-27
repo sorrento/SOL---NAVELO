@@ -12,7 +12,7 @@ import {
   updateDoc,
   writeBatch
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { db, getApiAuthHeaders, getApiUrl } from '../config/firebase';
 import { Ticket, TicketAttachment, TicketChecklistItem, TicketComment, TicketStatus } from '../types/ticket';
 import { getWaitingForAfterStatusChange } from '../utils/ticketFlow';
 import { ticketCatalogService } from './ticketCatalogService';
@@ -110,14 +110,15 @@ export const ticketService = {
   },
 
   async triggerGeminiHttpProcessing(ticketId: string, ticketData: any) {
-    const endpoint = 'https://us-central1-artbpo.cloudfunctions.net/ticketator_processTicketHttp';
+    const endpoint = getApiUrl('/api/v1/ai/process-ticket');
     try {
+      const headers = await getApiAuthHeaders({ 'Content-Type': 'application/json' });
       await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ ticketId, ticketData })
       });
-      console.log('✅ Invocación a Gemini Cloud Function completada');
+      console.log('✅ Invocación a Gemini API completada');
     } catch {
       console.log('ℹ️ La Cloud Function se ejecutará mediante el trigger nativo de Firestore');
     }

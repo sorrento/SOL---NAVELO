@@ -1,5 +1,6 @@
-const GENERATE_CHECKLIST_ENDPOINT =
-  'https://us-central1-artbpo.cloudfunctions.net/ticketator_generateChecklistHttp';
+import { getApiAuthHeaders, getApiUrl } from '../config/firebase';
+
+const GENERATE_CHECKLIST_ENDPOINT = getApiUrl('/api/v1/ai/checklist');
 
 export interface GenerateChecklistResult {
   tasks: string[];
@@ -42,9 +43,10 @@ export async function generateChecklistTasks(
   }
 
   try {
+    const headers = await getApiAuthHeaders({ 'Content-Type': 'application/json' });
     const response = await fetchFn(GENERATE_CHECKLIST_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ description: textContent })
     });
 

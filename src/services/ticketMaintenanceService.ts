@@ -1,3 +1,4 @@
+import { getApiAuthHeaders, getApiUrl } from '../config/firebase';
 import { Ticket, TicketStatus } from '../types/ticket';
 
 export const ticketMaintenanceService = {
@@ -63,10 +64,11 @@ export const ticketMaintenanceService = {
     }
 
     try {
-      const endpoint = 'https://us-central1-artbpo.cloudfunctions.net/ticketator_sendClientRemindersHttp';
+      const endpoint = getApiUrl('/api/v1/tickets/reminders/send');
+      const headers = await getApiAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
+        headers
       });
       if (res.ok) {
         const data = await res.json();

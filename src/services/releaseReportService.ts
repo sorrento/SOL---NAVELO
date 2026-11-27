@@ -1,4 +1,4 @@
-import { db, storage } from '../config/firebase';
+import { db, getApiAuthHeaders, getApiUrl, storage } from '../config/firebase';
 import { 
   collection, 
   doc, 
@@ -38,32 +38,29 @@ export const releaseReportService = {
     otherChanges: string[];
     markdownFull: string;
   }> {
-    // 1. Llamar a Cloud Function (Gemini en backend)
-    const endpoints = [
-      'https://us-central1-artbpo.cloudfunctions.net/ticketator_generateReleaseNotesHttp'
-    ];
+    // 1. Llamar a API (Gemini en backend)
+    const endpoint = getApiUrl('/api/v1/ai/release-notes');
 
-    for (const endpoint of endpoints) {
-      try {
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(params)
-        });
+    try {
+      const headers = await getApiAuthHeaders({ 'Content-Type': 'application/json' });
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(params)
+      });
 
-        if (response.ok) {
-          const data = await response.json();
-          return {
-            summary: data.summary || '',
-            improvements: data.improvements || [],
-            bugFixes: data.bugFixes || [],
-            otherChanges: data.otherChanges || [],
-            markdownFull: data.markdownFull || ''
-          };
-        }
-      } catch (err) {
-        console.warn(`Error llamando a endpoint ${endpoint}:`, err);
+      if (response.ok) {
+        const data = await response.json();
+        return {
+          summary: data.summary || '',
+          improvements: data.improvements || [],
+          bugFixes: data.bugFixes || [],
+          otherChanges: data.otherChanges || [],
+          markdownFull: data.markdownFull || ''
+        };
       }
+    } catch (err) {
+      console.warn(`Error llamando a endpoint ${endpoint}:`, err);
     }
 
     // 3. Fallback en caso de que no haya conexión externa

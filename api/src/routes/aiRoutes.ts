@@ -1,7 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { authenticate } from '../middlewares/auth.js';
 import { getTicketById, getComments } from '../services/ticketService.js';
-import { summarizeTicketText } from '../services/geminiService.js';
+import {
+  generateChecklistWithGemini,
+  generateReleaseNotesWithGemini,
+  summarizeTicketText
+} from '../services/geminiService.js';
+import { processTicketAndEnrich } from '../services/ticketEnrichService.js';
 import { z } from 'zod';
 
 const router = Router();
@@ -32,6 +37,79 @@ router.post('/summarize-ticket', async (req: Request, res: Response) => {
       ticketId,
       summary
     });
+  } catch (err: any) {
+    return res.status(400).json({ error: 'Error', message: err.message });
+  }
+});
+
+const processTicketSchema = z.object({
+  ticketId: z.string().min(1),
+  ticketData: z.record(z.any())
+});
+
+/**
+ * POST /api/v1/ai/process-ticket
+ * Enriquece un ticket recién creado con Gemini y envía la notificación inicial.
+ */
+router.post('/process-ticket', async (req: Request, res: Response) => {
+  try {
+    const { ticketId, ticketData } = processTicketSchema.parse(req.body);
+    const result = await processTicketAndEnrich(ticketId, ticketData);
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    return res.status(400).json({ error: 'Error', message: err.message });
+  }
+});
+
+const releaseNotesSchema = z.object({
+  projectName: z.string().min(1),
+  fromVersion: z.string().min(1),
+  toVersion: z.string().min(1),
+  language: z.string().optional(),
+  tickets: z.array(
+    z.object({
+      id: z.string().min(1),
+      title: z.string(),
+      category: z.string().optional(),
+      description: z.string().optional(),
+      deployVersion: z.string().optional()
+    })
+  )
+});
+
+/**
+ * POST /api/v1/ai/release-notes
+ * Genera notas de release estructuradas con Gemini.
+ */
+router.post('/release-notes', async (req: Request, res: Response) => {
+  try {
+    const body = releaseNotesSchema.parse(req.body);
+    const result = await generateReleaseNotesWithGemini({
+      projectName: body.projectName,
+      fromVersion: body.fromVersion,
+      toVersion: body.toVersion,
+      language: body.language || 'es',
+      tickets: body.tickets
+    });
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    return res.status(400).json({ error: 'Error', message: err.message });
+  }
+});
+
+const checklistSchema = z.object({
+  description: z.string().trim().min(1)
+});
+
+/**
+ * POST /api/v1/ai/checklist
+ * Genera un listado de tareas técnicas a partir de la descripción de un ticket.
+ */
+router.post('/checklist', async (req: Request, res: Response) => {
+  try {
+    const { description } = checklistSchema.parse(req.body);
+    const tasks = await generateChecklistWithGemini(description);
+    return res.json({ success: true, tasks });
   } catch (err: any) {
     return res.status(400).json({ error: 'Error', message: err.message });
   }

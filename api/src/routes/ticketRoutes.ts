@@ -8,12 +8,26 @@ import {
   getComments,
   addComment
 } from '../services/ticketService.js';
+import { sendPendingClientReminders } from '../services/reminderService.js';
 import { z } from 'zod';
 
 const router = Router();
 
 // Todas las rutas de tickets requieren autenticación (API Key o JWT)
 router.use(authenticate);
+
+/**
+ * POST /api/v1/tickets/reminders/send
+ * Envía recordatorios por email a clientes con tickets en espera >= 24h.
+ */
+router.post('/reminders/send', async (_req: Request, res: Response) => {
+  try {
+    const result = await sendPendingClientReminders();
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    return res.status(500).json({ error: 'InternalError', message: err.message });
+  }
+});
 
 /**
  * GET /api/v1/tickets

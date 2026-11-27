@@ -24,6 +24,7 @@ import { ticketService } from '../../services/ticketService';
 import { createReleaseNotesPdf } from '../../utils/pdfReportGenerator';
 import { useAuth } from '../../context/AuthContext';
 import { ReleaseHistoryTab } from './ReleaseHistoryTab';
+import { formatSafeBoldMarkdown } from '../../utils/htmlSanitizer';
 
 async function buildReleaseTicketsPayload(matchingTickets: Ticket[]) {
   return Promise.all(
@@ -714,7 +715,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
                       <div 
                         style={{ margin: 0, fontSize: '0.85rem', color: '#334155', lineHeight: 1.5, whiteSpace: 'pre-line' }}
                         dangerouslySetInnerHTML={{
-                          __html: currentReport.summary.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                          __html: formatSafeBoldMarkdown(currentReport.summary)
                         }}
                       />
                     </div>
@@ -731,7 +732,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
                               key={idx} 
                               style={{ marginBottom: '6px' }}
                               dangerouslySetInnerHTML={{
-                                __html: imp.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                                __html: formatSafeBoldMarkdown(imp)
                               }}
                             />
                           ))}
@@ -751,7 +752,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
                               key={idx} 
                               style={{ marginBottom: '6px' }}
                               dangerouslySetInnerHTML={{
-                                __html: bug.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                                __html: formatSafeBoldMarkdown(bug)
                               }}
                             />
                           ))}

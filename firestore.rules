@@ -72,14 +72,54 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // Tickets y comentarios
+    // Tickets y comentarios (aislamiento multi-tenant + protección de notas internas)
     // =========================================================================
+    function canAccessTicket(ticketData) {
+      return isDev() || (
+        isApproved() && (
+          ticketData.authorId == request.auth.uid
+          || (
+            userData().companyName != null
+            && userData().companyName != ''
+            && ticketData.companyName == userData().companyName
+          )
+        )
+      );
+    }
+
     match /tickets/{ticketId} {
-      allow read, create, update: if isApproved();
+      allow read: if canAccessTicket(resource.data);
+      allow create: if isDev() || (
+        isApproved()
+        && request.resource.data.authorId == request.auth.uid
+      );
+      allow update: if isDev() || (
+        canAccessTicket(resource.data)
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.companyName == resource.data.companyName
+      );
       allow delete: if isDev();
 
       match /comments/{commentId} {
-        allow read, create, update: if isApproved();
+        function parentTicket() {
+          return get(/databases/$(database)/documents/tickets/$(ticketId)).data;
+        }
+
+        allow read: if isDev() || (
+          canAccessTicket(parentTicket())
+          && resource.data.isInternal != true
+        );
+        allow create: if isDev() || (
+          canAccessTicket(parentTicket())
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.isInternal != true
+        );
+        allow update: if isDev() || (
+          canAccessTicket(parentTicket())
+          && resource.data.authorId == request.auth.uid
+          && resource.data.isInternal != true
+          && request.resource.data.isInternal != true
+        );
         allow delete: if isDev();
       }
     }
@@ -137,12 +177,15 @@ service cloud.firestore {
     // Cuestionarios de dudas para clientes (acceso público controlado por token)
     // =========================================================================
     match /questionnaires/{questionnaireId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isDev();
       allow create, delete: if isDev();
-      // Sin login (cliente externo con enlace por token), solo puede responder campos de respuesta.
+      // Sin login (cliente externo con enlace por ID), solo puede responder mientras no esté enviado/completado.
       allow update: if isDev() || (
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['questions', 'status', 'updatedAt', 'submittedAt', 'clientNotes'])
+        resource.data.status != 'submitted'
+        && resource.data.status != 'completed'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['questions', 'answers', 'status', 'updatedAt', 'lastActivityAt', 'submittedAt', 'completedAt', 'clientNotes'])
       );
     }
 

@@ -1,9 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { authenticate } from '../middlewares/auth.js';
 import { createApiKeyForUser, listUserApiKeys, revokeApiKey } from '../services/apiKeyService.js';
+import { HttpError, sendRouteError } from '../utils/errors.js';
 import { z } from 'zod';
 
 const router = Router();
+const CLIENT_ALLOWED_PERMISSIONS = new Set(['tickets:read', 'tickets:write', 'comments:create']);
+const STAFF_ALLOWED_PERMISSIONS = new Set(['*', 'tickets:read', 'tickets:write', 'comments:create']);
 
 /**
  * GET /api/v1/auth/me
@@ -23,8 +26,8 @@ router.get('/keys', authenticate, async (req: Request, res: Response) => {
   try {
     const keys = await listUserApiKeys(req.user!.id);
     return res.json({ keys });
-  } catch (err: any) {
-    return res.status(500).json({ error: 'InternalError', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'GET /api/v1/auth/keys', err);
   }
 });
 
@@ -41,6 +44,17 @@ const createKeySchema = z.object({
 router.post('/keys', authenticate, async (req: Request, res: Response) => {
   try {
     const parsed = createKeySchema.parse(req.body);
+    const isStaff = req.user!.role === 'dev' || req.user!.role === 'admin';
+    const allowedSet = isStaff ? STAFF_ALLOWED_PERMISSIONS : CLIENT_ALLOWED_PERMISSIONS;
+
+    let validatedPermissions: string[] | undefined;
+    if (parsed.permissions !== undefined) {
+      const invalidPermissions = parsed.permissions.filter(p => !allowedSet.has(p));
+      if (invalidPermissions.length > 0) {
+        throw new HttpError(403, 'Forbidden', 'No tienes permiso para asignar los scopes solicitados.');
+      }
+      validatedPermissions = parsed.permissions.length > 0 ? parsed.permissions : undefined;
+    }
 
     const result = await createApiKeyForUser({
       userId: req.user!.id,
@@ -49,7 +63,7 @@ router.post('/keys', authenticate, async (req: Request, res: Response) => {
       role: req.user!.role,
       companyName: req.user!.companyName,
       name: parsed.name || 'Personal Agent Key',
-      permissions: parsed.permissions
+      permissions: validatedPermissions
     });
 
     return res.status(201).json({
@@ -57,8 +71,8 @@ router.post('/keys', authenticate, async (req: Request, res: Response) => {
       apiKey: result.rawKey,
       keyInfo: result.doc
     });
-  } catch (err: any) {
-    return res.status(400).json({ error: 'ValidationError', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'POST /api/v1/auth/keys', err);
   }
 });
 
@@ -68,13 +82,13 @@ router.post('/keys', authenticate, async (req: Request, res: Response) => {
  */
 router.delete('/keys/:id', authenticate, async (req: Request, res: Response) => {
   try {
-    const success = await revokeApiKey(req.params.id, req.user!.id);
+    const success = await revokeApiKey(req.params.id, req.user!);
     if (!success) {
       return res.status(404).json({ error: 'NotFound', message: 'API Key no encontrada.' });
     }
     return res.json({ message: 'API Key revocada correctamente.' });
-  } catch (err: any) {
-    return res.status(403).json({ error: 'Forbidden', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'DELETE /api/v1/auth/keys/:id', err);
   }
 });
 

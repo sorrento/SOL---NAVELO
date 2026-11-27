@@ -25,13 +25,9 @@ import {
 const COLLECTION_NAME = 'questionnaires';
 
 function generateToken(): string {
-  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  let token = '';
-  for (let i = 0; i < 16; i++) {
-    if (i > 0 && i % 4 === 0) token += '-';
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return token;
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export const questionnaireService = {
@@ -249,7 +245,7 @@ export const questionnaireService = {
     const url = await getDownloadURL(snapshot.ref);
 
     return {
-      id: `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      id: crypto.randomUUID(),
       name: fileName,
       url,
       storagePath,

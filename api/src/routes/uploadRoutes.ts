@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import { authenticate } from '../middlewares/auth.js';
+import { getTicketById } from '../services/ticketService.js';
 import { uploadFileToStorage } from '../services/uploadService.js';
+import { HttpError, sendRouteError } from '../utils/errors.js';
+import { fetchSafeRemoteAsset } from '../utils/urlSafety.js';
 
 const router = Router();
 
@@ -28,12 +31,23 @@ router.post('/', authenticate, upload.single('file'), async (req: Request, res: 
       });
     }
 
+    const ticketId = typeof req.body.ticketId === 'string' ? req.body.ticketId.trim() : undefined;
+    if (ticketId && ticketId !== 'temp') {
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(ticketId)) {
+        throw new HttpError(400, 'BadRequest', 'ticketId inválido.');
+      }
+      const ticket = await getTicketById(req.user!, ticketId);
+      if (!ticket) {
+        throw new HttpError(404, 'NotFound', 'Ticket no encontrado.');
+      }
+    }
+
     const result = await uploadFileToStorage({
       buffer: file.buffer,
       originalName: file.originalname,
       mimeType: file.mimetype,
       size: file.size,
-      ticketId: req.body.ticketId as string | undefined,
+      ticketId,
       uploadType: req.body.type as string | undefined
     });
 
@@ -41,12 +55,8 @@ router.post('/', authenticate, upload.single('file'), async (req: Request, res: 
       success: true,
       ...result
     });
-  } catch (err: any) {
-    console.error('Error en POST /api/v1/upload:', err);
-    return res.status(500).json({
-      error: 'UploadError',
-      message: err.message || 'Error al procesar la subida del archivo en el servidor.'
-    });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'POST /api/v1/upload', err);
   }
 });
 
@@ -60,32 +70,18 @@ router.get('/image-proxy', authenticate, async (req: Request, res: Response) => 
     return res.status(400).json({ error: 'BadRequest', message: 'Missing url parameter' });
   }
 
-  let parsedUrl: URL;
   try {
-    parsedUrl = new URL(rawUrl);
-  } catch {
-    return res.status(400).json({ error: 'BadRequest', message: 'Invalid url parameter' });
-  }
+    const { buffer, contentType } = await fetchSafeRemoteAsset(rawUrl, {
+      maxBytes: 15 * 1024 * 1024,
+      timeoutMs: 10000,
+      requireImageContentType: true
+    });
 
-  if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
-    return res.status(400).json({ error: 'BadRequest', message: 'Unsupported URL protocol' });
-  }
-
-  try {
-    const fetchRes = await fetch(parsedUrl.toString());
-    if (!fetchRes.ok) {
-      return res.status(fetchRes.status).send('Failed to fetch image');
-    }
-
-    const contentType = fetchRes.headers.get('content-type') || 'image/png';
-    const buffer = Buffer.from(await fetchRes.arrayBuffer());
-
-    res.set('Content-Type', contentType);
+    res.set('Content-Type', contentType || 'image/png');
     res.set('Cache-Control', 'public, max-age=86400');
     return res.send(buffer);
-  } catch (err: any) {
-    console.error('Error en GET /api/v1/upload/image-proxy:', err);
-    return res.status(500).json({ error: 'ProxyError', message: 'Failed to proxy image' });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'GET /api/v1/upload/image-proxy', err);
   }
 });
 

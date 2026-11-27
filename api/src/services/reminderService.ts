@@ -1,5 +1,6 @@
 import { db } from '../config/firebase.js';
 import { sendEmailNotification } from './resendService.js';
+import { escapeHtml } from '../utils/html.js';
 
 interface ReminderTicketItem {
   id: string;
@@ -19,14 +20,17 @@ function buildClientReminderEmailHtml(authorName: string, items: ReminderTicketI
     const badgeBorder = isValidation ? '#bbf7d0' : '#fde68a';
     const badgeLabel = isValidation ? 'Validar Solución' : 'Respuesta Requerida';
     const waitFormatted = item.waitingDays > 0 ? `${item.waitingDays}d ${item.waitingHours}h` : `${item.waitingHours}h`;
+    const safeId = escapeHtml(item.id);
+    const safeCompany = escapeHtml(item.companyName);
+    const safeTitle = escapeHtml(item.title);
 
     return `
       <tr style="border-bottom: 1px solid #e2e8f0;">
         <td style="padding: 12px 14px; vertical-align: top;">
-          <span style="font-weight: 800; color: #0284c7; font-size: 13px;">#${item.id}</span>
-          ${item.companyName ? `<span style="font-size: 11px; color: #64748b; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">${item.companyName}</span>` : ''}
+          <span style="font-weight: 800; color: #0284c7; font-size: 13px;">#${safeId}</span>
+          ${safeCompany ? `<span style="font-size: 11px; color: #64748b; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">${safeCompany}</span>` : ''}
           <div style="font-weight: 700; color: #1e293b; font-size: 14px; margin-top: 4px;">
-            ${item.title}
+            ${safeTitle}
           </div>
         </td>
         <td style="padding: 12px 14px; vertical-align: middle;">
@@ -53,7 +57,7 @@ function buildClientReminderEmailHtml(authorName: string, items: ReminderTicketI
           Ticketator • Resumen de Casos Pendientes
         </div>
         <h2 style="margin: 0; font-size: 20px; font-weight: 800;">
-          Hola ${authorName.split(' ')[0]}, tienes ${count} caso${count > 1 ? 's' : ''} esperando tu revisión
+          Hola ${escapeHtml(authorName.split(' ')[0])}, tienes ${count} caso${count > 1 ? 's' : ''} esperando tu revisión
         </h2>
       </div>
 

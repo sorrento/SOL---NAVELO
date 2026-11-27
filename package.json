@@ -17,6 +17,7 @@
     "@google/generative-ai": "^0.24.1",
     "@hello-pangea/dnd": "^16.6.0",
     "clsx": "^2.1.1",
+    "dompurify": "^3.5.0",
     "firebase": "^10.13.1",
     "fix-webm-duration": "^1.0.6",
     "html2canvas": "^1.4.1",
@@ -28,6 +29,7 @@
     "remark-gfm": "^4.0.0"
   },
   "devDependencies": {
+    "@types/dompurify": "^3.0.5",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",

@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI, Part } from '@google/generative-ai';
 import dotenv from 'dotenv';
+import { fetchSafeRemoteAsset } from '../utils/urlSafety.js';
 dotenv.config();
 
 const apiKey = process.env.GEMINI_API_KEY || '';
@@ -27,16 +28,16 @@ function stripJsonCodeFences(text: string): string {
 
 async function fetchImagePart(url: string, mimeType = 'image/jpeg'): Promise<Part | null> {
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const arrayBuffer = await res.arrayBuffer();
-    const base64 = Buffer.from(arrayBuffer).toString('base64');
-    const finalMime = res.headers.get('content-type') || mimeType;
+    const { buffer, contentType } = await fetchSafeRemoteAsset(url, {
+      maxBytes: 10 * 1024 * 1024,
+      timeoutMs: 10000,
+      requireImageContentType: true
+    });
 
     return {
       inlineData: {
-        data: base64,
-        mimeType: finalMime.split(';')[0]
+        data: buffer.toString('base64'),
+        mimeType: contentType || mimeType
       }
     };
   } catch (err) {

@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { authenticate } from '../middlewares/auth.js';
+import { authenticate, requireRole } from '../middlewares/auth.js';
 import {
   getTickets,
   getTicketById,
@@ -9,6 +9,7 @@ import {
   addComment
 } from '../services/ticketService.js';
 import { sendPendingClientReminders } from '../services/reminderService.js';
+import { sendRouteError } from '../utils/errors.js';
 import { z } from 'zod';
 
 const router = Router();
@@ -20,12 +21,12 @@ router.use(authenticate);
  * POST /api/v1/tickets/reminders/send
  * Envía recordatorios por email a clientes con tickets en espera >= 24h.
  */
-router.post('/reminders/send', async (_req: Request, res: Response) => {
+router.post('/reminders/send', requireRole(['dev', 'admin']), async (_req: Request, res: Response) => {
   try {
     const result = await sendPendingClientReminders();
     return res.json({ success: true, ...result });
-  } catch (err: any) {
-    return res.status(500).json({ error: 'InternalError', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'POST /api/v1/tickets/reminders/send', err);
   }
 });
 
@@ -55,8 +56,8 @@ router.get('/', async (req: Request, res: Response) => {
 
     const tickets = await getTickets(req.user!, filters);
     return res.json({ count: tickets.length, tickets });
-  } catch (err: any) {
-    return res.status(500).json({ error: 'InternalError', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'GET /api/v1/tickets', err);
   }
 });
 
@@ -71,8 +72,8 @@ router.get('/:id', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'NotFound', message: 'Ticket no encontrado.' });
     }
     return res.json({ ticket });
-  } catch (err: any) {
-    return res.status(403).json({ error: 'Forbidden', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'GET /api/v1/tickets/:id', err);
   }
 });
 
@@ -100,8 +101,8 @@ router.post('/', async (req: Request, res: Response) => {
       message: 'Ticket creado exitosamente.',
       ticket: newTicket
     });
-  } catch (err: any) {
-    return res.status(400).json({ error: 'ValidationError', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'POST /api/v1/tickets', err);
   }
 });
 
@@ -128,8 +129,8 @@ router.patch('/:id', async (req: Request, res: Response) => {
       message: 'Ticket actualizado.',
       ticket: updated
     });
-  } catch (err: any) {
-    return res.status(400).json({ error: 'Error', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'PATCH /api/v1/tickets/:id', err);
   }
 });
 
@@ -141,8 +142,8 @@ router.get('/:id/comments', async (req: Request, res: Response) => {
   try {
     const comments = await getComments(req.user!, req.params.id);
     return res.json({ count: comments.length, comments });
-  } catch (err: any) {
-    return res.status(403).json({ error: 'Forbidden', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'GET /api/v1/tickets/:id/comments', err);
   }
 });
 
@@ -163,8 +164,8 @@ router.post('/:id/comments', async (req: Request, res: Response) => {
       message: 'Comentario añadido.',
       comment
     });
-  } catch (err: any) {
-    return res.status(400).json({ error: 'Error', message: err.message });
+  } catch (err: unknown) {
+    return sendRouteError(res, 'POST /api/v1/tickets/:id/comments', err);
   }
 });
 

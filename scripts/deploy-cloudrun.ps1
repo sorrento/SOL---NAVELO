@@ -47,8 +47,8 @@ if ($NoAllowUnauthenticated) {
 }
 
 # 1. Habilitar APIs necesarias en GCP (si no lo estan ya)
-Write-Host "`n Verificando servicios de GCP (Cloud Run, Artifact Registry, Cloud Build)..." -ForegroundColor Yellow
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project $Project --quiet
+Write-Host "`n Verificando servicios de GCP (Cloud Run, Artifact Registry, Cloud Build, Secret Manager)..." -ForegroundColor Yellow
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com --project $Project --quiet
 
 $apiUrl = ""
 
@@ -73,7 +73,7 @@ if (-not $OnlyMcp) {
           $parts = $line -split "=", 2
           $key = $parts[0].Trim()
           $val = $parts[1].Trim()
-          if ($key -in @("RESEND_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL", "DEV_ADMIN_EMAIL")) {
+          if ($key -in @("GEMINI_MODEL", "DEV_ADMIN_EMAIL", "CORS_ALLOWED_ORIGINS")) {
             $envArgs += "$key=$val"
           }
         }
@@ -81,6 +81,7 @@ if (-not $OnlyMcp) {
     }
 
     $setEnvString = $envArgs -join ";"
+    $secretsFlag = "RESEND_API_KEY=RESEND_API_KEY:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest"
 
     Write-Host "Subiendo codigo y compilando imagen para 'ticketator-api'..." -ForegroundColor DarkYellow
     gcloud run deploy ticketator-api `
@@ -90,6 +91,7 @@ if (-not $OnlyMcp) {
       --platform managed `
       $authFlag `
       --set-env-vars "$setEnvString" `
+      --set-secrets "$secretsFlag" `
       --quiet
 
     if ($LASTEXITCODE -ne 0) {

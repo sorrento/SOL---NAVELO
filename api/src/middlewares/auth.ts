@@ -113,3 +113,26 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     });
   }
 }
+
+/**
+ * Middleware de autorización por rol.
+ */
+export function requireRole(allowedRoles: Role[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({
+        error: 'Unauthorized',
+        message: 'Autenticación requerida.'
+      });
+    }
+
+    if (!allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({
+        error: 'Forbidden',
+        message: 'No tienes permisos suficientes para realizar esta acción.'
+      });
+    }
+
+    return next();
+  };
+}

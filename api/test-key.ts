@@ -15,9 +15,8 @@ async function testApiKeyFlow() {
   });
 
   console.log('✅ API Key generada con éxito:');
-  console.log('   Raw Key:', rawKey);
-  console.log('   Key ID:', doc.id);
   console.log('   Prefix:', doc.prefix);
+  console.log('   Key ID:', doc.id);
   console.log('   User:', doc.userName, `(${doc.role})`);
 
   console.log('\n🔍 Probando validación de la API Key generada...');

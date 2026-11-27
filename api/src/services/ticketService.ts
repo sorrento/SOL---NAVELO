@@ -1,5 +1,6 @@
 import { db } from '../config/firebase.js';
 import { Ticket, TicketComment, TicketStatus, AuthenticatedUser } from '../types/index.js';
+import { HttpError } from '../utils/errors.js';
 
 const TICKETS_COLLECTION = 'tickets';
 const COMMENTS_COLLECTION = 'ticket_comments';
@@ -103,7 +104,7 @@ export async function getTicketById(user: AuthenticatedUser, ticketId: string): 
     const isAuthor = ticket.authorId === user.id;
     const sameCompany = user.companyName && ticket.companyName === user.companyName;
     if (!isAuthor && !sameCompany) {
-      throw new Error('No tienes permiso para ver este ticket');
+      throw new HttpError(403, 'Forbidden', 'No tienes permiso para acceder a este ticket.');
     }
   }
 
@@ -155,20 +156,26 @@ export async function createTicket(user: AuthenticatedUser, data: {
  * Actualizar estado o propiedades de un ticket con registro de auditoría.
  */
 export async function updateTicket(user: AuthenticatedUser, ticketId: string, updates: Partial<Ticket>): Promise<Ticket> {
+  const current = await getTicketById(user, ticketId);
+  if (!current) {
+    throw new HttpError(404, 'NotFound', 'Ticket no encontrado.');
+  }
+
+  // Si es un usuario cliente, restringir campos editables y cambios de estado
+  if (user.role === 'user') {
+    if (updates.status && updates.status !== 'cerrado') {
+      throw new HttpError(403, 'Forbidden', 'Los clientes solo pueden marcar sus tickets como cerrados.');
+    }
+    if (
+      updates.companyName !== undefined ||
+      updates.assignedDevId !== undefined ||
+      updates.assignedDevName !== undefined
+    ) {
+      throw new HttpError(403, 'Forbidden', 'Los clientes no pueden modificar la empresa ni la asignación del ticket.');
+    }
+  }
+
   const ticketRef = db.collection(TICKETS_COLLECTION).doc(ticketId);
-  const doc = await ticketRef.get();
-
-  if (!doc.exists) {
-    throw new Error('Ticket no encontrado');
-  }
-
-  const current = doc.data() as Ticket;
-
-  // Si es un usuario cliente, no puede modificar tickets asignados ni cambiar estados avanzados
-  if (user.role === 'user' && updates.status && updates.status !== 'cerrado') {
-    throw new Error('Los clientes solo pueden marcar sus tickets como cerrados.');
-  }
-
   const patch: Partial<Ticket> = {
     ...updates,
     updatedAt: new Date().toISOString()

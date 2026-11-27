@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { db } from '../config/firebase.js';
-import { ApiKeyDoc, Role } from '../types/index.js';
+import { ApiKeyDoc, AuthenticatedUser, Role } from '../types/index.js';
+import { HttpError } from '../utils/errors.js';
 
 const API_KEYS_COLLECTION = 'api_keys';
 
@@ -121,15 +122,15 @@ export async function listUserApiKeys(userId: string): Promise<Array<Omit<ApiKey
 /**
  * Revoca (desactiva) una API Key por ID.
  */
-export async function revokeApiKey(keyId: string, userId?: string): Promise<boolean> {
+export async function revokeApiKey(keyId: string, currentUser: AuthenticatedUser): Promise<boolean> {
   const ref = db.collection(API_KEYS_COLLECTION).doc(keyId);
   const doc = await ref.get();
-  
+
   if (!doc.exists) return false;
-  
+
   const data = doc.data() as ApiKeyDoc;
-  if (userId && data.userId !== userId && data.role !== 'admin') {
-    throw new Error('No autorizado para revocar esta clave');
+  if (data.userId !== currentUser.id && currentUser.role !== 'dev' && currentUser.role !== 'admin') {
+    throw new HttpError(403, 'Forbidden', 'No autorizado para revocar esta clave.');
   }
 
   await ref.update({ isActive: false });

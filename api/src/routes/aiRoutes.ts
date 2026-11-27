@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { authenticate } from '../middlewares/auth.js';
+import { authenticate, requireRole } from '../middlewares/auth.js';
 import { getTicketById, getComments } from '../services/ticketService.js';
 import {
   generateChecklistWithGemini,
@@ -7,24 +7,14 @@ import {
   summarizeTicketText
 } from '../services/geminiService.js';
 import { processTicketAndEnrich } from '../services/ticketEnrichService.js';
+import { sendRouteError } from '../utils/errors.js';
 import { z } from 'zod';
 
 const router = Router();
 router.use(authenticate);
 
-function handleRouteError(res: Response, routeLabel: string, err: any) {
-  if (err instanceof z.ZodError) {
-    return res.status(400).json({
-      error: 'ValidationError',
-      message: 'Payload inválido.',
-      details: err.errors
-    });
-  }
-  console.error(`[AI Routes] Error en ${routeLabel}:`, err);
-  return res.status(500).json({
-    error: 'InternalServerError',
-    message: err?.message || 'Error interno del servidor.'
-  });
+function handleRouteError(res: Response, routeLabel: string, err: unknown) {
+  return sendRouteError(res, `AI Routes - ${routeLabel}`, err);
 }
 
 const summarizeSchema = z.object({
@@ -59,7 +49,7 @@ router.post('/summarize-ticket', async (req: Request, res: Response) => {
 
 const processTicketSchema = z.object({
   ticketId: z.string().min(1),
-  ticketData: z.record(z.any())
+  ticketData: z.record(z.any()).optional()
 });
 
 /**
@@ -68,11 +58,15 @@ const processTicketSchema = z.object({
  */
 router.post('/process-ticket', async (req: Request, res: Response) => {
   try {
-    const { ticketId, ticketData } = processTicketSchema.parse(req.body);
-    const result = await processTicketAndEnrich(ticketId, ticketData);
+    const { ticketId } = processTicketSchema.parse(req.body);
+    const ticket = await getTicketById(req.user!, ticketId);
+    if (!ticket) {
+      return res.status(404).json({ error: 'NotFound', message: 'Ticket no encontrado.' });
+    }
+    const result = await processTicketAndEnrich(ticketId, ticket);
     return res.json({ success: true, ...result });
-  } catch (err: any) {
-    return handleRouteError(res, 'POST /release-notes', err);
+  } catch (err: unknown) {
+    return handleRouteError(res, 'POST /process-ticket', err);
   }
 });
 
@@ -96,7 +90,7 @@ const releaseNotesSchema = z.object({
  * POST /api/v1/ai/release-notes
  * Genera notas de release estructuradas con Gemini.
  */
-router.post('/release-notes', async (req: Request, res: Response) => {
+router.post('/release-notes', requireRole(['dev', 'admin']), async (req: Request, res: Response) => {
   try {
     const body = releaseNotesSchema.parse(req.body);
     const result = await generateReleaseNotesWithGemini({
@@ -120,7 +114,7 @@ const checklistSchema = z.object({
  * POST /api/v1/ai/checklist
  * Genera un listado de tareas técnicas a partir de la descripción de un ticket.
  */
-router.post('/checklist', async (req: Request, res: Response) => {
+router.post('/checklist', requireRole(['dev', 'admin']), async (req: Request, res: Response) => {
   try {
     const { description } = checklistSchema.parse(req.body);
     const tasks = await generateChecklistWithGemini(description);

@@ -3,6 +3,7 @@ import { Copy, Check, ExternalLink, Mail, Eye, Sparkles } from 'lucide-react';
 import { useRichClipboard } from '../../hooks/useRichClipboard';
 import { EmailerClient, EmailerReportSections } from '../../types/emailer';
 import { generateEmailerHtml, generateEmailerPlainText } from '../../utils/emailerHtmlTemplate';
+import { sanitizeHtml } from '../../utils/htmlSanitizer';
 
 interface EmailPreviewCardProps {
   client: EmailerClient;
@@ -205,7 +206,7 @@ export const EmailPreviewCard: React.FC<EmailPreviewCardProps> = ({
         overflowX: 'auto'
       }}>
         <div
-          dangerouslySetInnerHTML={{ __html: renderedHtml }}
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(renderedHtml) }}
           style={{ width: '100%', maxWidth: '680px', margin: '0 auto' }}
         />
       </div>

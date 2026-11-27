@@ -1,6 +1,7 @@
 import { db } from '../config/firebase.js';
 import { processTicketWithGemini } from './geminiService.js';
 import { sendEmailNotification } from './resendService.js';
+import { escapeHtml, sanitizeHttpsUrl } from '../utils/html.js';
 
 function formatPriorityName(priority?: string): string {
   if (!priority) return 'Normal';
@@ -160,39 +161,51 @@ function buildNewTicketNotificationHtml(
   enriched: EnrichedTicketContext
 ): string {
   const { finalTitle, finalDescription, finalCategory, finalPriority, finalTranscription, finalCompanyName } = enriched;
+  const safeTicketId = escapeHtml(ticketId);
+  const safeTitle = escapeHtml(finalTitle);
+  const safeDescription = escapeHtml(finalDescription);
+  const safeTranscription = escapeHtml(finalTranscription);
+  const safeCompanyName = escapeHtml(finalCompanyName);
+  const safeAuthorName = escapeHtml(rawTicket.authorName || 'User');
+  const safeAuthorEmail = escapeHtml(rawTicket.authorEmail || '');
+  const safePriority = escapeHtml(formatPriorityName(finalPriority));
+  const safeCategory = escapeHtml(formatCategoryName(finalCategory));
+  const safeVideoUrl = sanitizeHttpsUrl(rawTicket.videoUrl);
+  const safeImageUrl = sanitizeHttpsUrl(rawTicket.imageUrl);
+
   return `
       <div style="font-family: Arial, sans-serif; max-width: 600px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
         <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px;">
           <h2 style="color: #0284c7; margin: 0; font-size: 20px;">New Ticket Processed by AI</h2>
-          ${finalCompanyName ? `
+          ${safeCompanyName ? `
             <div style="margin-top: 6px;">
               <span style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 6px; letter-spacing: 0.02em;">
-                ${finalCompanyName}
+                ${safeCompanyName}
               </span>
             </div>
           ` : ''}
         </div>
-        <p style="margin: 6px 0;"><strong>ID:</strong> #${ticketId}</p>
-        <p style="margin: 6px 0;"><strong>Title:</strong> ${finalTitle}</p>
-        <p style="margin: 6px 0;"><strong>Reported By:</strong> ${rawTicket.authorName || 'User'} (${rawTicket.authorEmail})</p>
-        ${finalCompanyName ? `<p style="margin: 6px 0;"><strong>Company / App:</strong> <span style="font-weight: bold; color: #0f172a;">${finalCompanyName}</span></p>` : ''}
-        <p style="margin: 6px 0;"><strong>Priority:</strong> <span style="font-weight: bold; color: ${finalPriority === 'urgent' ? '#dc2626' : finalPriority === 'high' ? '#ea580c' : '#2563eb'}">${formatPriorityName(finalPriority)}</span></p>
-        <p style="margin: 6px 0;"><strong>Category:</strong> ${formatCategoryName(finalCategory)}</p>
+        <p style="margin: 6px 0;"><strong>ID:</strong> #${safeTicketId}</p>
+        <p style="margin: 6px 0;"><strong>Title:</strong> ${safeTitle}</p>
+        <p style="margin: 6px 0;"><strong>Reported By:</strong> ${safeAuthorName} (${safeAuthorEmail})</p>
+        ${safeCompanyName ? `<p style="margin: 6px 0;"><strong>Company / App:</strong> <span style="font-weight: bold; color: #0f172a;">${safeCompanyName}</span></p>` : ''}
+        <p style="margin: 6px 0;"><strong>Priority:</strong> <span style="font-weight: bold; color: ${finalPriority === 'urgent' ? '#dc2626' : finalPriority === 'high' ? '#ea580c' : '#2563eb'}">${safePriority}</span></p>
+        <p style="margin: 6px 0;"><strong>Category:</strong> ${safeCategory}</p>
 
         <h4 style="margin: 16px 0 6px 0; color: #334155;">Ticket Description / User Note:</h4>
         <div style="background: #f8fafc; padding: 14px; border-left: 4px solid #0284c7; border-radius: 4px; margin: 8px 0; line-height: 1.5; color: #1e293b; white-space: pre-wrap;">
-          ${finalDescription}
+          ${safeDescription}
         </div>
 
-        ${finalTranscription ? `
+        ${safeTranscription ? `
           <div style="background: #f0f9ff; padding: 10px 14px; border-left: 4px solid #38bdf8; border-radius: 4px; margin: 12px 0;">
-            <p style="margin: 0; font-size: 13px; color: #0369a1;"><strong>Voice Dictation:</strong> <em>"${finalTranscription}"</em></p>
+            <p style="margin: 0; font-size: 13px; color: #0369a1;"><strong>Voice Dictation:</strong> <em>"${safeTranscription}"</em></p>
           </div>
         ` : ''}
 
         <div style="margin-top: 18px;">
-          ${rawTicket.videoUrl ? `<a href="${rawTicket.videoUrl}" style="background: #0284c7; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-right: 8px; margin-bottom: 8px;">View Screen Clip</a>` : ''}
-          ${rawTicket.imageUrl ? `<a href="${rawTicket.imageUrl}" style="background: #4f46e5; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-bottom: 8px;">View Screenshot</a>` : ''}
+          ${safeVideoUrl ? `<a href="${escapeHtml(safeVideoUrl)}" style="background: #0284c7; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-right: 8px; margin-bottom: 8px;">View Screen Clip</a>` : ''}
+          ${safeImageUrl ? `<a href="${escapeHtml(safeImageUrl)}" style="background: #4f46e5; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-block; margin-bottom: 8px;">View Screenshot</a>` : ''}
         </div>
 
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

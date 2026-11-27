@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { escapeHtml, formatSafeBoldMarkdown, sanitizeHtml } from './htmlSanitizer';
 
 export interface GeneratePdfOptions {
   projectName: string;
@@ -23,8 +24,7 @@ export interface GeneratePdfOptions {
  * Convierte sintaxis markdown básica (**negrita**) a HTML con <strong>
  */
 function formatMarkdownInline(text: string): string {
-  if (!text) return '';
-  return text.replace(/\*\*(.*?)\*\*/g, '<strong style="font-weight: 700; color: #0f172a;">$1</strong>');
+  return formatSafeBoldMarkdown(text, 'style="font-weight: 700; color: #0f172a;"');
 }
 
 /**
@@ -99,19 +99,19 @@ export async function createReleaseNotesPdf(options: GeneratePdfOptions): Promis
       ? `<span style="background: #e0f2fe; color: #0369a1; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 10px; text-transform: uppercase;">Feature</span>`
       : (t.category === 'bug'
         ? `<span style="background: #fee2e2; color: #b91c1c; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 10px; text-transform: uppercase;">Bug</span>`
-        : `<span style="background: #f1f5f9; color: #475569; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 10px; text-transform: uppercase;">${t.category || 'Support'}</span>`);
+        : `<span style="background: #f1f5f9; color: #475569; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 10px; text-transform: uppercase;">${escapeHtml(t.category || 'Support')}</span>`);
 
     return `
       <tr style="background-color: ${isEven ? '#ffffff' : '#f8fafc'}; border-bottom: 1px solid #f1f5f9;">
-        <td style="padding: 6px 10px; font-weight: 700; color: #0f172a; width: 80px;">#${t.id}</td>
-        <td style="padding: 6px 10px; color: #334155; font-weight: 500;">${t.title}</td>
+        <td style="padding: 6px 10px; font-weight: 700; color: #0f172a; width: 80px;">#${escapeHtml(t.id)}</td>
+        <td style="padding: 6px 10px; color: #334155; font-weight: 500;">${escapeHtml(t.title)}</td>
         <td style="padding: 6px 10px; text-align: center; width: 75px;">${catBadge}</td>
-        <td style="padding: 6px 10px; font-size: 10px; color: #64748b; font-family: monospace; width: 120px; text-align: right;">${t.deployVersion || '-'}</td>
+        <td style="padding: 6px 10px; font-size: 10px; color: #64748b; font-family: monospace; width: 120px; text-align: right;">${escapeHtml(t.deployVersion || '-')}</td>
       </tr>
     `;
   }).join('');
 
-  container.innerHTML = `
+  container.innerHTML = sanitizeHtml(`
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
       <!-- Header / Banner -->
       <div style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%); padding: 26px 30px; border-radius: 12px; color: #ffffff; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin-bottom: 24px;">
@@ -120,12 +120,12 @@ export async function createReleaseNotesPdf(options: GeneratePdfOptions): Promis
             <div style="display: inline-block; background: rgba(255, 255, 255, 0.18); padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;">
               Deployment Release Notes
             </div>
-            <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">${options.projectName}</h1>
+            <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">${escapeHtml(options.projectName)}</h1>
           </div>
           <div style="text-align: right; background: rgba(0, 0, 0, 0.25); padding: 8px 14px; border-radius: 8px;">
             <div style="font-size: 10px; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.5px;">${labelRange}</div>
             <div style="font-size: 13px; font-weight: 700; font-family: monospace; color: #a5b4fc; margin-top: 2px;">
-              ${options.fromVersion} → ${options.toVersion}
+              ${escapeHtml(options.fromVersion)} → ${escapeHtml(options.toVersion)}
             </div>
           </div>
         </div>
@@ -205,7 +205,7 @@ export async function createReleaseNotesPdf(options: GeneratePdfOptions): Promis
         <div>Confidencial • Uso Interno & Clientes</div>
       </div>
     </div>
-  `;
+  `);
 
   document.body.appendChild(container);
 

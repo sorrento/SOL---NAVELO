@@ -12,6 +12,7 @@ import { ClientModal } from './ClientModal';
 import { DictationInputBox } from './DictationInputBox';
 import { ReportSectionsEditor } from './ReportSectionsEditor';
 import { EmailPreviewCard } from './EmailPreviewCard';
+import { sanitizeHtml } from '../../utils/htmlSanitizer';
 import {
   Mail,
   Sparkles,
@@ -601,7 +602,7 @@ export const EmailerMainView: React.FC = () => {
 
             <div style={{ padding: '1.5rem', overflowY: 'auto' }}>
               {selectedClient.lastReportHtml ? (
-                <div dangerouslySetInnerHTML={{ __html: selectedClient.lastReportHtml }} />
+                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedClient.lastReportHtml) }} />
               ) : (
                 <pre style={{ fontSize: '0.8rem', whiteSpace: 'pre-wrap', backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '8px' }}>
                   {JSON.stringify(selectedClient.lastReportSections, null, 2)}

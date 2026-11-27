@@ -28,6 +28,9 @@ import { db, storage, auth } from '../config/firebase';
 import { Ticket, TicketComment, TicketStatus, ClarificationRequest, TicketAttachment, TicketChecklistItem, InReviewSegment } from '../types/ticket';
 import { getTicketWaitingFor, getWaitingForAfterComment, getWaitingForAfterStatusChange } from '../utils/ticketFlow';
 import { uniqueCompanyNames } from '../utils/companyUtils';
+
+export const MAX_ATTACHMENT_SIZE_MB = 100;
+export const MAX_ATTACHMENT_SIZE_BYTES = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024;
 import { reconstructInReviewSegmentsFromComments, sumClosedSegmentsMs } from '../utils/inReviewTimeUtils';
 
 const LOCAL_STORAGE_KEY = 'ticketator_local_tickets';
@@ -122,42 +125,71 @@ export const ticketService = {
   },
 
   /**
-   * Helper privado: Intento de subida directa a Firebase Storage con fast-failover (timeout de 7s).
-   * Si la red corporativa bloquea o congela la conexión, se aborta y pasa al fallback de backend.
+   * Helper privado: Intento de subida directa a Firebase Storage con fast-failover por inactividad.
+   * Si la red corporativa bloquea o congela la conexión sin progreso durante `inactivityTimeoutMs`,
+   * se aborta y pasa al fallback de backend. Mientras haya progreso de bytes, el temporizador se reinicia.
    */
   async _uploadDirectToStorage(
-    storagePath: string, 
-    blobOrFile: Blob | File, 
-    contentType: string, 
-    timeoutMs: number = 7000
+    storagePath: string,
+    blobOrFile: Blob | File,
+    contentType: string,
+    inactivityTimeoutMs: number = 10000
   ): Promise<string> {
     const storageRef = ref(storage, storagePath);
     return new Promise<string>((resolve, reject) => {
       let settled = false;
+      let lastBytesTransferred = -1;
       const uploadTask = uploadBytesResumable(storageRef, blobOrFile, { contentType });
 
-      const timer = setTimeout(() => {
+      const cleanupTimers = (inactivityTimerRef: { current?: ReturnType<typeof setTimeout> }, maxTimer: ReturnType<typeof setTimeout>) => {
+        if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+        clearTimeout(maxTimer);
+      };
+
+      const inactivityTimerRef: { current?: ReturnType<typeof setTimeout> } = {};
+
+      const maxTimer = setTimeout(() => {
         if (!settled) {
           settled = true;
+          if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
           try { uploadTask.cancel(); } catch (_) {}
-          reject(new Error(`Timeout de subida directa a Firebase Storage (${timeoutMs}ms)`));
+          reject(new Error('Tiempo máximo total de subida directa excedido (10 min).'));
         }
-      }, timeoutMs);
+      }, 10 * 60 * 1000);
+
+      const resetInactivityTimer = () => {
+        if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+        inactivityTimerRef.current = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(maxTimer);
+            try { uploadTask.cancel(); } catch (_) {}
+            reject(new Error(`Timeout de inactividad en subida directa a Firebase Storage (${inactivityTimeoutMs}ms)`));
+          }
+        }, inactivityTimeoutMs);
+      };
+
+      resetInactivityTimer();
 
       uploadTask.on(
         'state_changed',
-        () => {},
+        (snapshot) => {
+          if (snapshot.bytesTransferred > lastBytesTransferred) {
+            lastBytesTransferred = snapshot.bytesTransferred;
+            resetInactivityTimer();
+          }
+        },
         (err) => {
           if (!settled) {
             settled = true;
-            clearTimeout(timer);
+            cleanupTimers(inactivityTimerRef, maxTimer);
             reject(err);
           }
         },
         async () => {
           if (!settled) {
             settled = true;
-            clearTimeout(timer);
+            cleanupTimers(inactivityTimerRef, maxTimer);
             try {
               const url = await getDownloadURL(uploadTask.snapshot.ref);
               resolve(url);
@@ -261,13 +293,21 @@ export const ticketService = {
     const fileName = (file as File).name || customName || `attachment_${Date.now()}`;
     const fileType = file.type || 'application/octet-stream';
     const fileSize = file.size;
+
+    if (fileSize > MAX_ATTACHMENT_SIZE_BYTES) {
+      const sizeMb = (fileSize / (1024 * 1024)).toFixed(1);
+      throw new Error(
+        `El archivo "${fileName}" (${sizeMb} MB) supera el límite máximo de ${MAX_ATTACHMENT_SIZE_MB} MB. Súbelo a Google Drive (u otro almacenamiento) y comparte el enlace en el ticket.`
+      );
+    }
+
     const cleanFileName = fileName.replace(/\s+/g, '_');
     const storagePath = `tickets/${ticketId}/attachments/${Date.now()}_${cleanFileName}`;
 
     // 1. Intento directo frontend
     if (isFirebaseOnline) {
       try {
-        const url = await this._uploadDirectToStorage(storagePath, file, fileType, 7000);
+        const url = await this._uploadDirectToStorage(storagePath, file, fileType, 10000);
         return { url, storagePath, type: fileType, size: fileSize, name: fileName };
       } catch (directErr) {
         console.warn(`Subida directa de adjunto ${fileName} falló/timeout. Conmutando a Backend Proxy...`, directErr);
@@ -306,7 +346,9 @@ export const ticketService = {
         } catch (_) {}
       }
 
-      throw new Error(`No se pudo subir el archivo adjunto "${fileName}" a la nube debido a restricciones de red.`);
+      throw new Error(
+        `No se pudo subir "${fileName}" (${(fileSize / (1024 * 1024)).toFixed(1)} MB) por restricciones de red o límite del servidor. Como alternativa, súbelo a Google Drive y pega el enlace en el ticket.`
+      );
     }
   },
 

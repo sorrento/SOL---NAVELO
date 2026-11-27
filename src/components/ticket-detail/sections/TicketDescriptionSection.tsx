@@ -57,7 +57,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
   };
 
   const handleCopyTranscription = async () => {
-    const textContent = ticket.transcription || ticket.rawInputText || ticket.description || '';
+    const textContent = ticket.description || ticket.transcription || ticket.rawInputText || '';
     const promptText = (copyPromptPrefix !== undefined ? copyPromptPrefix : DEFAULT_COPY_PROMPT_PREFIX).trim();
     const prefix = promptText ? `${promptText}\n---\n` : '';
     const fullTextToCopy = `${prefix}${textContent}`;

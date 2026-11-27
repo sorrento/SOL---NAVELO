@@ -3,7 +3,7 @@ import { AlertTriangle, Trash2, Info, X } from 'lucide-react';
 
 export interface ConfirmDialogOptions {
   title?: string;
-  message: string;
+  message: React.ReactNode;
   confirmText?: string;
   cancelText?: string;
   type?: 'danger' | 'warning' | 'info';
@@ -171,7 +171,7 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 </button>
               </div>
 
-              <p style={{
+              <div style={{
                 fontSize: '0.9rem',
                 color: '#475569',
                 lineHeight: 1.5,
@@ -179,7 +179,7 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 paddingLeft: '0.25rem'
               }}>
                 {options.message}
-              </p>
+              </div>
 
               <div style={{
                 display: 'flex',

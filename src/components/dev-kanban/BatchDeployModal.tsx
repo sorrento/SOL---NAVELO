@@ -238,12 +238,29 @@ export const BatchDeployModal: React.FC<BatchDeployModalProps> = ({
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {availableCompanies.map(comp => {
                   const isSelected = selectedCompany === comp;
-                  const countInComp = readyTickets.filter(t => (t.companyName?.trim() || 'Sin App') === comp).length;
+                  const compTickets = readyTickets.filter(t => (t.companyName?.trim() || 'Sin App') === comp);
+                  const countInComp = compTickets.length;
+                  const maxInactiveHours = compTickets.length > 0
+                    ? Math.max(
+                        ...compTickets.map(t => {
+                          const refDate = t.lastActivityAt || t.updatedAt || t.createdAt;
+                          return Math.max(0, (Date.now() - new Date(refDate).getTime()) / (1000 * 60 * 60));
+                        })
+                      )
+                    : 0;
+                  const hasStaleTickets = maxInactiveHours >= 72;
+                  const maxInactiveDays = Math.floor(maxInactiveHours / 24);
+
                   return (
                     <button
                       key={comp}
                       type="button"
                       onClick={() => handleSelectCompany(comp)}
+                      title={
+                        hasStaleTickets
+                          ? `Ticket más antiguo con ${maxInactiveDays} días sin actividad`
+                          : undefined
+                      }
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -271,6 +288,19 @@ export const BatchDeployModal: React.FC<BatchDeployModalProps> = ({
                       }}>
                         {countInComp}
                       </span>
+                      {hasStaleTickets && (
+                        <span
+                          aria-label={`Más de 3 días sin actividad (${maxInactiveDays}d)`}
+                          style={{
+                            width: '7px',
+                            height: '7px',
+                            borderRadius: '50%',
+                            backgroundColor: '#f59e0b',
+                            boxShadow: '0 0 0 2px #fef3c7',
+                            flexShrink: 0
+                          }}
+                        />
+                      )}
                     </button>
                   );
                 })}

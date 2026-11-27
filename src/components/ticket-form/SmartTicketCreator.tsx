@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
 import { Ticket, TicketAttachment } from '../../types/ticket';
 import { UserProfile, isSystemAdminEmail } from '../../types/user';
-import { ticketService } from '../../services/ticketService';
+import { ticketService, MAX_ATTACHMENT_SIZE_BYTES, MAX_ATTACHMENT_SIZE_MB } from '../../services/ticketService';
 import { userService } from '../../services/userService';
 import { ImageLightboxModal } from '../common/ImageLightboxModal';
 import { uniqueCompanyNames } from '../../utils/companyUtils';
@@ -214,8 +214,15 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
   // Add files to attachments
   const addFilesToAttachments = (files: FileList | File[]) => {
     const newItems: AttachedItem[] = [];
+    const oversizedNames: string[] = [];
+
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
+      if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+        oversizedNames.push(`${file.name} (${sizeMb} MB)`);
+        continue;
+      }
       const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : '';
       newItems.push({
         id: `att_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
@@ -226,7 +233,17 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
         previewUrl
       });
     }
-    setAttachments((prev) => [...prev, ...newItems]);
+
+    if (oversizedNames.length > 0) {
+      toast.warning(
+        `El tamaño máximo por archivo es de ${MAX_ATTACHMENT_SIZE_MB} MB (${oversizedNames.join(', ')}). Como alternativa, súbelo a Google Drive y pega el enlace en la descripción del ticket.`,
+        'Archivo demasiado grande'
+      );
+    }
+
+    if (newItems.length > 0) {
+      setAttachments((prev) => [...prev, ...newItems]);
+    }
   };
 
   // Clear all attachments and reset file inputs
@@ -397,7 +414,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       setIsBacklog(false);
     } catch (err) {
       console.error('Error creating ticket from clip:', err);
-      toast.error('An error occurred while submitting the screen clip.', 'Submission Error');
+      const message = err instanceof Error ? err.message : 'An error occurred while submitting the screen clip.';
+      toast.error(message, 'Submission Error');
     } finally {
       setSubmitting(false);
     }
@@ -477,7 +495,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
       setIsBacklog(false);
     } catch (err) {
       console.error('Error creating smart ticket:', err);
-      toast.error('An error occurred while processing the ticket.', 'Creation Failed');
+      const message = err instanceof Error ? err.message : 'An error occurred while processing the ticket.';
+      toast.error(message, 'Creation Failed');
     } finally {
       setSubmitting(false);
     }

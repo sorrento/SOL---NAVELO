@@ -1,7 +1,7 @@
 {
   "name": "ticketator",
   "private": true,
-  "version": "1.0.170",
+  "version": "1.0.172",
   "type": "module",
   "scripts": {
     "dev": "vite",

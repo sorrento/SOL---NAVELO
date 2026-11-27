@@ -1196,6 +1196,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                         const isWaitingDev = isTicketWaitingDev(ticket);
                         const isNotClosed = ticket.status !== 'resuelto' && ticket.status !== 'cerrado';
                         const isUrgent = ticket.isUserUrgent || ticket.priority === 'urgent';
+                        const isUntouchedOpen =
+                          ticket.status === 'abierto' &&
+                          !ticket.takenAt &&
+                          !ticket.assignedDevId &&
+                          !ticket.commentCount &&
+                          ticket.lastActorRole !== 'dev' &&
+                          (!ticket.lastActivityType || ticket.lastActivityType === 'created');
 
                         // Borde izquierdo: Urgente (rojo) prima sobre Espera Dev (ámbar)
                         let borderLeftStyle = '1px solid #e2e8f0';
@@ -1411,6 +1418,22 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                                   WebkitBoxOrient: 'vertical',
                                   overflow: 'hidden'
                                 }}>
+                                  {isUntouchedOpen && (
+                                    <span
+                                      title="Sin interacción todavía"
+                                      style={{
+                                        display: 'inline-block',
+                                        width: '7px',
+                                        height: '7px',
+                                        borderRadius: '50%',
+                                        backgroundColor: '#0284c7',
+                                        boxShadow: '0 0 0 2px #e0f2fe',
+                                        marginRight: '6px',
+                                        verticalAlign: 'middle',
+                                        transform: 'translateY(-1px)'
+                                      }}
+                                    />
+                                  )}
                                   {ticket.title}
                                 </h4>
 

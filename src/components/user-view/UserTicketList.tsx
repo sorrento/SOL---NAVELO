@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
 import { getTicketWaitingFor } from '../../utils/ticketFlow';
 import { normalizeCompanyName, uniqueCompanyNames } from '../../utils/companyUtils';
-import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare, Building2, CheckCircle2, ChevronDown, ChevronRight, AlertCircle, Hourglass, HelpCircle, PackageCheck } from 'lucide-react';
+import { Video, Clock, Trash2, Paperclip, Sparkles, Inbox, ArrowRight, Play, FileText, Image as ImageIcon, MessageSquare, Building2, CheckCircle2, ChevronDown, ChevronRight, AlertCircle, Hourglass, HelpCircle, PackageCheck, Tag, List } from 'lucide-react';
 import { ticketService } from '../../services/ticketService';
 import { renderStatusIcon } from '../../utils/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -133,9 +133,95 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [subGroupBy, setSubGroupBy] = useState<SubGroupCriteria>('company');
   const [showResolved, setShowResolved] = useState<boolean>(false);
+  const hasUserChangedGroupRef = useRef(false);
+  const hasAutoSelectedGroupRef = useRef(false);
+
+  // Si al cargar hay tickets activos con más de una semana (>= 168h), seleccionar vista por tiempo por defecto
+  useEffect(() => {
+    if (hasUserChangedGroupRef.current || hasAutoSelectedGroupRef.current) return;
+    if (tickets.length === 0) return;
+
+    hasAutoSelectedGroupRef.current = true;
+    const hasOverWeek = tickets.some((t) => {
+      if (t.status === 'resuelto' || t.status === 'cerrado') return false;
+      const dateToCompare = t.updatedAt || t.createdAt;
+      const diffHours = (Date.now() - new Date(dateToCompare).getTime()) / (1000 * 60 * 60);
+      return diffHours >= 168;
+    });
+
+    if (hasOverWeek) {
+      setSubGroupBy('waiting_time');
+    }
+  }, [tickets]);
 
   // Todo colapsado por defecto: si un grupo no está en expandedGroups, está colapsado.
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [deployingGroupKey, setDeployingGroupKey] = useState<string | null>(null);
+  const [requestedDeployGroups, setRequestedDeployGroups] = useState<Record<string, boolean>>({});
+
+  const handleRequestDeploy = async (
+    e: React.MouseEvent,
+    group: { key: string; title: string; tickets: Ticket[] }
+  ) => {
+    e.stopPropagation();
+    if (deployingGroupKey || requestedDeployGroups[group.key]) return;
+
+    const count = group.tickets.length;
+    const ok = await confirm({
+      title: 'Pedir despliegue',
+      message: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <span>
+            Todos los tickets de <strong>"{group.title}"</strong> ({count}) están listos para desplegar (<em>Ready to Deploy</em>). ¿Quieres enviar una solicitud de despliegue al equipo técnico?
+          </span>
+          <div style={{
+            backgroundColor: '#fef3c7',
+            border: '1px solid #f59e0b',
+            borderRadius: '8px',
+            padding: '0.65rem 0.8rem',
+            color: '#92400e',
+            fontSize: '0.84rem',
+            lineHeight: 1.45
+          }}>
+            <strong>⚠️ Antes de confirmar:</strong> considera si vas a hacer más tickets en breve o no, por si prefieres esperar y agruparlos en un único despliegue.
+          </div>
+        </div>
+      ),
+      confirmText: 'Pedir despliegue',
+      cancelText: 'Cancelar',
+      type: 'info'
+    });
+
+    if (!ok) return;
+
+    setDeployingGroupKey(group.key);
+    try {
+      const now = new Date().toISOString();
+      await Promise.all(
+        group.tickets.map((ticket, idx) =>
+          ticketService.addComment({
+            id: `comment_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+            ticketId: ticket.id,
+            authorId: currentUser?.id || currentUser?.email || 'user',
+            authorName: currentUser?.name || 'Usuario',
+            authorEmail: currentUser?.email,
+            authorRole: 'user',
+            content: `🚀 **Solicitud de despliegue (${group.title}):** Todos los tickets de este grupo están en *Ready to Deploy*. ¿Podemos planificar el despliegue?`,
+            createdAt: now
+          })
+        )
+      );
+      setRequestedDeployGroups(prev => ({ ...prev, [group.key]: true }));
+      toast.success(
+        `Se ha enviado la solicitud de despliegue para ${count} ticket${count > 1 ? 's' : ''} de ${group.title}.`,
+        'Despliegue solicitado'
+      );
+    } catch {
+      toast.error('No se pudo enviar la solicitud de despliegue.', 'Error');
+    } finally {
+      setDeployingGroupKey(null);
+    }
+  };
 
   const toggleGroupExpand = (groupKey: string) => {
     setExpandedGroups(prev => ({
@@ -308,32 +394,46 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
     }
 
     if (criteria === 'waiting_time') {
-      const urgent: Ticket[] = []; // > 48h
-      const medium: Ticket[] = []; // 24h - 48h
-      const recent: Ticket[] = []; // < 24h
+      const overWeek: Ticket[] = []; // >= 168h (7+ días)
+      const urgent: Ticket[] = [];   // 48h - 168h (2 - 7 días)
+      const medium: Ticket[] = [];   // 24h - 48h
+      const recent: Ticket[] = [];   // < 24h
 
       ticketList.forEach(t => {
         const hours = getWaitingTimeHours(t);
-        if (hours >= 48) urgent.push(t);
+        if (hours >= 168) overWeek.push(t);
+        else if (hours >= 48) urgent.push(t);
         else if (hours >= 24) medium.push(t);
         else recent.push(t);
       });
 
+      const sortByWaitingDesc = (list: Ticket[]) =>
+        [...list].sort((a, b) => getWaitingTimeHours(b) - getWaitingTimeHours(a));
+
       const groups: SubGroup[] = [];
+      if (overWeek.length > 0) {
+        groups.push({
+          key: `${prefix}_over_week_time`,
+          title: 'Más de una semana',
+          tickets: sortByWaitingDesc(overWeek),
+          icon: <Clock size={13} color="#b91c1c" />,
+          badgeColor: '#b91c1c'
+        });
+      }
       if (urgent.length > 0) {
         groups.push({
           key: `${prefix}_urgent_time`,
-          title: 'Más de 48 horas',
-          tickets: urgent,
-          icon: <Clock size={13} color="#e11d48" />,
-          badgeColor: '#e11d48'
+          title: '2 a 7 días',
+          tickets: sortByWaitingDesc(urgent),
+          icon: <Clock size={13} color="#ea580c" />,
+          badgeColor: '#ea580c'
         });
       }
       if (medium.length > 0) {
         groups.push({
           key: `${prefix}_medium_time`,
           title: '24 a 48 horas',
-          tickets: medium,
+          tickets: sortByWaitingDesc(medium),
           icon: <Clock size={13} color="#d97706" />,
           badgeColor: '#d97706'
         });
@@ -342,7 +442,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
         groups.push({
           key: `${prefix}_recent_time`,
           title: 'Últimas 24 horas',
-          tickets: recent,
+          tickets: sortByWaitingDesc(recent),
           icon: <Clock size={13} color="#0284c7" />,
           badgeColor: '#0284c7'
         });
@@ -618,9 +718,38 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
   };
 
   // Renderizador de un grupo de tickets colapsable
-  const renderSubGroup = (group: { key: string; title: string; tickets: Ticket[]; icon?: React.ReactNode; badgeColor?: string }) => {
+  const renderSubGroup = (
+    group: { key: string; title: string; tickets: Ticket[]; icon?: React.ReactNode; badgeColor?: string },
+    options?: { showOldestWaiting?: boolean; showDeployReadyAction?: boolean }
+  ) => {
     // Por defecto colapsado (si no está true en expandedGroups, está cerrado)
     const isExpanded = Boolean(expandedGroups[group.key]);
+
+    // Indicador de antigüedad del ticket más viejo (solo si >= 2 días)
+    let oldestDays = 0;
+    let waitingStyle: { bg: string; color: string; border: string; accent: string } | null = null;
+    if (options?.showOldestWaiting && group.tickets.length > 0) {
+      const maxHours = Math.max(...group.tickets.map(getWaitingTimeHours));
+      if (maxHours >= 48) {
+        oldestDays = Math.floor(maxHours / 24);
+        if (oldestDays >= 7) {
+          waitingStyle = { bg: '#fee2e2', color: '#b91c1c', border: '#fecaca', accent: '#ef4444' };
+        } else if (oldestDays >= 4) {
+          waitingStyle = { bg: '#ffedd5', color: '#c2410c', border: '#fed7aa', accent: '#f97316' };
+        } else {
+          waitingStyle = { bg: '#fef3c7', color: '#b45309', border: '#fde68a', accent: '#f59e0b' };
+        }
+      }
+    }
+
+    // Check verde + acción "Pedir despliegue" cuando todos los tickets están en Ready to Deploy
+    const allReadyToDeploy = Boolean(
+      options?.showDeployReadyAction &&
+      group.tickets.length > 0 &&
+      group.tickets.every(t => t.status === 'pendiente_despliegue')
+    );
+    const isDeploying = deployingGroupKey === group.key;
+    const isDeployRequested = Boolean(requestedDeployGroups[group.key]);
 
     return (
       <div
@@ -629,6 +758,11 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
           backgroundColor: '#ffffff',
           borderRadius: '8px',
           border: '1px solid #e2e8f0',
+          borderLeft: waitingStyle
+            ? `3px solid ${waitingStyle.accent}`
+            : allReadyToDeploy
+              ? '3px solid #22c55e'
+              : '1px solid #e2e8f0',
           overflow: 'hidden'
         }}
       >
@@ -642,6 +776,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: '0.5rem',
             cursor: 'pointer',
             userSelect: 'none',
             transition: 'background-color 0.15s ease'
@@ -649,25 +784,86 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = isExpanded ? '#f8fafc' : '#ffffff')}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
             {isExpanded ? <ChevronDown size={14} color="#64748b" /> : <ChevronRight size={14} color="#64748b" />}
             {group.icon}
             <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e293b' }}>
               {group.title}
             </span>
+            {allReadyToDeploy && (
+              <span
+                title="Todos los tickets de este grupo están en Ready to Deploy"
+                style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
+              >
+                <CheckCircle2 size={14} color="#16a34a" />
+              </span>
+            )}
           </div>
 
-          <span style={{
-            fontSize: '0.7rem',
-            fontWeight: 800,
-            backgroundColor: '#f1f5f9',
-            color: '#475569',
-            padding: '0.08rem 0.45rem',
-            borderRadius: '9999px',
-            border: '1px solid #e2e8f0'
-          }}>
-            {group.tickets.length}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+            {waitingStyle && (
+              <span
+                title={`El ticket más antiguo de este grupo lleva ${oldestDays} días esperando tu respuesta`}
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  backgroundColor: waitingStyle.bg,
+                  color: waitingStyle.color,
+                  border: `1px solid ${waitingStyle.border}`,
+                  padding: '0.08rem 0.42rem',
+                  borderRadius: '9999px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px'
+                }}
+              >
+                <Clock size={10} />
+                {oldestDays}d
+              </span>
+            )}
+
+            {allReadyToDeploy && (
+              <button
+                type="button"
+                onClick={(e) => handleRequestDeploy(e, group)}
+                disabled={isDeploying || isDeployRequested}
+                title={
+                  isDeployRequested
+                    ? 'Ya has solicitado el despliegue de este grupo'
+                    : 'Todos los tickets están listos: enviar aviso al equipo para desplegar'
+                }
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  backgroundColor: isDeployRequested ? '#f0fdf4' : '#dcfce7',
+                  color: '#15803d',
+                  border: '1px solid #86efac',
+                  padding: '0.12rem 0.5rem',
+                  borderRadius: '9999px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  cursor: isDeploying || isDeployRequested ? 'default' : 'pointer',
+                  opacity: isDeploying ? 0.7 : 1
+                }}
+              >
+                <PackageCheck size={11} />
+                {isDeploying ? 'Enviando...' : isDeployRequested ? 'Despliegue pedido' : 'Pedir despliegue'}
+              </button>
+            )}
+
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 800,
+              backgroundColor: '#f1f5f9',
+              color: '#475569',
+              padding: '0.08rem 0.45rem',
+              borderRadius: '9999px',
+              border: '1px solid #e2e8f0'
+            }}>
+              {group.tickets.length}
+            </span>
+          </div>
         </div>
 
         {/* Tickets del subgrupo */}
@@ -695,30 +891,51 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
         border: '1px solid #e2e8f0'
       }}>
         {/* Criterio de Agrupación interno */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
           <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>
             Agrupar por:
           </span>
-          <select
-            value={subGroupBy}
-            onChange={(e) => setSubGroupBy(e.target.value as SubGroupCriteria)}
-            style={{
-              padding: '0.25rem 0.5rem',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#f8fafc',
-              color: '#0f172a',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              outline: 'none'
-            }}
-          >
-            <option value="company">Empresa (🏢)</option>
-            <option value="status">Estado del ticket</option>
-            <option value="waiting_time">Tiempo esperando (Inactividad)</option>
-            <option value="none">Sin agrupar (Lista directa)</option>
-          </select>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }} role="group" aria-label="Agrupar por">
+            {(
+              [
+                { value: 'company', label: 'Agrupar por empresa', icon: <Building2 size={15} /> },
+                { value: 'status', label: 'Agrupar por estado del ticket', icon: <Tag size={15} /> },
+                { value: 'waiting_time', label: 'Agrupar por tiempo esperando (inactividad)', icon: <Hourglass size={15} /> },
+                { value: 'none', label: 'Sin agrupar (lista directa)', icon: <List size={15} /> }
+              ] as const
+            ).map((opt) => {
+              const isActive = subGroupBy === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    hasUserChangedGroupRef.current = true;
+                    setSubGroupBy(opt.value);
+                  }}
+                  title={opt.label}
+                  aria-label={opt.label}
+                  aria-pressed={isActive}
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '8px',
+                    border: isActive ? '1px solid #7dd3fc' : '1px solid #e2e8f0',
+                    backgroundColor: isActive ? '#f0f9ff' : '#ffffff',
+                    color: isActive ? '#0284c7' : '#475569',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    padding: 0,
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {opt.icon}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Controles secundarios */}
@@ -886,7 +1103,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              {userSubGroups.map(group => renderSubGroup(group))}
+              {userSubGroups.map(group => renderSubGroup(group, { showOldestWaiting: true }))}
             </div>
           )}
         </div>
@@ -993,7 +1210,7 @@ export const UserTicketList: React.FC<UserTicketListProps> = ({ tickets, onSelec
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              {devSubGroups.map(group => renderSubGroup(group))}
+              {devSubGroups.map(group => renderSubGroup(group, { showDeployReadyAction: true }))}
             </div>
           )}
         </div>

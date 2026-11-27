@@ -76,7 +76,7 @@ export const AttachmentDropzone: React.FC<AttachmentDropzoneProps> = ({
           <Paperclip size={16} /> Drag & drop files / screenshots here or click
         </div>
         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-          Supports multiple images, clipboard paste with <kbd style={{ background: '#e2e8f0', padding: '0.1rem 0.35rem', borderRadius: '4px', fontSize: '0.7rem' }}>Ctrl+V</kbd>, PDFs or logs
+          Supports multiple images, clipboard paste with <kbd style={{ background: '#e2e8f0', padding: '0.1rem 0.35rem', borderRadius: '4px', fontSize: '0.7rem' }}>Ctrl+V</kbd>, PDFs or logs · Máx. 100 MB por archivo (si pesa más, usa un enlace a Google Drive)
         </div>
       </div>
 

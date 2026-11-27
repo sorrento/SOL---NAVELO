@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Ticket, TicketChecklistItem } from '../../../types/ticket';
 import { ticketService } from '../../../services/ticketService';
+import { generateChecklistTasks } from '../../../services/checklistService';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { useToast } from '../../../context/ToastContext';
 import { useAuth } from '../../../context/AuthContext';
@@ -122,35 +123,7 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
 
     setIsGeneratingChecklist(true);
     try {
-      let taskStrings: string[] = [];
-
-      // 1. Intentar con Cloud Function (Gemini en backend)
-      try {
-        const response = await fetch('https://us-central1-artbpo.cloudfunctions.net/ticketator_generateChecklistHttp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ description: textContent })
-        });
-        if (response.ok) {
-          const data = await response.json();
-          if (Array.isArray(data?.tasks) && data.tasks.length > 0) {
-            taskStrings = data.tasks.map((item: unknown) => String(item).trim()).filter(Boolean);
-          }
-        }
-      } catch (geminiErr) {
-        console.warn('Fallo generación con Gemini, usando extracción heurística:', geminiErr);
-      }
-
-      // 2. Fallback heurístico si no hay API key o si falló la IA
-      if (taskStrings.length === 0) {
-        const rawLines = textContent.split(/\r?\n|(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚ])/).map(l => l.trim()).filter(Boolean);
-        for (const line of rawLines) {
-          const clean = line.replace(/^[-*•\d.)\]\s]+/, '').trim();
-          if (clean.length > 15 && clean.length < 180) {
-            taskStrings.push(clean);
-          }
-        }
-      }
+      const { tasks: taskStrings } = await generateChecklistTasks(textContent);
 
       if (taskStrings.length === 0) {
         toast.error('No se pudieron extraer tareas de la descripción');

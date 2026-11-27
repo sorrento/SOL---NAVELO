@@ -40,4 +40,5 @@ Al terminar un lote o el reporte completo:
 1. **Reportar con honestidad:** lista los IDs corregidos, los archivos modificados, el comando exacto de verificación ejecutado y su resultado real (y si algún ID quedó pendiente o bloqueado, explicar por qué).
 2. **Actualizar el reporte y el inventario:**
    - Marca `[x]` en la sección `## 0. Estado de Reparación` del reporte correspondiente para cada `[ID]` ya corregido y verificado.
+   - Tras **cada lote**, actualiza la fila correspondiente en [02_inventario_auditorias.md](./02_inventario_auditorias.md): asegura `[x]` en **Auditoría realizada** y registra el avance en **Fecha / Notas** (fecha, lote e IDs completados y pendientes).
    - Cuando se completen todos los hallazgos del reporte (o si el usuario lo indica), marca `[x]` en **Medidas tomadas** en [02_inventario_auditorias.md](./02_inventario_auditorias.md) anotando la fecha y observaciones breves.

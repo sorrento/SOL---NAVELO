@@ -5,7 +5,6 @@ import { useToast } from '../../context/ToastContext';
 import { RecorderResult } from '../../hooks/useScreenRecorder';
 import { Ticket, TicketCategory, TicketPriority } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
-import { emailService } from '../../services/emailService';
 
 interface NewTicketFormProps {
   recordedResult: RecorderResult | null;
@@ -66,7 +65,6 @@ export const NewTicketForm: React.FC<NewTicketFormProps> = ({
       };
 
       await ticketService.createTicket(newTicket);
-      await emailService.notifyTicketCreated(newTicket, currentUser);
 
       onTicketCreated(newTicket);
       onResetRecord();

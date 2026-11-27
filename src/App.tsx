@@ -22,7 +22,8 @@ import { Ticket } from './types/ticket';
 import { TimeSession } from './types/timeSession';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
 import { timeSessionService } from './services/timeSessionService';
-import { userService } from './services/userService';
+import { maintenanceService } from './services/maintenanceService';
+import { dispatchQuickClipTicket } from './services/quickClipTicketService';
 import { Sparkles, Inbox } from 'lucide-react';
 import { useToast } from './context/ToastContext';
 
@@ -52,36 +53,7 @@ export function App() {
         if (found) setSelectedTicket(found);
       }
 
-      // Revisión de auto-cierre para tickets resueltos > 3 días
-      // (ticketService garantiza que sólo se ejecute 1 vez al día)
-      ticketService.autoCloseResolvedTickets(list).then((closedCount) => {
-        if (closedCount > 0) {
-          console.info(`[AutoClose] Se cerraron automáticamente ${closedCount} ticket(s) resueltos por inactividad > 3 días.`);
-        }
-      });
-
-      // Disparar revisión de recordatorios diarios a clientes si quien entra es Dev
-      if (isDev) {
-        ticketService.checkAndSendClientReminders().then((res) => {
-          if (res.sentCount > 0) {
-            console.info(`[ClientReminders] Se despacharon ${res.sentCount} correos de recordatorio a clientes.`);
-          }
-        });
-
-        // Sincronización automática de rol 'user' para Julio e Iván en Firestore
-        const migrationKey = 'ticketator_user_roles_migrated_v3';
-        if (!localStorage.getItem(migrationKey)) {
-          Promise.all([
-            userService.fixUserCommentsToUserRole('boss@npr.cl'),
-            userService.fixUserCommentsToUserRole('bladerunner@npr.cl')
-          ]).then(([cJulio, cIvan]) => {
-            localStorage.setItem(migrationKey, 'true');
-            if (cJulio > 0 || cIvan > 0) {
-              console.info(`[UserRoleSync] Se migraron ${cJulio + cIvan} comentarios de Julio/Iván a rol USUARIO en Firestore.`);
-            }
-          }).catch((err) => console.warn('Error en migración automática de roles:', err));
-        }
-      }
+      maintenanceService.runPeriodicMaintenance(list, isDev);
     });
     return () => unsub();
   }, [selectedTicket?.id, isDev]);
@@ -96,72 +68,10 @@ export function App() {
   }, [isDev]);
 
   const handleQuickSaveFromPip = async () => {
-    if (!recorder.recordedResult?.blob) return;
-    
-    // Capturamos el snapshot del blob y datos del resultado antes de resetear
-    const resultToSave = { ...recorder.recordedResult };
-    const ticketId = await ticketService.getNextTicketId();
+    if (!recorder.recordedResult?.blob || !currentUser) return;
 
+    const ticketId = await dispatchQuickClipTicket(recorder.recordedResult, currentUser);
     toast.ai(`Ticket #${ticketId} dispatched to background`, 'Auto Dispatched');
-
-    // Background processing
-    (async () => {
-      try {
-        let videoUrl: string | undefined;
-        let videoStoragePath: string | undefined;
-        let imageUrl: string | undefined;
-        let imageStoragePath: string | undefined;
-
-        if (resultToSave.blob) {
-          const uploadRes = await ticketService.uploadVideo(ticketId, resultToSave.blob);
-          videoUrl = uploadRes.videoUrl;
-          videoStoragePath = uploadRes.storagePath;
-        }
-
-        if (resultToSave.thumbnailBlob) {
-          try {
-            const thumbRes = await ticketService.uploadAttachment(
-              ticketId, 
-              resultToSave.thumbnailBlob, 
-              `clip_frame_${Date.now()}.jpg`
-            );
-            imageUrl = thumbRes.url;
-            imageStoragePath = thumbRes.storagePath;
-          } catch (thumbErr) {
-            console.warn('Could not upload clip thumbnail in background:', thumbErr);
-          }
-        }
-
-        const newTicket: Ticket = {
-          id: ticketId,
-          title: 'Analyzing screen clip...',
-          description: resultToSave.transcription || 'Processing audiovisual content with Gemini...',
-          transcription: resultToSave.transcription,
-          category: 'bug',
-          priority: 'normal',
-          status: 'abierto',
-          authorId: currentUser.id,
-          authorName: currentUser.name,
-          authorEmail: currentUser.email,
-          companyName: currentUser.companyName || undefined,
-          videoUrl,
-          videoStoragePath,
-          imageUrl,
-          imageStoragePath,
-          clipDuration: resultToSave.duration,
-          clipSize: resultToSave.size,
-          creationMethod: 'screen_recording',
-          aiProcessed: false,
-          commentCount: 0,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-
-        await ticketService.createTicket(newTicket);
-      } catch (bgErr) {
-        console.error('Error saving ticket in background:', bgErr);
-      }
-    })();
   };
 
   // Si se accede directamente mediante el enlace público de dudas del cliente, no requerir login

@@ -15,7 +15,8 @@ import { LightboxImage } from '../../common/ImageLightboxModal';
 import { ticketService } from '../../../services/ticketService';
 import { useToast } from '../../../context/ToastContext';
 import { useConfirm } from '../../../context/ConfirmContext';
-import { getFileTypeInfo, downloadFileCleanly, copyImageToClipboard } from '../../../utils/fileUtils';
+import { getFileTypeInfo } from '../../common/fileTypeBadge';
+import { downloadFileCleanly, copyImageToClipboard } from '../../../utils/fileUtils';
 
 interface TicketAttachmentsSectionProps {
   ticket: Ticket;

@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { Paperclip, Download } from 'lucide-react';
 import { AttachedItem } from './types';
-import { getFileTypeInfo } from '../../utils/fileUtils';
+import { getFileTypeInfo } from '../common/fileTypeBadge';
 
 interface AttachmentDropzoneProps {
   attachments: AttachedItem[];

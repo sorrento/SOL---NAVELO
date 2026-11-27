@@ -9,7 +9,7 @@ import {
   Archive,
   Layers
 } from 'lucide-react';
-import { TicketStatus } from '../types/ticket';
+import { TicketStatus } from '../../types/ticket';
 
 export const renderStatusIcon = (status: TicketStatus, size: number = 14) => {
   switch (status) {

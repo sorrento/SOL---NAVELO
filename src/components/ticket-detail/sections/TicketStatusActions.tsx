@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { HelpCircle, PackageCheck, Tag, CheckCircle2, AlertTriangle, RefreshCw, BellOff, Pause, Play, Clock } from 'lucide-react';
 import { Ticket, TicketStatus, STATUS_CONFIG } from '../../../types/ticket';
-import { renderStatusIcon } from '../../../utils/statusIcons';
+import { renderStatusIcon } from '../../common/statusIcons';
 import { ticketService } from '../../../services/ticketService';
 import { formatHoursValue, getTicketInReviewDurationMs } from '../../../utils/inReviewTimeUtils';
 

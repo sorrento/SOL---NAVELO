@@ -1,8 +1,7 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
-import { randomUUID } from 'crypto';
-import { storage } from '../config/firebase.js';
 import { authenticate } from '../middlewares/auth.js';
+import { uploadFileToStorage } from '../services/uploadService.js';
 
 const router = Router();
 
@@ -29,48 +28,18 @@ router.post('/', authenticate, upload.single('file'), async (req: Request, res: 
       });
     }
 
-    const ticketId = (req.body.ticketId as string) || 'temp';
-    const uploadType = (req.body.type as string) || 'attachment'; // 'video' | 'attachment' | 'audio'
-    const cleanFileName = (file.originalname || `file_${Date.now()}`).replace(/\s+/g, '_');
-
-    let storagePath = '';
-    if (uploadType === 'video') {
-      storagePath = `tickets/${ticketId}/evidence_${Date.now()}_${cleanFileName}`;
-    } else if (uploadType === 'audio') {
-      storagePath = `tickets/${ticketId}/voice_${Date.now()}_${cleanFileName}`;
-    } else {
-      storagePath = `tickets/${ticketId}/attachments/${Date.now()}_${cleanFileName}`;
-    }
-
-    // Usar el bucket explícito 'ticketator'
-    const bucket = storage.bucket('ticketator');
-    const fileRef = bucket.file(storagePath);
-    const downloadToken = randomUUID();
-
-    // Guardar el buffer en Firebase Storage con el metadata token estándar
-    await fileRef.save(file.buffer, {
-      contentType: file.mimetype || 'application/octet-stream',
-      resumable: false,
-      metadata: {
-        contentType: file.mimetype || 'application/octet-stream',
-        metadata: {
-          firebaseStorageDownloadTokens: downloadToken
-        }
-      }
+    const result = await uploadFileToStorage({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
+      size: file.size,
+      ticketId: req.body.ticketId as string | undefined,
+      uploadType: req.body.type as string | undefined
     });
-
-    // Formatear la URL estándar idéntica a la que genera getDownloadURL del SDK de Firebase
-    const bucketName = bucket.name;
-    const encodedPath = encodeURIComponent(storagePath);
-    const downloadUrl = `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodedPath}?alt=media&token=${downloadToken}`;
 
     return res.status(200).json({
       success: true,
-      url: downloadUrl,
-      storagePath,
-      name: file.originalname || cleanFileName,
-      size: file.size,
-      type: file.mimetype || 'application/octet-stream'
+      ...result
     });
   } catch (err: any) {
     console.error('Error en POST /api/v1/upload:', err);

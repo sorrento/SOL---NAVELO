@@ -31,6 +31,12 @@ Detectar problemas estructurales que encarecen el mantenimiento:
 4. **Acoplamiento entre features:**
    - ¿Cambiar una feature obliga a tocar archivos internos de otras features (*Shotgun Surgery*)?
    - ¿Hay estado global mutado desde múltiples sitios sin control?
+5. **Radiografía del Stack, Esquema e Idoneidad Tecnológica (Diagnóstico Estratégico):**
+   - **Inventario técnico:** identificar lenguajes, frameworks de frontend/UI, estilos, gestión de estado, backends/runtimes, tipo de base de datos, almacenamiento de ficheros, autenticación y servicios externos leyendo `package.json`, configuraciones (`firebase.json`, `vite.config.*`, etc.) y puntos de entrada.
+   - **Esquema visual de arquitectura:** generar un diagrama Mermaid (`flowchart LR` o `flowchart TD`) mostrando cómo se comunican el cliente, los SDKs directos, las APIs, las funciones serverless, la base de datos, el almacenamiento y terceros.
+   - **Idoneidad del modelo de datos:** evaluar si el tipo de base de datos elegido (p. ej. NoSQL documental como Firestore vs. SQL relacional) encaja con las consultas reales del código (joins en cliente, lecturas N+1, escaneos completos sin paginación, falta de índices compuestos, integridad referencial).
+   - **Latencias, costes y límites de plataforma:** detectar listeners en tiempo real (`onSnapshot`/websockets) sobre colecciones amplias, *cold starts*, regiones desplegadas frente a uso esperado, proxies de archivos que duplican egress/cómputo y límites de cuota/tamaño.
+   - **Operación y acoplamiento de infraestructura:** evaluar la complejidad de mantener múltiples backends si los hubiera, *vendor lock-in*, facilidad de testing local y dependencia crítica de reglas de seguridad cuando el cliente accede directamente a la BD.
 
 ---
 
@@ -38,7 +44,8 @@ Detectar problemas estructurales que encarecen el mantenimiento:
 
 - **Solo reportar lo verificado:** Cita siempre ruta de archivo y rango de líneas exacto tras haberlo leído. No supongas ni extrapoles.
 - **Priorizar impacto real:** No propongas reescribir toda la arquitectura si basta con extraer un servicio o mover 2 archivos.
-- **No mezclar temas:** Si ves un bug de seguridad o un fallback silencioso, no lo metas aquí (hay auditorías dedicadas para eso), salvo que sea consecuencia directa de una mezcla de capas.
+- **Separar diagnóstico estratégico de refactors `[ARQ-XX]`:** La sección de *Radiografía del Stack, Esquema e Idoneidad* es **informativa y de decisión humana** (no debe generar tareas automáticas de migración de BD o cloud para la IA correctora). Los hallazgos `[ARQ-XX]` deben ser únicamente refactors concretos de código y capas.
+- **No mezclar temas:** Si ves un bug de seguridad o un fallback silencioso, no lo metas como `[ARQ-XX]` (hay auditorías dedicadas para eso), salvo que sea consecuencia directa de una mezcla de capas o un apunte breve en el diagnóstico de idoneidad.
 
 ---
 
@@ -59,10 +66,16 @@ Genera el reporte en Markdown con esta estructura exacta (pensada para que otra 
 ## 2. Mapa Actual de Capas (Resumen Breve)
 - Cómo está organizado hoy el proyecto y dónde están las fronteras reales.
 
-## 3. Resumen por Severidad
+## 3. Radiografía del Stack, Esquema e Idoneidad (Diagnóstico Estratégico)
+> *Nota: Sección informativa de arquitectura de sistema; no genera acciones automáticas para la IA correctora.*
+- **Stack tecnológico detectado:** Lenguajes, front/UI, backends, BD, storage, auth y terceros.
+- **Esquema de arquitectura:** Diagrama `mermaid` con flujos reales entre capas e infraestructura.
+- **Idoneidad y riesgos potenciales:** Modelo de datos (NoSQL vs. relacional, N+1, escaneos), latencias/regiones, costes/egress, operación multi-backend y seguridad estructural.
+
+## 4. Resumen por Severidad
 - Crítico: X | Alto: X | Medio: X | Bajo: X
 
-## 4. Hallazgos Detallados
+## 5. Hallazgos Detallados
 
 ### [ARQ-01] Título corto del problema
 - **Severidad:** Crítico | Alto | Medio | Bajo
@@ -72,6 +85,6 @@ Genera el reporte en Markdown con esta estructura exacta (pensada para que otra 
 - **Acción recomendada (para IA correctora):** Pasos concretos (ej. "Extraer lógica X a `services/x.ts` y dejar solo renderizado en el componente").
 - **Criterio de verificación:** Cómo comprobar que quedó bien (ej. el componente ya no importa `fetch`/SDK y los tests/build pasan).
 
-## 5. Plan de Ejecución Sugerido (Lotes)
+## 6. Plan de Ejecución Sugerido (Lotes)
 - Orden recomendado de refactorización de menor a mayor riesgo para no romper el proyecto en un solo cambio masivo.
 ```

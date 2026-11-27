@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Ticket, TicketStatus, TicketComment } from '../../types/ticket';
 import { useAuth } from '../../context/AuthContext';
 import { ticketService } from '../../services/ticketService';
-import { emailService } from '../../services/emailService';
 import { CommentSection } from './CommentSection';
 import { ImageLightboxModal, LightboxImage } from '../common/ImageLightboxModal';
 import { calculateTicketSla } from '../../utils/slaUtils';
@@ -147,9 +146,6 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
         email: currentUser.email,
         role: currentUser.role
       });
-      if (!silentStatusNotify) {
-        await emailService.notifyStatusChanged(ticket, ticket.status, newStatus, currentUser.name);
-      }
     } finally {
       setUpdatingStatus(false);
     }

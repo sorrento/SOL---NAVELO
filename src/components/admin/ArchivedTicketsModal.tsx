@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Ticket, STATUS_CONFIG } from '../../types/ticket';
 import { ticketService } from '../../services/ticketService';
-import { renderStatusIcon } from '../../utils/statusIcons';
+import { renderStatusIcon } from '../common/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 

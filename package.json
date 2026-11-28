@@ -11,6 +11,8 @@
     "deploy": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1",
     "deploy:cloudrun": "powershell -ExecutionPolicy Bypass -File ./scripts/deploy-cloudrun.ps1",
     "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:resend": "node scripts/test-resend.mjs"
   },
   "dependencies": {
@@ -34,6 +36,7 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "typescript": "^5.5.3",
-    "vite": "^5.4.2"
+    "vite": "^5.4.2",
+    "vitest": "^2.1.9"
   }
 }

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Script de despliegue simplificado para Ticketator (Frontend + Cloud Functions)
 .DESCRIPTION
@@ -9,7 +9,8 @@
 
 param(
   [switch]$OnlyHosting,
-  [switch]$OnlyFunctions
+  [switch]$OnlyFunctions,
+  [switch]$SkipTests
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +19,17 @@ Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "🎬 TICKETATOR - DESPLIEGUE A FIREBASE" -ForegroundColor Cyan
 Write-Host "Proyecto: artbpo | Sitio: ticketator" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
+
+# 0. Ejecutar Tests Unitarios
+if (-not $SkipTests) {
+  Write-Host "`n🧪 Ejecutando suite de tests (npm test)..." -ForegroundColor Yellow
+  npm test
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "❌ Los tests fallaron. Despliegue abortado." -ForegroundColor Red
+    exit 1
+  }
+  Write-Host "✅ Tests aprobados" -ForegroundColor Green
+}
 
 # Limpiar variable GOOGLE_APPLICATION_CREDENTIALS si apunta a un archivo que ya no existe
 if ($env:GOOGLE_APPLICATION_CREDENTIALS -and -not (Test-Path $env:GOOGLE_APPLICATION_CREDENTIALS)) {

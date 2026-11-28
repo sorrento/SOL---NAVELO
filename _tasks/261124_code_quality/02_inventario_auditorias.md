@@ -16,7 +16,8 @@
 | 05 | Seguridad por Diseño | [05_auditoria_seguridad.md](./auditorias/05_auditoria_seguridad.md) | `05_reporte_seguridad.md` | [x] | [x] | 2026-11-27: Lotes 1-5 (SEC-01..SEC-13) completados y verificados (`api` tsc, `mcp-server` tsc, `tsc --noEmit` y `vite build`). |
 | 06 | Privacidad y Protección de Datos | [06_auditoria_privacidad_y_datos.md](./auditorias/06_auditoria_privacidad_y_datos.md) | `06_reporte_privacidad_y_datos.md` | [ ] | [ ] | — |
 | 07 | Rendimiento y Recursos | [07_auditoria_rendimiento_y_recursos.md](./auditorias/07_auditoria_rendimiento_y_recursos.md) | `07_reporte_rendimiento_y_recursos.md` | [ ] | [ ] | — |
-| 08 | Tests Existentes | [08_auditoria_tests_existentes.md](./auditorias/08_auditoria_tests_existentes.md) | `08_reporte_tests_existentes.md` | [ ] | [ ] | — |
+| 08 | Tests Existentes | [08_auditoria_tests_existentes.md](./auditorias/08_auditoria_tests_existentes.md) | `08_reporte_tests_existentes.md` | [x] | [x] | 2026-11-28: TST-01..TST-04 completados (Vitest v2 instalado, `checklistService.test.ts` migrado y aislado, tests unitarios para 7 utils y 3 servicios). Verificado con `npm test` (10 archivos, 63 tests pasados) y `npx tsc --noEmit` (0 errores). |
+| 09 | Tests de Integración y E2E (Propuesta) | [09_auditoria_tests_integracion_e2e.md](./auditorias/09_auditoria_tests_integracion_e2e.md) | `09_reporte_tests_integracion_e2e.md` | [ ] | [ ] | — |
 
 ---
 

@@ -440,7 +440,7 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
                   e.currentTarget.style.backgroundColor = 'transparent';
                 }}
               >
-                <CheckSquare size={13} /> + Añadir Checklist de tareas
+                <CheckSquare size={13} /> + Add Task Checklist
               </button>
               <button
                 type="button"
@@ -481,7 +481,7 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
                 ) : (
                   <>
                     <ListTodo size={13} />
-                    <span>Generar desde descripción con IA</span>
+                    <span>Generate from description with AI</span>
                   </>
                 )}
               </button>

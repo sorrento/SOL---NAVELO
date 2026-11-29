@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:resend": "node scripts/test-resend.mjs"
+    "test:resend": "node scripts/test-resend.mjs",
+    "seed": "node scripts/seed-navelo.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

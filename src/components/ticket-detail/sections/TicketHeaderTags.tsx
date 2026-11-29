@@ -215,7 +215,7 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
             onChange={(e) => {
               const val = e.target.value;
               if (val === '__NEW__') {
-                const custom = window.prompt('Introduce el nombre del subtipo / subsección:');
+                const custom = window.prompt('Enter area / system tag:');
                 if (custom && custom.trim()) onSaveSubSection(custom.trim());
               } else if (val === '__NONE__') {
                 onSaveSubSection('');
@@ -235,12 +235,12 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
               cursor: 'pointer'
             }}
           >
-            <option value="">-- Seleccionar subtipo --</option>
+            <option value="">-- Select area / system --</option>
             {subSectionOptions.map((sub) => (
               <option key={sub} value={sub}>{sub}</option>
             ))}
-            <option value="__NEW__">➕ Añadir nuevo subtipo...</option>
-            {ticket.subSection && <option value="__NONE__">❌ Quitar subtipo</option>}
+            <option value="__NEW__">➕ Add new area / system...</option>
+            {ticket.subSection && <option value="__NONE__">❌ Remove tag</option>}
           </select>
           <button
             type="button"
@@ -266,7 +266,7 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
               setIsEditingSubSection(true);
             }
           }}
-          title={isDevRole ? 'Haz clic para cambiar o quitar el subtipo' : undefined}
+          title={isDevRole ? 'Click to change or remove area / system' : undefined}
           style={{
             fontSize: '0.75rem',
             fontWeight: 700,
@@ -290,7 +290,7 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
             setSubSectionInput('');
             setIsEditingSubSection(true);
           }}
-          title="Haz clic para agregar un subtipo a este ticket"
+          title="Click to add an area / system tag"
           style={{
             fontSize: '0.75rem',
             fontWeight: 600,
@@ -305,7 +305,7 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
             gap: '4px'
           }}
         >
-          <span>+ Subtipo</span>
+          <span>+ System / Area</span>
           <Pencil size={10} color="#0f766e" style={{ opacity: 0.8 }} />
         </span>
       ) : null}

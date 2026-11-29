@@ -269,7 +269,7 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
               type="button"
               disabled={isUploadingAttachments}
               onClick={() => fileInputRef.current?.click()}
-              title="Agregar archivos o capturas al ticket"
+              title="Add files or photos to this request"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -293,7 +293,7 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
               ) : (
                 <>
                   <Plus size={12} />
-                  <span>Agregar archivos</span>
+                  <span>Add Files</span>
                 </>
               )}
             </button>
@@ -367,7 +367,7 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
                         <button
                           type="button"
                           onClick={(e) => handleCopyImage(e, att.id, att.url)}
-                          title="Copiar imagen al portapapeles"
+                          title="Copy image to clipboard"
                           style={{
                             backgroundColor: copiedImageId === att.id ? 'rgba(34, 197, 94, 0.85)' : 'rgba(255, 255, 255, 0.25)',
                             color: 'white',
@@ -620,7 +620,7 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
               e.currentTarget.style.backgroundColor = '#f8fafc';
             }}
           >
-            No hay archivos ni capturas adjuntas. Haz clic para agregar.
+            No files or photos attached yet. Click to add.
           </div>
         )}
       </div>

@@ -7,13 +7,17 @@
    npm install
    ```
 2. **Variables de entorno:**
-   - Frontend: [.env](file:///c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/.env) (configurado para proyecto `artbpo`, base de datos `navelo` y bucket `navelo1`).
-   - Backend / Gemini AI: [functions/.env](file:///c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/functions/.env) (añadir tu `GEMINI_API_KEY`; modelo por defecto `gemini-3.5-flash-lite`).
+   - Frontend: [.env](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/.env) (configurado para proyecto `artbpo`, base de datos `navelo` y bucket `navelo1`).
+   - Backend / Gemini AI: [functions/.env](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/functions/.env) (añadir tu `GEMINI_API_KEY`; modelo por defecto `gemini-3.5-flash-lite`).
 3. **Arrancar servidor de desarrollo:**
    ```powershell
    npm run dev
    ```
-   - Por defecto abre en **Demo Mode** (con 7 casos precargados y selector de roles `Owner` / `Tech Dept` / `Captain (Vessel)` en la cabecera).
+   - Por defecto abre en **Demo Mode** (con selector de roles `Owner` / `Tech Dept` / `Captain (Vessel)` en la cabecera).
+   - Para poblar la base de datos `navelo` en Firestore con los 9 barcos y 7 tickets de ejemplo:
+     ```powershell
+     npm run seed
+     ```
    - Para probar con Auth real de Firebase, pulsa `Firebase Login` en la cabecera (y como Admin podrás seguir suplantando roles/barcos desde `View As:`).
 4. **Tests y compilación:**
    ```powershell
@@ -25,7 +29,7 @@
 
 ## 2. Desplegar (Firebase `artbpo` — aislado para Navelo)
 
-Recursos configurados en [firebase.json](file:///c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/firebase.json) y [.firebaserc](file:///c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/.firebaserc):
+Recursos configurados en [firebase.json](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/firebase.json) y [.firebaserc](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/.firebaserc):
 - **Hosting:** `navelo`
 - **Firestore DB:** `navelo`
 - **Storage Bucket:** `navelo1`

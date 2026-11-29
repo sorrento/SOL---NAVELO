@@ -4,6 +4,7 @@ import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { INITIAL_VESSELS } from '../../types/user';
 import { ticketService } from '../../services/ticketService';
 import { useAuth } from '../../context/AuthContext';
+import { ChevronLeft } from 'lucide-react';
 import { renderStatusIcon } from '../common/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
@@ -11,6 +12,7 @@ import { getTicketWaitingFor } from '../../utils/ticketFlow';
 import { uniqueCompanyNames } from '../../utils/companyUtils';
 import { matchesKanbanBaseFilters } from './kanbanUtils';
 import { KanbanFiltersBar, TurnFilter } from './KanbanFiltersBar';
+import { KanbanCollapsedColumn } from './KanbanCollapsedColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
 
 interface KanbanBoardProps {
@@ -40,6 +42,26 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
   const [turnFilter, setTurnFilter] = useState<TurnFilter>('all');
   const [showClosed, setShowClosed] = useState(false);
   const [catalogVessels, setCatalogVessels] = useState<string[]>(INITIAL_VESSELS);
+  const [collapsedColumns, setCollapsedColumns] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('navelo_kanban_collapsed_cols');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleColumnCollapse = (statusKey: TicketStatus) => {
+    setCollapsedColumns((prev) => {
+      const next = { ...prev, [statusKey]: !prev[statusKey] };
+      try {
+        localStorage.setItem('navelo_kanban_collapsed_cols', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     ticketService.getCompanies().then((list) => {
@@ -162,17 +184,27 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
       <DragDropContext onDragEnd={handleDragEnd}>
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: `repeat(${columnsToRender.length}, minmax(260px, 1fr))`,
+            display: 'flex',
             gap: '0.85rem',
             overflowX: 'auto',
             paddingBottom: '0.5rem',
-            alignItems: 'start'
+            alignItems: 'stretch'
           }}
         >
           {columnsToRender.map((statusKey) => {
             const config = STATUS_CONFIG[statusKey];
             const colTickets = filteredTickets.filter((t) => t.status === statusKey);
+
+            if (collapsedColumns[statusKey]) {
+              return (
+                <KanbanCollapsedColumn
+                  key={statusKey}
+                  statusKey={statusKey}
+                  ticketCount={colTickets.length}
+                  onExpand={() => toggleColumnCollapse(statusKey)}
+                />
+              );
+            }
 
             return (
               <div
@@ -183,73 +215,94 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                   border: '1px solid #e2e8f0',
                   display: 'flex',
                   flexDirection: 'column',
-                  minHeight: '420px'
+                  minHeight: '420px',
+                  minWidth: '260px',
+                  flex: '1 1 260px'
                 }}
               >
                 <div
                   style={{
-                    padding: '0.75rem 0.85rem',
-                    borderBottom: '1px solid #e2e8f0',
-                    backgroundColor: config.bg,
-                    borderTopLeftRadius: '12px',
-                    borderTopRightRadius: '12px',
+                    padding: '0.65rem 0.8rem',
+                    borderBottom: `2px solid ${config.color}`,
+                    backgroundColor: 'transparent',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between'
+                    justifyContent: 'space-between',
+                    gap: '0.4rem'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: config.color, fontWeight: 800, fontSize: '0.82rem' }}>
-                    {renderStatusIcon(config.iconName, 15)}
-                    <span>{config.label}</span>
-                  </div>
-                  <span style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 800,
-                    padding: '0.1rem 0.45rem',
-                    borderRadius: '9999px',
-                    backgroundColor: '#ffffff',
-                    color: config.color,
-                    border: `1px solid ${config.border}`
-                  }}>
-                    {colTickets.length}
-                  </span>
-                </div>
-
-                <Droppable droppableId={statusKey}>
-                  {(provided, snapshot) => (
-                    <div
-                      ref={provided.innerRef}
-                      {...provided.droppableProps}
-                      style={{
-                        padding: '0.6rem',
-                        flex: 1,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.55rem',
-                        backgroundColor: snapshot.isDraggingOver ? '#e0f2fe' : 'transparent',
-                        transition: 'background-color 0.15s ease'
-                      }}
-                    >
-                      {colTickets.map((ticket, index) => (
-                        <KanbanTicketCard
-                          key={ticket.id}
-                          ticket={ticket}
-                          index={index}
-                          isFleetManager={isFleetManager}
-                          isMyTurn={getTicketWaitingFor(ticket) === currentUser?.role}
-                          onSelect={onSelectTicket}
-                          onDelete={handleDelete}
-                        />
-                      ))}
-                      {provided.placeholder}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: config.color, fontWeight: 800, fontSize: '0.82rem', minWidth: 0 }}>
+                      {renderStatusIcon(config.iconName, 14)}
+                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{config.label}</span>
                     </div>
-                  )}
-                </Droppable>
-              </div>
-            );
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+                        <span style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          padding: '0.1rem 0.45rem',
+                          borderRadius: '9999px',
+                          backgroundColor: '#ffffff',
+                      color: '#475569',
+                          border: '1px solid #e2e8f0'
+                        }}>
+                          {colTickets.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleColumnCollapse(statusKey)}
+                          title={`Collapse "${config.label}" column`}
+                          aria-label={`Collapse ${config.label} column`}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#94a3b8',
+                            cursor: 'pointer',
+                            padding: '2px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <Droppable droppableId={statusKey}>
+                      {(provided, snapshot) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.droppableProps}
+                          style={{
+                            padding: '0.6rem',
+                            flex: 1,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.55rem',
+                            backgroundColor: snapshot.isDraggingOver ? '#e0f2fe' : 'transparent',
+                            transition: 'background-color 0.15s ease'
+                          }}
+                        >
+                          {colTickets.map((ticket, index) => (
+                            <KanbanTicketCard
+                              key={ticket.id}
+                              ticket={ticket}
+                              index={index}
+                              isFleetManager={isFleetManager}
+                              isMyTurn={getTicketWaitingFor(ticket) === currentUser?.role}
+                              onSelect={onSelectTicket}
+                              onDelete={handleDelete}
+                            />
+                          ))}
+                          {provided.placeholder}
+                        </div>
+                      )}
+                    </Droppable>
+                  </div>
+                  );
           })}
-        </div>
-      </DragDropContext>
+                </div>
+              </DragDropContext>
     </div>
-  );
+        );
 };

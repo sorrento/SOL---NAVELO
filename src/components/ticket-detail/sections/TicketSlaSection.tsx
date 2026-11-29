@@ -29,7 +29,7 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Timer size={15} color="var(--primary)" />
           <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
-            SLA & Tiempos de Respuesta
+            SLA & Response Times
           </span>
         </div>
         <span
@@ -43,7 +43,7 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
             border: `1px solid ${sla.hasBreachedSla ? '#fecaca' : '#bbf7d0'}`
           }}
         >
-          {sla.hasBreachedSla ? '⚠️ SLA Excedido' : '✓ En Cumplimiento'}
+          {sla.hasBreachedSla ? '⚠️ SLA Breached' : '✓ On Track'}
         </span>
       </div>
 
@@ -105,9 +105,9 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
                   color: '#64748b'
                 }}
               >
-                <span>Meta: <strong>{m.targetLabel}</strong></span>
+                <span>Target: <strong>{m.targetLabel}</strong></span>
                 <span style={{ fontWeight: 600, color: accentColor }}>
-                  {m.isCompleted ? (isBreached ? 'Excedido' : 'Logrado') : 'En curso'}
+                  {m.isCompleted ? (isBreached ? 'Breached' : 'Met') : 'In Progress'}
                 </span>
               </div>
             </div>
@@ -128,9 +128,9 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
               marginBottom: '0.35rem'
             }}
           >
-            <span>⏱️ Tiempo total transcurrido: {sla.rawTotalFormatted}</span>
+            <span>⏱️ Total elapsed: {sla.rawTotalFormatted}</span>
             <span style={{ color: sla.clientWaitPercentage > 50 ? '#d97706' : '#64748b' }}>
-              👤 Espera cliente: {sla.clientWaitPercentage}% ({sla.clientWaitFormatted})
+              ⚓ Captain wait: {sla.clientWaitPercentage}% ({sla.captainWaitFormatted})
             </span>
           </div>
 
@@ -144,7 +144,7 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
               marginBottom: '0.2rem'
             }}
           >
-            <span>Cronología: inicio → {sla.finalSolution.isCompleted ? 'resolución' : 'ahora'}</span>
+            <span>Timeline: start → {sla.finalSolution.isCompleted ? 'closed' : 'now'}</span>
             <button
               type="button"
               onClick={onOpenOwnershipHistory}
@@ -164,7 +164,7 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
               }}
               title="Ver desglose detallado de eventos y tiempos"
             >
-              🔍 Ver detalle de eventos ({sla.ownershipSegments.length})
+              🔍 View 3-way audit ({sla.ownershipSegments.length})
             </button>
           </div>
           <div
@@ -200,14 +200,18 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
             })}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem', fontSize: '0.64rem', color: '#64748b' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem', fontSize: '0.64rem', color: '#64748b', flexWrap: 'wrap', gap: '0.4rem' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#0284c7' }} />
-              En manos del dev: <strong>{sla.netDevFormatted}</strong>
+              Captain: <strong>{sla.captainWaitFormatted}</strong>
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#f59e0b' }} />
-              En manos del cliente: <strong>{sla.clientWaitFormatted}</strong>
+              Owner: <strong>{sla.ownerWaitFormatted}</strong>
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#7c3aed' }} />
+              Tech Dept: <strong>{sla.techWaitFormatted}</strong>
             </span>
           </div>
         </div>

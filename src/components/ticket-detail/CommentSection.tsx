@@ -252,7 +252,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem' }}>
         <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          <MessageSquare size={14} color="var(--primary)" /> Hilo de Conversación ({comments.length})
+          <MessageSquare size={14} color="var(--primary)" /> Discussion Thread ({comments.length})
         </h3>
 
         {comments.length > 0 && (
@@ -285,7 +285,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '340px', overflowY: 'auto', paddingRight: '0.5rem' }}>
         {comments.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1.5rem', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px dashed #e2e8f0' }}>
-            No hay comentarios aún. Escribe el primero a continuación.
+            No comments yet. Write the first message below.
           </div>
         ) : (
           comments.map((cmt) => (
@@ -390,7 +390,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               }}
             >
               <Paperclip size={13} />
-              <span>Adjuntar{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ''}</span>
+              <span>Attach{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ''}</span>
             </button>
 
             <button
@@ -404,7 +404,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Cambiar estado a:</span>
+            <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Change status to:</span>
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value as TicketStatus | 'keep')}
@@ -420,7 +420,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
                 outline: 'none'
               }}
             >
-              <option value="keep">Mantener ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
+              <option value="keep">Keep ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
               <option value="abierto">Abierto (Open)</option>
               {isDev && <option value="en_revision">En Revisión (In Review)</option>}
               {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
@@ -460,7 +460,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             ref={textareaRef}
             className="form-textarea"
             rows={3}
-            placeholder="Escribe un comentario, resolución o respuesta... (Arrastra archivos o pega con Ctrl+V)"
+            placeholder="Write a comment, update, or reply... (Drag files or paste with Ctrl+V)"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -471,7 +471,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-            Tip: Presiona <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Enter</kbd> para enviar
+            Tip: Press <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Enter</kbd> to send
           </span>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -494,7 +494,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             >
               <input type="checkbox" checked={silentNotify} onChange={(e) => setSilentNotify(e.target.checked)} style={{ cursor: 'pointer', accentColor: '#d97706' }} />
               <BellOff size={13} color={silentNotify ? '#d97706' : '#94a3b8'} />
-              <span>No avisar (sin email)</span>
+              <span>Silent (no email)</span>
             </label>
 
             <button
@@ -504,7 +504,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.4rem 1.1rem' }}
             >
               <Send size={14} />
-              {submitting ? 'Enviando...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Enviar y Cambiar Estado' : 'Comentar'}
+              {submitting ? 'Sending...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Send & Update Status' : 'Comment'}
             </button>
           </div>
         </div>

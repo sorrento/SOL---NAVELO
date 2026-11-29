@@ -121,7 +121,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
               margin: 0
             }}
           >
-            <FileText size={13} /> Petición / Descripción Inicial
+            <FileText size={13} /> Request / Initial Description
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {!isEditingDescription && (
@@ -199,8 +199,8 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
             <button
               type="button"
               onClick={handleCopyTranscription}
-              title="Copiar descripción al portapapeles"
-              aria-label="Copiar descripción al portapapeles"
+              title="Copy description to clipboard"
+              aria-label="Copy description to clipboard"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -217,7 +217,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
               }}
             >
               {copiedTranscription ? <Check size={13} /> : <Copy size={13} />}
-              <span>{copiedTranscription ? 'Copiado' : 'Copiar'}</span>
+              <span>{copiedTranscription ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
         </div>
@@ -227,7 +227,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
             <textarea
               value={descriptionInput}
               onChange={(e) => setDescriptionInput(e.target.value)}
-              placeholder="Escribe la descripción o petición del ticket..."
+              placeholder="Enter request details..."
               rows={6}
               autoFocus
               style={{

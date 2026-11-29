@@ -17,10 +17,10 @@ export function buildTicketPatchForComment(
   newStatus: TicketStatus | undefined,
   now: string
 ): Partial<Ticket> {
-  const waitingFor = getWaitingForAfterComment(comment.authorRole, newStatus);
+  const waitingFor = getWaitingForAfterComment(comment.authorRole, newStatus, currentTicket?.category);
   const patch: Partial<Ticket> = {
     waitingFor,
-    clientEnteredAt: waitingFor === 'user' ? now : undefined,
+    clientEnteredAt: waitingFor === 'captain' ? now : undefined,
     lastActorRole: comment.authorRole,
     lastActorName: comment.authorName,
     lastActorEmail: comment.authorEmail,
@@ -32,7 +32,7 @@ export function buildTicketPatchForComment(
 
   if (currentTicket) {
     patch.clientWaitTimeMs = computeAccumulatedClientWaitMs(currentTicket, now);
-    if (comment.authorRole === 'dev' && !currentTicket.takenAt) {
+    if ((comment.authorRole === 'tech' || comment.authorRole === 'owner') && !currentTicket.takenAt) {
       patch.takenAt = now;
     }
   }
@@ -45,16 +45,14 @@ export function buildTicketPatchForComment(
     patch.status = newStatus;
     patch.statusChangeCommentId = comment.id;
     if (
-      comment.authorRole === 'dev' &&
+      (comment.authorRole === 'tech' || comment.authorRole === 'owner') &&
       !currentTicket?.firstResolvedAt &&
-      (newStatus === 'pendiente_despliegue' || newStatus === 'validar_usuario' || newStatus === 'resuelto' || newStatus === 'cerrado')
+      (newStatus === 'quote_approval' || newStatus === 'in_execution' || newStatus === 'captain_validation' || newStatus === 'closed')
     ) {
       patch.firstResolvedAt = now;
     }
-    if (newStatus === 'resuelto' || (newStatus === 'cerrado' && currentTicket?.status !== 'resuelto')) {
+    if (newStatus === 'closed' || newStatus === 'rejected') {
       patch.finalResolvedAt = now;
-    } else if (newStatus === 'cerrado' && !currentTicket?.finalResolvedAt) {
-      patch.finalResolvedAt = currentTicket?.lastActivityAt || currentTicket?.updatedAt || now;
     }
   }
 
@@ -63,8 +61,8 @@ export function buildTicketPatchForComment(
 
 export const ticketCommentsService = {
   async addComment(comment: TicketComment, newStatus?: TicketStatus): Promise<void> {
-    if (newStatus === 'en_revision' && comment.authorRole !== 'dev') {
-      throw new Error('Solo el desarrollador puede cambiar el estado a En Revisión.');
+    if (newStatus === 'closed' && comment.authorRole !== 'captain') {
+      throw new Error('Only the Captain can close a request.');
     }
 
     const sanitizedComment = JSON.parse(JSON.stringify(comment));
@@ -153,17 +151,17 @@ export const ticketCommentsService = {
       authorId: devId,
       authorName: devName,
       authorEmail: devEmail,
-      authorRole: 'dev',
+      authorRole: 'tech',
       content: commentMarkdown,
       clarificationRequest: clarification,
       statusChange: {
         from: ticket.status,
-        to: 'requiere_info'
+        to: 'needs_info'
       },
       createdAt: now
     };
 
-    await ticketCommentsService.addComment(newComment, 'requiere_info');
+    await ticketCommentsService.addComment(newComment, 'needs_info');
   },
 
   async answerClarificationRequest(params: {
@@ -209,17 +207,17 @@ export const ticketCommentsService = {
       authorId: user.id,
       authorName: user.name,
       authorEmail: user.email,
-      authorRole: 'user',
+      authorRole: 'captain',
       content: responseMarkdown,
       clarificationRequest: updatedClarification,
       statusChange: {
         from: ticket.status,
-        to: 'abierto'
+        to: 'tech_review'
       },
       createdAt: now
     };
 
-    await ticketCommentsService.addComment(newComment, 'abierto');
+    await ticketCommentsService.addComment(newComment, 'tech_review');
   },
 
   async deleteComment(ticketId: string, commentId: string): Promise<void> {

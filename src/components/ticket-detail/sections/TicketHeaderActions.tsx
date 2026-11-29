@@ -43,7 +43,7 @@ export const TicketHeaderActions: React.FC<TicketHeaderActionsProps> = ({
   setIsModalExpanded,
   onClose
 }) => {
-  const currentStatusConf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.abierto;
+  const currentStatusConf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.submitted;
 
   return (
     <div className="ticket-detail-header-actions">
@@ -157,9 +157,9 @@ export const TicketHeaderActions: React.FC<TicketHeaderActionsProps> = ({
               : 'Pedir Aclaraciones (RFC)'
           }
           style={{
-            background: ticket.status === 'requiere_info' ? '#fef2f2' : '#eff6ff',
-            border: `1px solid ${ticket.status === 'requiere_info' ? '#fecaca' : '#bfdbfe'}`,
-            color: ticket.status === 'requiere_info' ? '#dc2626' : '#2563eb',
+            background: ticket.status === 'needs_info' ? '#fef2f2' : '#eff6ff',
+            border: `1px solid ${ticket.status === 'needs_info' ? '#fecaca' : '#bfdbfe'}`,
+            color: ticket.status === 'needs_info' ? '#dc2626' : '#2563eb',
             padding: '0.4rem',
             borderRadius: '6px',
             cursor: 'pointer',

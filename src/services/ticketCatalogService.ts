@@ -1,6 +1,7 @@
 import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { Ticket } from '../types/ticket';
+import { INITIAL_VESSELS } from '../types/user';
 import { uniqueCompanyNames } from '../utils/companyUtils';
 import { getLocalTickets, isFirebaseConnected, saveLocalTickets } from './ticketLocalStore';
 
@@ -42,17 +43,17 @@ export const ticketCatalogService = {
   },
 
   async getCompanies(): Promise<string[]> {
-    const defaultCompanies = ['ArtBPO', 'Ticketator', 'CRM Comercial', 'Portal Clientes', 'Facturación'];
+    const defaultCompanies = [...INITIAL_VESSELS];
     const deletedCompanies = new Set<string>();
     try {
-      const storedDeleted = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
+      const storedDeleted = JSON.parse(localStorage.getItem('navelo_deleted_vessels') || '[]');
       if (Array.isArray(storedDeleted)) {
         storedDeleted.forEach((d) => {
           if (d) deletedCompanies.add(d.toLowerCase().trim());
         });
       }
     } catch (e) {
-      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
+      console.warn('Error reading navelo_deleted_vessels from localStorage:', e);
     }
 
     const filterActive = (names: string[]): string[] =>
@@ -71,18 +72,18 @@ export const ticketCatalogService = {
           return uniqueCompanyNames(filterActive([...defaultCompanies, ...list]));
         }
       } catch (e) {
-        console.warn('Error obteniendo empresas de Firestore:', e);
+        console.warn('Error fetching vessels from Firestore:', e);
       }
     }
 
-    const local = localStorage.getItem('ticketator_companies');
+    const local = localStorage.getItem('navelo_vessels');
     if (local) {
       try {
         const parsed = JSON.parse(local);
         return uniqueCompanyNames(filterActive([...defaultCompanies, ...parsed]));
       } catch (e) {
-      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
-    }
+        console.warn('Error reading navelo_vessels from localStorage:', e);
+      }
     }
     return uniqueCompanyNames(filterActive(defaultCompanies));
   },
@@ -101,15 +102,15 @@ export const ticketCatalogService = {
     }
 
     try {
-      const storedDeleted: string[] = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
+      const storedDeleted: string[] = JSON.parse(localStorage.getItem('navelo_deleted_vessels') || '[]');
       const updatedDeleted = storedDeleted.filter((d) => d.toLowerCase().trim() !== cleanName.toLowerCase());
-      localStorage.setItem('ticketator_deleted_companies', JSON.stringify(updatedDeleted));
+      localStorage.setItem('navelo_deleted_vessels', JSON.stringify(updatedDeleted));
     } catch (e) {
-      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
+      console.warn('Error reading navelo_deleted_vessels from localStorage:', e);
     }
 
     const companies = await ticketCatalogService.getCompanies();
-    localStorage.setItem('ticketator_companies', JSON.stringify(uniqueCompanyNames([...companies, cleanName])));
+    localStorage.setItem('navelo_vessels', JSON.stringify(uniqueCompanyNames([...companies, cleanName])));
   },
 
   async deleteCompany(name: string, unassignFromTickets: boolean = false): Promise<void> {
@@ -123,24 +124,24 @@ export const ticketCatalogService = {
     }
 
     try {
-      const storedDeleted: string[] = JSON.parse(localStorage.getItem('ticketator_deleted_companies') || '[]');
+      const storedDeleted: string[] = JSON.parse(localStorage.getItem('navelo_deleted_vessels') || '[]');
       if (!storedDeleted.some((d) => d.toLowerCase().trim() === norm)) {
         storedDeleted.push(cleanName);
-        localStorage.setItem('ticketator_deleted_companies', JSON.stringify(storedDeleted));
+        localStorage.setItem('navelo_deleted_vessels', JSON.stringify(storedDeleted));
       }
     } catch (e) {
-      console.warn('Error leyendo ticketator_deleted_companies de localStorage:', e);
+      console.warn('Error reading navelo_deleted_vessels from localStorage:', e);
     }
 
     try {
-      const local = localStorage.getItem('ticketator_companies');
+      const local = localStorage.getItem('navelo_vessels');
       if (local) {
         const parsed: string[] = JSON.parse(local);
         const filtered = parsed.filter((c) => c.toLowerCase().trim() !== norm);
-        localStorage.setItem('ticketator_companies', JSON.stringify(filtered));
+        localStorage.setItem('navelo_vessels', JSON.stringify(filtered));
       }
     } catch (e) {
-      console.warn('Error leyendo ticketator_companies de localStorage:', e);
+      console.warn('Error reading navelo_vessels from localStorage:', e);
     }
 
     if (unassignFromTickets) {

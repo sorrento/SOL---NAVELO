@@ -38,13 +38,7 @@ export const CommentItemCard: React.FC<CommentItemCardProps> = ({
   const isExpanded = variant === 'expanded';
   const isMe = cmt.authorId === currentUserId;
   const hasStatusChange = Boolean(cmt.statusChange);
-  const isDevComment =
-    cmt.authorRole === 'dev' &&
-    ((cmt.authorEmail || '').toLowerCase().trim() === 'brain@npr.cl' ||
-      (!cmt.authorEmail &&
-        !cmt.authorName?.toLowerCase().includes('julio') &&
-        !cmt.authorName?.toLowerCase().includes('iván') &&
-        !cmt.authorName?.toLowerCase().includes('ivan')));
+  const isDevComment = cmt.authorRole === 'tech' || cmt.authorRole === 'owner';
 
   const canDelete =
     isMe ||

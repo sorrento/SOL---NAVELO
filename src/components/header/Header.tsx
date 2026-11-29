@@ -1,34 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, LayoutDashboard, Ticket as TicketIcon, Users, LogOut, Shield, Plus, Mail, Scale, Bell, Sliders, Archive, Bot, Eye, EyeOff, FileText, HelpCircle, Clock } from 'lucide-react';
+import {
+  Anchor,
+  Layers,
+  LayoutDashboard,
+  Users,
+  LogOut,
+  Plus,
+  Sliders,
+  Archive,
+  Eye,
+  EyeOff,
+  Crown,
+  Wrench,
+  Ship
+} from 'lucide-react';
 import { UserManagementModal } from '../admin/UserManagementModal';
-import { ProjectNotificationModal } from '../admin/ProjectNotificationModal';
 import { SystemSettingsModal } from '../admin/SystemSettingsModal';
 import { ArchivedTicketsModal } from '../admin/ArchivedTicketsModal';
-import { McpConnectModal } from '../admin/McpConnectModal';
-import { ReleaseNotesModal } from '../admin/ReleaseNotesModal';
 import { userService } from '../../services/userService';
-import { UserProfile, DEV_ADMIN_EMAIL } from '../../types/user';
+import { DEV_ADMIN_EMAIL, getRoleLabel } from '../../types/user';
 import { UserAvatar } from '../common/UserAvatar';
-import { uniqueCompanyNames } from '../../utils/companyUtils';
 import { APP_VERSION, BUILD_TIME } from '../../config/version';
-import { isUserAuthorizedForEmailer } from '../../types/emailer';
-import { isUserAuthorizedForPeerBalance } from '../../types/peerBalance';
-import { isUserAuthorizedForProjectNotifications } from '../../types/projectNotification';
 import { isUserSystemAdmin } from '../../types/systemConfig';
 import { Ticket } from '../../types/ticket';
-import { TimeSession } from '../../types/timeSession';
-import { HeaderTimerWidget } from '../time-tracking/HeaderTimerWidget';
 import { HeaderActionButton } from './HeaderActionButton';
 
 interface HeaderProps {
-  activeView: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking';
-  onToggleView: (view: 'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking') => void;
+  activeView: 'kanban' | 'list';
+  onToggleView: (view: 'kanban' | 'list') => void;
   onOpenCreateTicket?: () => void;
   archivedTickets?: Ticket[];
   allTickets?: Ticket[];
   onSelectTicket?: (ticket: Ticket) => void;
-  timeSessions?: TimeSession[];
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -36,16 +40,18 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleView,
   onOpenCreateTicket,
   archivedTickets = [],
-  allTickets = [],
-  onSelectTicket,
-  timeSessions = []
+  onSelectTicket
 }) => {
   const {
     currentUser,
-    isDev,
+    isCaptain,
+    isOwner,
+    isTech,
+    isFleetManager,
     signOut,
     isImpersonating,
     realUser,
+    startImpersonation,
     stopImpersonation,
     isMockMode,
     toggleMockMode,
@@ -54,27 +60,47 @@ export const Header: React.FC<HeaderProps> = ({
   } = useAuth();
 
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
-  const [isProjectNotifModalOpen, setIsProjectNotifModalOpen] = useState(false);
   const [isSystemSettingsModalOpen, setIsSystemSettingsModalOpen] = useState(false);
   const [isArchivedModalOpen, setIsArchivedModalOpen] = useState(false);
-  const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
-  const [isReleaseNotesModalOpen, setIsReleaseNotesModalOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
-  // Escuchar usuarios pendientes si es dev
   useEffect(() => {
-    if (!isDev) return;
+    if (!isFleetManager) return;
     const unsub = userService.subscribeAllUsers((users) => {
       const pending = users.filter((u) => u.status === 'pending').length;
       setPendingCount(pending);
     });
     return () => unsub();
-  }, [isDev]);
+  }, [isFleetManager]);
 
-  const canAccessPeerBalance = isUserAuthorizedForPeerBalance(currentUser?.email);
-  const canAccessEmailer = isUserAuthorizedForEmailer(currentUser?.email);
-  const canAccessProjectNotif = isDev || isUserAuthorizedForProjectNotifications(currentUser?.email);
-  const canAccessSystemSettings = isDev || isUserSystemAdmin(currentUser?.email);
+  const canAccessSystemSettings = isFleetManager || isUserSystemAdmin(currentUser?.email);
+
+  const ownerMock = availableMockUsers.find((u) => u.role === 'owner');
+  const techMock = availableMockUsers.find((u) => u.role === 'tech');
+  const captainMocks = availableMockUsers.filter((u) => u.role === 'captain');
+
+  const canQuickSwitch =
+    isMockMode ||
+    realUser?.role === 'owner' ||
+    realUser?.role === 'tech' ||
+    isUserSystemAdmin(realUser?.email);
+
+  const handleQuickSwitch = (target: typeof ownerMock) => {
+    if (!target) return;
+    if (isMockMode) {
+      setMockUser(target);
+    } else if (realUser && target.id === realUser.id) {
+      stopImpersonation();
+    } else {
+      startImpersonation(target);
+    }
+  };
+
+  const roleBadgeStyle = isOwner
+    ? { bg: '#fef3c7', color: '#b45309' }
+    : isTech
+      ? { bg: '#ede9fe', color: '#6d28d9' }
+      : { bg: '#e0f2fe', color: '#0369a1' };
 
   return (
     <>
@@ -99,9 +125,9 @@ export const Header: React.FC<HeaderProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Eye size={18} strokeWidth={2.5} />
             <span>
-              Estás impersonando a: <strong>{currentUser?.name || currentUser?.email}</strong>
-              {currentUser?.companyName && ` (${currentUser.companyName})`}
-              {` • Rol activo: `}
+              Viewing as: <strong>{currentUser?.name || currentUser?.email}</strong>
+              {currentUser?.vesselName && ` (${currentUser.vesselName})`}
+              {` • Role: `}
               <span style={{
                 textTransform: 'uppercase',
                 backgroundColor: 'rgba(255,255,255,0.25)',
@@ -109,14 +135,14 @@ export const Header: React.FC<HeaderProps> = ({
                 borderRadius: '4px',
                 fontWeight: 800
               }}>
-                {currentUser?.role || 'user'}
+                {getRoleLabel(currentUser?.role)}
               </span>
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <span style={{ opacity: 0.9, fontSize: '0.75rem' }}>
-              Sesión original: {realUser?.email || realUser?.name}
+              Original session: {realUser?.email || realUser?.name}
             </span>
             <button
               type="button"
@@ -132,16 +158,16 @@ export const Header: React.FC<HeaderProps> = ({
                 padding: '0.3rem 0.75rem',
                 fontSize: '0.78rem',
                 fontWeight: 800,
-                cursor: 'pointer',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                cursor: 'pointer'
               }}
             >
               <EyeOff size={14} />
-              Volver a mi cuenta
+              Return to My Account
             </button>
           </div>
         </div>
       )}
+
       <header style={{
         backgroundColor: '#ffffff',
         borderBottom: '1px solid var(--border)',
@@ -159,20 +185,20 @@ export const Header: React.FC<HeaderProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: '#0284c7',
-              color: 'white',
+              backgroundColor: '#0f172a',
+              color: '#38bdf8',
               borderRadius: '10px',
-              boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.25)'
+              boxShadow: '0 4px 6px -1px rgba(15, 23, 42, 0.25)'
             }}>
-              <TicketIcon size={22} />
+              <Anchor size={22} />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.025em', margin: 0 }}>
-                  Ticketator
+                  Navelo
                 </h1>
                 <span
-                  title={`Desplegado: ${BUILD_TIME}`}
+                  title={`Build: ${BUILD_TIME}`}
                   style={{
                     fontSize: '0.68rem',
                     fontWeight: 700,
@@ -189,323 +215,188 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                AI-Powered Smart Support
+                STS Fleet Request Manager
               </span>
             </div>
           </div>
 
           {/* Header Actions */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
-              {/* View Switcher for Dev / Authorized Emailer / Authorized Peer Balance */}
-              {(isDev || canAccessEmailer || canAccessPeerBalance) && (
-                <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
-                  {isDev && (
-                    <>
-                      <HeaderActionButton
-                        onClick={() => onToggleView('kanban')}
-                        title="Vista Tablero Kanban"
-                        ariaLabel="Vista Tablero Kanban"
-                        isActive={activeView === 'kanban'}
-                      >
-                        <LayoutDashboard size={16} />
-                      </HeaderActionButton>
-                      <HeaderActionButton
-                        onClick={() => onToggleView('list')}
-                        title="Vista Listado de Tickets"
-                        ariaLabel="Vista Listado de Tickets"
-                        isActive={activeView === 'list'}
-                      >
-                        <Layers size={16} />
-                      </HeaderActionButton>
-                      <HeaderActionButton
-                        onClick={() => onToggleView('time-tracking')}
-                        title="Control de Horas de Desarrollo (In Review)"
-                        ariaLabel="Control de Horas"
-                        isActive={activeView === 'time-tracking'}
-                        activeBg="#2563eb"
-                        activeColor="#ffffff"
-                        inactiveColor="#1d4ed8"
-                        activeShadow="0 1px 3px rgba(37, 99, 235, 0.3)"
-                      >
-                        <Clock size={16} />
-                      </HeaderActionButton>
-                    </>
-                  )}
-
-                  {canAccessEmailer && (
-                    <HeaderActionButton
-                      onClick={() => onToggleView('emailer')}
-                      title="Reportes NPR (Generador de correos de estado)"
-                      ariaLabel="Reportes NPR"
-                      isActive={activeView === 'emailer'}
-                      activeBg="#0284c7"
-                      activeColor="#ffffff"
-                      inactiveColor="#0369a1"
-                      activeShadow="0 1px 3px rgba(2, 132, 199, 0.3)"
-                    >
-                      <Mail size={16} />
-                    </HeaderActionButton>
-                  )}
-
-                  {canAccessPeerBalance && (
-                    <HeaderActionButton
-                      onClick={() => onToggleView('peer-balance')}
-                      title="Balance y Neteo de Horas entre Socios"
-                      ariaLabel="Balance y Neteo"
-                      isActive={activeView === 'peer-balance'}
-                      activeBg="#0f172a"
-                      activeColor="#38bdf8"
-                      inactiveColor="#334155"
-                      activeShadow="0 1px 3px rgba(15, 23, 42, 0.4)"
-                    >
-                      <Scale size={16} />
-                    </HeaderActionButton>
-                  )}
-
-                  {isDev && (
-                    <HeaderActionButton
-                      onClick={() => onToggleView('questionnaire')}
-                      title="Dudas & Briefings de Desarrollo para Clientes"
-                      ariaLabel="Dudas y Briefings"
-                      isActive={activeView === 'questionnaire'}
-                      activeBg="#4f46e5"
-                      activeColor="#ffffff"
-                      inactiveColor="#4f46e5"
-                      activeShadow="0 1px 3px rgba(79, 70, 229, 0.3)"
-                    >
-                      <HelpCircle size={16} />
-                    </HeaderActionButton>
-                  )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
+            {/* 1-Click Demo / Impersonation Role & Vessel Switcher */}
+            {canQuickSwitch && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+                backgroundColor: '#f8fafc',
+                padding: '0.22rem 0.4rem',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                flexWrap: 'wrap'
+              }}>
+                <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#475569', padding: '0 0.25rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  {isMockMode ? 'Demo:' : 'View As:'}
+                </span>
+                {ownerMock && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSwitch(ownerMock)}
+                    title="Switch to Fleet Owner"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      padding: '0.28rem 0.55rem',
+                      borderRadius: '7px',
+                      border: 'none',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      backgroundColor: isOwner ? '#0f172a' : 'transparent',
+                      color: isOwner ? '#fbbf24' : '#475569'
+                    }}
+                  >
+                    <Crown size={13} /> Owner
+                  </button>
+                )}
+                {techMock && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSwitch(techMock)}
+                    title="Switch to Technical Department"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      padding: '0.28rem 0.55rem',
+                      borderRadius: '7px',
+                      border: 'none',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      backgroundColor: isTech ? '#0f172a' : 'transparent',
+                      color: isTech ? '#a78bfa' : '#475569'
+                    }}
+                  >
+                    <Wrench size={13} /> Tech Dept
+                  </button>
+                )}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  padding: '0.22rem 0.45rem',
+                  borderRadius: '7px',
+                  backgroundColor: isCaptain ? '#0284c7' : 'transparent',
+                  color: isCaptain ? '#ffffff' : '#475569'
+                }}>
+                  <Ship size={13} />
+                  <select
+                    aria-label="Switch Captain Vessel"
+                    value={isCaptain ? currentUser?.id : ''}
+                    onChange={(e) => {
+                      const target = captainMocks.find((u) => u.id === e.target.value);
+                      if (target) handleQuickSwitch(target);
+                    }}
+                    style={{
+                      border: 'none',
+                      backgroundColor: 'transparent',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      color: isCaptain ? '#ffffff' : '#334155',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="" disabled style={{ color: '#0f172a' }}>
+                      Captain (Vessel)...
+                    </option>
+                    {captainMocks.map((u) => (
+                      <option key={u.id} value={u.id} style={{ color: '#0f172a' }}>
+                        {u.vesselName}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              )}
+                {isMockMode && (
+                  <button
+                    type="button"
+                    onClick={() => toggleMockMode(false)}
+                    title="Sign in with Firebase Account"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      borderLeft: '1px solid #cbd5e1',
+                      paddingLeft: '0.45rem',
+                      marginLeft: '0.15rem',
+                      color: '#0284c7',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Firebase Login
+                  </button>
+                )}
+              </div>
+            )}
 
-              {/* Timer Start/Stop para Proyectos Externos (Dev) */}
-              {isDev && <HeaderTimerWidget timeSessions={timeSessions} />}
-
-              {/* New Ticket Button for Dev */}
-              {isDev && onOpenCreateTicket && (
-                <button
-                  type="button"
-                  onClick={onOpenCreateTicket}
-                  title="Crear Nuevo Ticket"
-                  aria-label="Crear Nuevo Ticket"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    backgroundColor: '#0284c7',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#0369a1')}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#0284c7')}
+            {/* View Switcher for Owner & Tech Dept */}
+            {isFleetManager && (
+              <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
+                <HeaderActionButton
+                  onClick={() => onToggleView('kanban')}
+                  title="Kanban Board View"
+                  ariaLabel="Kanban Board View"
+                  isActive={activeView === 'kanban'}
                 >
-                  <Plus size={16} />
-                </button>
-              )}
-
-              {/* Notificaciones / Copia a Socios por Proyecto */}
-              {canAccessProjectNotif && (
-                <button
-                  type="button"
-                  onClick={() => setIsProjectNotifModalOpen(true)}
-                  title="Configurar copia a socios por proyecto"
-                  aria-label="Configurar copia a socios por proyecto"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    backgroundColor: '#f8fafc',
-                    color: '#0369a1',
-                    border: '1px solid #bae6fd',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#e0f2fe';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = '#f8fafc';
-                  }}
+                  <LayoutDashboard size={16} />
+                </HeaderActionButton>
+                <HeaderActionButton
+                  onClick={() => onToggleView('list')}
+                  title="Fleet List View"
+                  ariaLabel="Fleet List View"
+                  isActive={activeView === 'list'}
                 >
-                  <Bell size={16} color="#0284c7" />
-                </button>
-              )}
+                  <Layers size={16} />
+                </HeaderActionButton>
+              </div>
+            )}
 
-              {/* User Management Button for Dev (o cuando se está impersonando) */}
-              {(isDev || isImpersonating) && (
-                <button
-                  type="button"
-                  onClick={() => setIsUserModalOpen(true)}
-                  title={pendingCount > 0 ? `Gestión de Usuarios (${pendingCount} pendiente${pendingCount > 1 ? 's' : ''})` : "Gestión de Usuarios"}
-                  aria-label="Gestión de Usuarios"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    backgroundColor: pendingCount > 0 ? '#fef3c7' : '#f8fafc',
-                    color: pendingCount > 0 ? '#b45309' : '#334155',
-                    border: pendingCount > 0 ? '1px solid #fde68a' : '1px solid var(--border)',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    position: 'relative'
-                  }}
-                >
-                  <Users size={16} />
-                  {pendingCount > 0 && (
-                    <span style={{
-                      position: 'absolute',
-                      top: '-4px',
-                      right: '-4px',
-                      backgroundColor: '#dc2626',
-                      color: 'white',
-                      fontSize: '0.65rem',
-                      fontWeight: 800,
-                    padding: '0.05rem 0.35rem',
-                      borderRadius: '9999px',
-                      lineHeight: '1'
-                    }}>
-                      {pendingCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {/* Ajustes del Sistema / Duración de Vídeo & Prompts */}
-              {canAccessSystemSettings && (
-                <button
-                  type="button"
-                  onClick={() => setIsSystemSettingsModalOpen(true)}
-                  title="Configurar ajustes del sistema (duración de vídeo, prompts de análisis)"
-                  aria-label="Ajustes del sistema"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    backgroundColor: '#f8fafc',
-                    color: '#475569',
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#e2e8f0';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = '#f8fafc';
-                  }}
-                >
-                  <Sliders size={16} color="#0284c7" />
-                </button>
-              )}
-
-              {/* Release Notes & PDF Generator para Devs */}
-              {isDev && (
-                <button
-                  type="button"
-                  onClick={() => setIsReleaseNotesModalOpen(true)}
-                  title="Generar Release Notes & PDF para clientes/despliegues"
-                  aria-label="Release Notes & PDF"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    backgroundColor: '#f5f3ff',
-                    color: '#6d28d9',
-                    border: '1px solid #ddd6fe',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#ede9fe';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = '#f5f3ff';
-                  }}
-                >
-                  <FileText size={16} color="#7c3aed" />
-                </button>
-              )}
-
-              {/* Tickets Archivados (Papelera) para Devs / brain@npr.cl */}
-              {isDev && (
-                <button
-                  type="button"
-                  onClick={() => setIsArchivedModalOpen(true)}
-                  title={archivedTickets.length > 0 ? `Papelera (${archivedTickets.length} tickets archivados)` : "Papelera (tickets archivados)"}
-                  aria-label="Papelera"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    backgroundColor: archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc',
-                    color: archivedTickets.length > 0 ? '#c2410c' : '#64748b',
-                    border: archivedTickets.length > 0 ? '1px solid #fed7aa' : '1px solid var(--border)',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                    position: 'relative'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#ffedd5';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc';
-                  }}
-                >
-                  <Archive size={16} color="#ea580c" />
-                  {archivedTickets.length > 0 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: '-4px',
-                        right: '-4px',
-                        backgroundColor: '#ea580c',
-                        color: 'white',
-                        fontSize: '0.65rem',
-                        fontWeight: 800,
-                        padding: '0.05rem 0.35rem',
-                        borderRadius: '9999px',
-                        lineHeight: '1'
-                      }}
-                    >
-                      {archivedTickets.length}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {/* Connect AI Agent Button (Available for all authenticated users) */}
+            {/* New Request Button for Fleet Manager */}
+            {isFleetManager && onOpenCreateTicket && (
               <button
                 type="button"
-                onClick={() => setIsMcpModalOpen(true)}
-                title="Conectar Asistente IA vía Model Context Protocol (MCP)"
-                aria-label="MCP Agent"
+                onClick={onOpenCreateTicket}
+                title="Create New Request"
+                aria-label="Create New Request"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.42rem 0.65rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  backgroundColor: '#0284c7',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)'
+                }}
+              >
+                <Plus size={15} />
+                <span className="hide-on-mobile">New Request</span>
+              </button>
+            )}
+
+            {/* User Management */}
+            {(isFleetManager || isImpersonating) && (
+              <button
+                type="button"
+                onClick={() => setIsUserModalOpen(true)}
+                title={pendingCount > 0 ? `User Management (${pendingCount} pending)` : 'User Management'}
+                aria-label="User Management"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -513,164 +404,172 @@ export const Header: React.FC<HeaderProps> = ({
                   padding: '0.45rem',
                   fontSize: '0.8rem',
                   fontWeight: 700,
-                  backgroundColor: '#ffffff',
-                  color: '#0f172a',
-                  border: '1px solid #cbd5e1',
+                  backgroundColor: pendingCount > 0 ? '#fef3c7' : '#f8fafc',
+                  color: pendingCount > 0 ? '#b45309' : '#334155',
+                  border: pendingCount > 0 ? '1px solid #fde68a' : '1px solid var(--border)',
                   borderRadius: '8px',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#f8fafc';
-                  e.currentTarget.style.borderColor = '#94a3b8';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#ffffff';
-                  e.currentTarget.style.borderColor = '#cbd5e1';
+                  position: 'relative'
                 }}
               >
-                <Bot size={16} strokeWidth={2.2} color="#0f172a" />
+                <Users size={16} />
+                {pendingCount > 0 && (
+                  <span style={{
+                    position: 'absolute',
+                    top: '-4px',
+                    right: '-4px',
+                    backgroundColor: '#dc2626',
+                    color: 'white',
+                    fontSize: '0.65rem',
+                    fontWeight: 800,
+                    padding: '0.05rem 0.35rem',
+                    borderRadius: '9999px',
+                    lineHeight: '1'
+                  }}>
+                    {pendingCount}
+                  </span>
+                )}
               </button>
+            )}
 
-              {/* Current User Profile - Alineado a la derecha */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.65rem',
-                backgroundColor: '#f8fafc',
-                padding: '0.3rem 0.75rem',
-                borderRadius: '10px',
-              border: '1px solid var(--border)',
-                marginLeft: '0.5rem'
-              }}>
-                <UserAvatar
-                  avatar={currentUser?.avatar}
-                  name={currentUser?.name || currentUser?.email || ''}
-                  size={28}
-                />
-
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                      {currentUser?.name || currentUser?.email}
-                    </span>
-                    <span style={{
-                      fontSize: '0.65rem',
-                      fontWeight: 700,
-                      padding: '0.1rem 0.35rem',
-                      borderRadius: '4px',
-                      backgroundColor: isDev ? '#ede9fe' : '#e0f2fe',
-                      color: isDev ? '#6d28d9' : '#0369a1'
-                    }}>
-                      {isDev ? 'DEV' : 'USER'}
-                    </span>
-                  </div>
-                  {currentUser?.companyName && (
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                      {currentUser.companyName}
-                    </span>
-                  )}
-                </div>
-
-                {/* Logout Button */}
-                <button
-                  type="button"
-                  onClick={() => signOut()}
-                  title="Sign Out"
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#94a3b8',
-                    cursor: 'pointer',
-                    padding: '0.25rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    marginLeft: '0.25rem'
-                  }}
-                  onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
-                  onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
-                >
-                  <LogOut size={16} />
-                </button>
-              </div>
-
-              {/* Development Mock Switcher strictly on localhost */}
-              {import.meta.env.DEV && isMockMode && (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '::1')) && (
-                <div style={{
+            {/* System & Vessel Catalog Settings */}
+            {canAccessSystemSettings && (
+              <button
+                type="button"
+                onClick={() => setIsSystemSettingsModalOpen(true)}
+                title="Fleet Vessel Catalog & System Settings"
+                aria-label="System Settings"
+                style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.4rem',
-                  backgroundColor: '#fffbeb',
-                  padding: '0.25rem 0.5rem',
-                  borderRadius: '6px',
-                  border: '1px dashed #f59e0b'
-                }}>
-                  <span style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 700 }}>
-                    [Mock Dev]:
+                  justifyContent: 'center',
+                  padding: '0.45rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  backgroundColor: '#f8fafc',
+                  color: '#475569',
+                  border: '1px solid var(--border)',
+                  borderRadius: '8px',
+                  cursor: 'pointer'
+                }}
+              >
+                <Sliders size={16} color="#0284c7" />
+              </button>
+            )}
+
+            {/* Archived Requests */}
+            {isFleetManager && (
+              <button
+                type="button"
+                onClick={() => setIsArchivedModalOpen(true)}
+                title={archivedTickets.length > 0 ? `Archived (${archivedTickets.length} requests)` : 'Archived Requests'}
+                aria-label="Archived Requests"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0.45rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  backgroundColor: archivedTickets.length > 0 ? '#fff7ed' : '#f8fafc',
+                  color: archivedTickets.length > 0 ? '#c2410c' : '#64748b',
+                  border: archivedTickets.length > 0 ? '1px solid #fed7aa' : '1px solid var(--border)',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  position: 'relative'
+                }}
+              >
+                <Archive size={16} color="#ea580c" />
+                {archivedTickets.length > 0 && (
+                  <span style={{
+                    position: 'absolute',
+                    top: '-4px',
+                    right: '-4px',
+                    backgroundColor: '#ea580c',
+                    color: 'white',
+                    fontSize: '0.65rem',
+                    fontWeight: 800,
+                    padding: '0.05rem 0.35rem',
+                    borderRadius: '9999px',
+                    lineHeight: '1'
+                  }}>
+                    {archivedTickets.length}
                   </span>
-                  <select
-                    value={currentUser?.id}
-                    onChange={(e) => {
-                      const target = availableMockUsers.find((u) => u.id === e.target.value);
-                      if (target) setMockUser(target);
-                    }}
-                    style={{
-                      border: 'none',
-                      backgroundColor: 'transparent',
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      color: '#b45309',
-                      cursor: 'pointer',
-                      outline: 'none'
-                    }}
-                  >
-                    {availableMockUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} ({u.role})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => toggleMockMode(false)}
-                    title="Exit dev simulation"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#b45309',
-                      cursor: 'pointer',
-                      fontSize: '0.7rem',
-                      fontWeight: 800
-                    }}
-                  >
-                    ✕ Real
-                  </button>
+                )}
+              </button>
+            )}
+
+            {/* Current User Profile */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.6rem',
+              backgroundColor: '#f8fafc',
+              padding: '0.3rem 0.7rem',
+              borderRadius: '10px',
+              border: '1px solid var(--border)'
+            }}>
+              <UserAvatar
+                avatar={currentUser?.avatar}
+                name={currentUser?.name || currentUser?.email || ''}
+                size={28}
+              />
+
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    {currentUser?.name || currentUser?.email}
+                  </span>
+                  <span style={{
+                    fontSize: '0.65rem',
+                    fontWeight: 700,
+                    padding: '0.1rem 0.35rem',
+                    borderRadius: '4px',
+                    backgroundColor: roleBadgeStyle.bg,
+                    color: roleBadgeStyle.color
+                  }}>
+                    {getRoleLabel(currentUser?.role).toUpperCase()}
+                  </span>
                 </div>
-              )}
+                {(currentUser?.vesselName || currentUser?.department) && (
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                    {currentUser.vesselName || currentUser.department}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => signOut()}
+                title="Sign Out"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#94a3b8',
+                  cursor: 'pointer',
+                  padding: '0.25rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  marginLeft: '0.15rem'
+                }}
+              >
+                <LogOut size={16} />
+              </button>
             </div>
           </div>
+        </div>
       </header>
 
-      {/* User Management Modal */}
       <UserManagementModal
         isOpen={isUserModalOpen}
         onClose={() => setIsUserModalOpen(false)}
       />
 
-      {/* Project Partner Notifications Modal */}
-      <ProjectNotificationModal
-        isOpen={isProjectNotifModalOpen}
-        onClose={() => setIsProjectNotifModalOpen(false)}
-      />
-
-      {/* System Video Settings Modal */}
       <SystemSettingsModal
         isOpen={isSystemSettingsModalOpen}
         onClose={() => setIsSystemSettingsModalOpen(false)}
       />
 
-      {/* Archived Tickets Modal (Papelera) */}
       <ArchivedTicketsModal
         isOpen={isArchivedModalOpen}
         onClose={() => setIsArchivedModalOpen(false)}
@@ -678,22 +577,6 @@ export const Header: React.FC<HeaderProps> = ({
         canHardDelete={(currentUser?.email || '').toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim()}
         onSelectTicket={onSelectTicket}
       />
-
-      {/* MCP AI Agent Connection Modal */}
-      <McpConnectModal
-        isOpen={isMcpModalOpen}
-        onClose={() => setIsMcpModalOpen(false)}
-      />
-
-      {/* Release Notes & PDF Modal */}
-      {isDev && (
-        <ReleaseNotesModal
-          isOpen={isReleaseNotesModalOpen}
-          onClose={() => setIsReleaseNotesModalOpen(false)}
-          allTickets={allTickets}
-          companies={uniqueCompanyNames(allTickets.map(t => t.companyName))}
-        />
-      )}
     </>
   );
 };

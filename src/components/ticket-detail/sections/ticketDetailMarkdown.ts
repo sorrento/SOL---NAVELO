@@ -1,19 +1,16 @@
 import { STATUS_CONFIG, Ticket, TicketComment } from '../../../types/ticket';
 
 export function buildFullTicketMarkdown(ticket: Ticket, comments: TicketComment[]): string {
-  const currentStatusConf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.abierto;
+  const currentStatusConf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.submitted;
 
-  let md = `# [Ticket #${ticket.id}] ${ticket.title}\n\n`;
-  md += `**Estado:** ${currentStatusConf.label}  \n`;
-  if (ticket.companyName) {
-    md += `**Empresa/App:** ${ticket.companyName}  \n`;
+  let md = `# [Request #${ticket.id}] ${ticket.title}\n\n`;
+  md += `**Status:** ${currentStatusConf.label}  \n`;
+  if (ticket.vesselName || ticket.companyName) {
+    md += `**Vessel:** ${ticket.vesselName || ticket.companyName}  \n`;
   }
-  md += `**Reportado por:** ${ticket.authorName} (${ticket.authorEmail})  \n`;
-  md += `**Prioridad:** ${ticket.priority.toUpperCase()} | **Categoría:** ${ticket.category.toUpperCase()}  \n`;
-  md += `**Fecha de creación:** ${new Date(ticket.createdAt).toLocaleString('es-ES')}  \n`;
-  if (ticket.deployVersion) {
-    md += `**Versión desplegada:** ${ticket.deployVersion.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(' • ')}  \n`;
-  }
+  md += `**Reported by:** ${ticket.authorName} (${ticket.authorEmail})  \n`;
+  md += `**Priority:** ${ticket.priority.toUpperCase()} | **Category:** ${ticket.category.toUpperCase()}  \n`;
+  md += `**Created:** ${new Date(ticket.createdAt).toLocaleString('en-US')}  \n`;
   md += `\n---\n\n`;
 
   md += `## Petición / Descripción Inicial\n\n`;
@@ -56,7 +53,7 @@ export function buildFullTicketMarkdown(ticket: Ticket, comments: TicketComment[
   } else {
     comments.forEach((c, idx) => {
       const dateStr = new Date(c.createdAt).toLocaleString('es-ES');
-      const roleLabel = c.authorRole === 'dev' ? '👨‍💻 Dev' : '👤 Usuario';
+      const roleLabel = c.authorRole === 'tech' ? '🔧 Tech Dept' : c.authorRole === 'owner' ? '👑 Owner' : '⚓ Captain';
       md += `### #${idx + 1} - ${c.authorName} (${roleLabel}) - ${dateStr}\n\n`;
       if (c.statusChange) {
         md += `> **Cambio de estado:** ${STATUS_CONFIG[c.statusChange.from]?.label || c.statusChange.from} ➔ ${STATUS_CONFIG[c.statusChange.to]?.label || c.statusChange.to}\n\n`;

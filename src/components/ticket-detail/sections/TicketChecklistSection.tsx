@@ -494,7 +494,7 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: ticket.deployVersion ? '1fr 1fr' : '1fr 1fr',
+          gridTemplateColumns: '1fr 1fr',
           gap: '0.75rem',
           backgroundColor: '#f8fafc',
           padding: '0.85rem',
@@ -516,37 +516,6 @@ export const TicketChecklistSection: React.FC<TicketChecklistSectionProps> = ({ 
             <Tag size={12} color="#64748b" /> {ticket.priority.toUpperCase()} • {ticket.category.toUpperCase()}
           </strong>
         </div>
-        {ticket.deployVersion && (
-          <div
-            style={{
-              gridColumn: 'span 2',
-              paddingTop: '0.5rem',
-              borderTop: '1px dashed #cbd5e1',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              flexWrap: 'wrap'
-            }}
-          >
-            <span style={{ color: '#7c3aed', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}>
-              <Tag size={12} color="#7c3aed" /> Versión Desplegada:
-            </span>
-            <span
-              style={{
-                fontSize: '0.75rem',
-                fontFamily: 'monospace',
-                fontWeight: 600,
-                backgroundColor: '#f5f3ff',
-                color: '#6d28d9',
-                padding: '2px 8px',
-                borderRadius: '5px',
-                border: '1px solid #ddd6fe'
-              }}
-            >
-              {ticket.deployVersion.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(' • ')}
-            </span>
-          </div>
-        )}
       </div>
     </>
   );

@@ -1,61 +1,117 @@
-import { Ticket, TicketStatus } from '../types/ticket';
+import { Ticket, TicketCategory, TicketStatus, WaitingForRole } from '../types/ticket';
+import { Role } from '../types/user';
 
-export type TicketWaitingFor = 'user' | 'dev';
+export type TicketWaitingFor = WaitingForRole;
 
 type TicketFlowData = Pick<
   Ticket,
-  'waitingFor' | 'status' | 'lastActorRole' | 'lastActorEmail' | 'lastActorName' | 'authorEmail' | 'authorId'
+  | 'waitingFor'
+  | 'status'
+  | 'category'
+  | 'initialTarget'
+  | 'lastActorRole'
+  | 'activeClarification'
 >;
 
+export function getInitialWaitingFor(
+  category: TicketCategory,
+  initialTarget?: 'owner' | 'tech'
+): 'owner' | 'tech' {
+  if (category === 'provisions') return 'owner';
+  return initialTarget === 'tech' ? 'tech' : 'owner';
+}
+
 export function getTicketWaitingFor(ticket: TicketFlowData): TicketWaitingFor {
-  if (ticket.waitingFor === 'user' || ticket.waitingFor === 'dev') {
+  if (ticket.status === 'closed' || ticket.status === 'rejected') {
+    return 'none';
+  }
+
+  if (
+    ticket.waitingFor === 'captain' ||
+    ticket.waitingFor === 'owner' ||
+    ticket.waitingFor === 'tech' ||
+    ticket.waitingFor === 'none'
+  ) {
     return ticket.waitingFor;
   }
 
-  if (ticket.status === 'pendiente_despliegue') return 'dev';
-  if (ticket.lastActorRole === 'user') return 'dev';
-
-  const actorEmail = (ticket.lastActorEmail || '').toLowerCase().trim();
-  const actorName = (ticket.lastActorName || '').toLowerCase().trim();
-  const authorEmail = (ticket.authorEmail || '').toLowerCase().trim();
-  const devEmail = 'brain@npr.cl';
-
-  if (actorEmail === devEmail) return 'user';
-  if (
-    actorEmail === 'bladerunner@npr.cl' ||
-    actorEmail === 'boss@npr.cl' ||
-    actorName.includes('ivan') ||
-    actorName.includes('iván') ||
-    actorName.includes('julio')
-  ) {
-    return 'dev';
+  switch (ticket.status) {
+    case 'submitted':
+      return getInitialWaitingFor(ticket.category, ticket.initialTarget);
+    case 'needs_info':
+      return ticket.activeClarification?.targetRole || 'captain';
+    case 'tech_review':
+      return 'tech';
+    case 'quote_approval':
+      return 'owner';
+    case 'in_execution':
+      return ticket.category === 'provisions' ? 'owner' : 'tech';
+    case 'captain_validation':
+      return 'captain';
+    default:
+      return 'owner';
   }
-  if (actorEmail && authorEmail && actorEmail === authorEmail && authorEmail !== devEmail) {
-    return 'dev';
-  }
-  if (ticket.lastActorRole === 'dev') return 'user';
-  if (ticket.status === 'validar_usuario' || ticket.status === 'requiere_info') return 'user';
-  if (!ticket.lastActorRole && ticket.authorId) {
-    return authorEmail === devEmail ? 'user' : 'dev';
-  }
-
-  return 'dev';
 }
 
 export function getWaitingForAfterStatusChange(
-  ticket: TicketFlowData,
-  newStatus: TicketStatus
+  ticket: Pick<Ticket, 'category' | 'initialTarget' | 'activeClarification'>,
+  newStatus: TicketStatus,
+  targetRole?: 'captain' | 'owner' | 'tech'
 ): TicketWaitingFor {
-  if (newStatus === 'requiere_info' || newStatus === 'validar_usuario') return 'user';
-  if (newStatus === 'pendiente_despliegue') return 'dev';
-  return getTicketWaitingFor(ticket);
+  switch (newStatus) {
+    case 'closed':
+    case 'rejected':
+      return 'none';
+    case 'submitted':
+      return getInitialWaitingFor(ticket.category, ticket.initialTarget);
+    case 'needs_info':
+      return targetRole || ticket.activeClarification?.targetRole || 'captain';
+    case 'tech_review':
+      return 'tech';
+    case 'quote_approval':
+      return 'owner';
+    case 'in_execution':
+      return ticket.category === 'provisions' ? 'owner' : 'tech';
+    case 'captain_validation':
+      return 'captain';
+    default:
+      return 'owner';
+  }
 }
 
 export function getWaitingForAfterComment(
-  authorRole: 'user' | 'dev',
-  newStatus?: TicketStatus
+  authorRole: Role,
+  newStatus?: TicketStatus,
+  category: TicketCategory = 'maintenance',
+  targetRole?: 'captain' | 'owner' | 'tech'
 ): TicketWaitingFor {
-  if (newStatus === 'requiere_info' || newStatus === 'validar_usuario') return 'user';
-  if (newStatus === 'pendiente_despliegue') return 'dev';
-  return authorRole === 'dev' ? 'user' : 'dev';
+  if (newStatus) {
+    return getWaitingForAfterStatusChange({ category }, newStatus, targetRole);
+  }
+  if (targetRole) return targetRole;
+  if (authorRole === 'captain') {
+    return category === 'provisions' ? 'owner' : 'tech';
+  }
+  if (authorRole === 'tech') {
+    return 'captain';
+  }
+  if (authorRole === 'owner') {
+    return category === 'provisions' ? 'captain' : 'tech';
+  }
+  return 'owner';
+}
+
+export function getWaitingForLabel(waitingFor: TicketWaitingFor, vesselName?: string): string {
+  switch (waitingFor) {
+    case 'captain':
+      return vesselName ? `Captain (${vesselName})` : 'Captain';
+    case 'owner':
+      return 'Owner';
+    case 'tech':
+      return 'Tech Dept';
+    case 'none':
+      return 'Completed';
+    default:
+      return 'Owner';
+  }
 }

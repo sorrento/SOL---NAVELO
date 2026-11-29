@@ -40,7 +40,7 @@ export function getTicketInReviewIntervals(
         if (endMs !== undefined && endMs > startMs) {
           result.push({ startMs, endMs, isOpen: false, capped: seg.capped });
         }
-      } else if (ticket.status === 'en_revision' && !ticket.inReviewPaused) {
+      } else if (ticket.status === 'tech_review' && !ticket.inReviewPaused) {
         const endMs = Math.min(Math.max(startMs, nowMs), startMs + MAX_HISTORICAL_SEGMENT_MS);
         if (endMs > startMs) {
           result.push({ startMs, endMs, isOpen: true, capped: nowMs - startMs > MAX_HISTORICAL_SEGMENT_MS });
@@ -51,7 +51,7 @@ export function getTicketInReviewIntervals(
   }
 
   // Fallback para tickets actualmente en revisión que aún no tienen inReviewSegments
-  if (ticket.status === 'en_revision' && !ticket.inReviewPaused) {
+  if (ticket.status === 'tech_review' && !ticket.inReviewPaused) {
     const startMs = parseMs(ticket.takenAt || ticket.lastActivityAt || ticket.updatedAt || ticket.createdAt);
     if (startMs !== undefined && nowMs > startMs) {
       const endMs = Math.min(nowMs, startMs + MAX_HISTORICAL_SEGMENT_MS);
@@ -150,12 +150,12 @@ export function reconstructInReviewSegmentsFromComments(
   let openStartMs: number | null = null;
 
   // Si el primer cambio registrado sale de en_revision, asumimos que empezó al crearse el ticket
-  if (statusEvents.length > 0 && statusEvents[0].from === 'en_revision') {
+  if (statusEvents.length > 0 && statusEvents[0].from === 'tech_review') {
     openStartMs = parseMs(ticket.createdAt) ?? statusEvents[0].ts;
   }
 
   for (const ev of statusEvents) {
-    if (ev.to === 'en_revision') {
+    if (ev.to === 'tech_review') {
       if (openStartMs === null) {
         openStartMs = ev.ts;
       }
@@ -178,7 +178,7 @@ export function reconstructInReviewSegmentsFromComments(
 
   // Si terminó abierto y el ticket sigue en en_revision
   if (openStartMs !== null) {
-    if (ticket.status === 'en_revision' && !ticket.inReviewPaused) {
+    if (ticket.status === 'tech_review' && !ticket.inReviewPaused) {
       segments.push({
         startedAt: new Date(openStartMs).toISOString(),
         source: 'backfill'
@@ -198,7 +198,7 @@ export function reconstructInReviewSegmentsFromComments(
         });
       }
     }
-  } else if (statusEvents.length === 0 && ticket.status === 'en_revision' && !ticket.inReviewPaused) {
+  } else if (statusEvents.length === 0 && ticket.status === 'tech_review' && !ticket.inReviewPaused) {
     const startMs = parseMs(ticket.takenAt || ticket.updatedAt || ticket.createdAt);
     if (startMs !== undefined) {
       segments.push({

@@ -248,7 +248,7 @@ export const LoginView: React.FC = () => {
           justifyContent: 'center',
           gap: '6px'
         }}>
-          <span>Ticketator</span>
+          <span>Navelo — STS Fleet Request Manager</span>
           <span
             title={`Build: ${BUILD_TIME}`}
             style={{
@@ -263,24 +263,25 @@ export const LoginView: React.FC = () => {
           </span>
         </div>
 
-        {/* Development only simulation switcher (strictly localhost) */}
-        {import.meta.env.DEV && isLocalhost && (
-          <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px dashed #e2e8f0', textAlign: 'center' }}>
-            <button
-              onClick={() => toggleMockMode(true)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#64748b',
-                fontSize: '0.75rem',
-                cursor: 'pointer',
-                textDecoration: 'underline'
-              }}
-            >
-              🛠️ Dev Simulation Mode (Test Profiles)
-            </button>
-          </div>
-        )}
+        {/* 1-Click Demo Mode Switcher */}
+        <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px dashed #e2e8f0', textAlign: 'center' }}>
+          <button
+            type="button"
+            onClick={() => toggleMockMode(true)}
+            style={{
+              background: '#f0f9ff',
+              border: '1px solid #bae6fd',
+              borderRadius: '8px',
+              padding: '0.5rem 1rem',
+              color: '#0369a1',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            ⚓ Enter Demo Mode (Test Fleet Profiles)
+          </button>
+        </div>
       </div>
     </div>
   );

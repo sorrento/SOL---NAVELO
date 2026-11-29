@@ -58,7 +58,7 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
   const [isSavingTitle, setIsSavingTitle] = useState(false);
 
   const [isEditingConversationId, setIsEditingConversationId] = useState(false);
-  const [conversationIdInput, setConversationIdInput] = useState(ticket.antigravityConversationId || '');
+  const [conversationIdInput, setConversationIdInput] = useState('');
   const [copiedConversationId, setCopiedConversationId] = useState(false);
   const [isSavingConversationId, setIsSavingConversationId] = useState(false);
 
@@ -68,7 +68,7 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
     setCompanyInput(ticket.companyName || '');
     setSubSectionInput(ticket.subSection || '');
     setTitleInput(ticket.title || '');
-    setConversationIdInput(ticket.antigravityConversationId || '');
+    setConversationIdInput('');
     setIsEditingCompany(false);
     setIsEditingSubSection(false);
     setIsEditingTitle(false);
@@ -178,16 +178,7 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
 
   const handleCopyConversationId = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!ticket?.antigravityConversationId) return;
-    try {
-      await navigator.clipboard.writeText(ticket.antigravityConversationId.trim());
-      setCopiedConversationId(true);
-      toast.success('Conversation ID copiado al portapapeles');
-      setTimeout(() => setCopiedConversationId(false), 2000);
-    } catch (err) {
-      console.error('No se pudo copiar el Conversation ID:', err);
-      toast.error('No se pudo copiar el Conversation ID');
-    }
+    return;
   };
 
   const handleCopyFullTicketMd = async () => {
@@ -273,7 +264,7 @@ export const TicketDetailHeader: React.FC<TicketDetailHeaderProps> = ({
       <div className="ticket-detail-header-left">
         <TicketHeaderTags
           ticket={ticket}
-          isDevRole={currentUser.role === 'dev'}
+          isDevRole={currentUser.role === 'owner' || currentUser.role === 'tech'}
           isEditingCompany={isEditingCompany}
           setIsEditingCompany={setIsEditingCompany}
           companyInput={companyInput}

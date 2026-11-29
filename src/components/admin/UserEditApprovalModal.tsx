@@ -5,11 +5,11 @@ interface UserEditApprovalModalProps {
   user: UserProfile | null;
   editCompany: string;
   editDepartment: string;
-  editRole: 'user' | 'dev';
+  editRole: 'captain' | 'owner' | 'tech';
   isSaving: boolean;
   onChangeCompany: (value: string) => void;
   onChangeDepartment: (value: string) => void;
-  onChangeRole: (value: 'user' | 'dev') => void;
+  onChangeRole: (value: 'captain' | 'owner' | 'tech') => void;
   onCancel: () => void;
   onSave: () => void;
 }
@@ -100,7 +100,7 @@ export const UserEditApprovalModal: React.FC<UserEditApprovalModalProps> = ({
             </label>
             <select
               value={editRole}
-              onChange={(e) => onChangeRole(e.target.value as 'user' | 'dev')}
+              onChange={(e) => onChangeRole(e.target.value as 'captain' | 'owner' | 'tech')}
               style={{
                 width: '100%',
                 padding: '0.6rem 0.85rem',
@@ -110,8 +110,9 @@ export const UserEditApprovalModal: React.FC<UserEditApprovalModalProps> = ({
                 backgroundColor: '#ffffff'
               }}
             >
-              <option value="user">User (Create & track tickets)</option>
-              <option value="dev">Developer / Dev Team (Full Kanban & ticket resolution)</option>
+              <option value="captain">Captain (Own vessel requests)</option>
+              <option value="owner">Owner (Fleet overview & quote approval)</option>
+              <option value="tech">Tech Dept (Technical review & quotes)</option>
             </select>
           </div>
         </div>

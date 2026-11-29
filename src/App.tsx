@@ -1,48 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
-import { useScreenRecorder } from './hooks/useScreenRecorder';
-import { usePipWidget } from './hooks/usePipWidget';
 import { Header } from './components/header/Header';
 import { LoginView } from './components/auth/LoginView';
 import { PendingApprovalView } from './components/auth/PendingApprovalView';
-import { FloatingPipWidget } from './components/recorder/FloatingPipWidget';
 import { SmartTicketCreator } from './components/ticket-form/SmartTicketCreator';
 import { UserTicketList } from './components/user-view/UserTicketList';
 import { KanbanBoard } from './components/dev-kanban/KanbanBoard';
 import { TicketDetailModal } from './components/ticket-detail/TicketDetailModal';
 import { CreateTicketModal } from './components/common/CreateTicketModal';
-import { EmailerMainView } from './components/emailer/EmailerMainView';
-import { isUserAuthorizedForEmailer } from './types/emailer';
-import { PeerBalanceMainView } from './components/peer-balance/PeerBalanceMainView';
-import { isUserAuthorizedForPeerBalance } from './types/peerBalance';
-import { QuestionnaireMainView } from './components/questionnaire/QuestionnaireMainView';
-import { ClientQuestionnaireView } from './components/questionnaire/ClientQuestionnaireView';
-import { TimeTrackingDashboard } from './components/time-tracking/TimeTrackingDashboard';
 import { Ticket } from './types/ticket';
-import { TimeSession } from './types/timeSession';
 import { ticketService, checkFirebaseConnection } from './services/ticketService';
-import { timeSessionService } from './services/timeSessionService';
 import { maintenanceService } from './services/maintenanceService';
-import { dispatchQuickClipTicket } from './services/quickClipTicketService';
-import { Sparkles, Inbox } from 'lucide-react';
+import { Anchor, Ship, PlusCircle } from 'lucide-react';
 import { useToast } from './context/ToastContext';
 
 export function App() {
-  const { currentUser, isDev, isApproved, loading, profileSyncError, retryProfileSync, signOut } = useAuth();
+  const {
+    currentUser,
+    isCaptain,
+    isOwner,
+    isTech,
+    isFleetManager,
+    isApproved,
+    loading,
+    profileSyncError,
+    retryProfileSync,
+    signOut
+  } = useAuth();
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [timeSessions, setTimeSessions] = useState<TimeSession[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [activeDevView, setActiveDevView] = useState<'kanban' | 'list' | 'emailer' | 'peer-balance' | 'questionnaire' | 'time-tracking'>('kanban');
+  const [activeFleetView, setActiveFleetView] = useState<'kanban' | 'list'>('kanban');
   const [isCreateTicketModalOpen, setIsCreateTicketModalOpen] = useState(false);
-  const [mobileUserTab, setMobileUserTab] = useState<'create' | 'list'>('create');
-
-  // Detectar si el usuario está accediendo a un cuestionario público mediante parámetro url (?dudas=TOKEN)
-  const urlParams = new URLSearchParams(window.location.search);
-  const publicDudasToken = urlParams.get('dudas');
-
-  const recorder = useScreenRecorder();
-  const pip = usePipWidget();
+  const [mobileCaptainTab, setMobileCaptainTab] = useState<'create' | 'list'>('create');
 
   useEffect(() => {
     checkFirebaseConnection();
@@ -53,40 +43,10 @@ export function App() {
         if (found) setSelectedTicket(found);
       }
 
-      maintenanceService.runPeriodicMaintenance(list, isDev);
+      maintenanceService.runPeriodicMaintenance(list, isFleetManager);
     });
     return () => unsub();
-  }, [selectedTicket?.id, isDev]);
-
-  useEffect(() => {
-    if (!isDev) {
-      setTimeSessions([]);
-      return;
-    }
-    const unsub = timeSessionService.subscribeSessions(setTimeSessions);
-    return () => unsub();
-  }, [isDev]);
-
-  const handleQuickSaveFromPip = async () => {
-    if (!recorder.recordedResult?.blob || !currentUser) return;
-
-    try {
-      const ticketId = await dispatchQuickClipTicket(recorder.recordedResult, currentUser, {
-        onWarning: (id, msg) => toast.warning(msg, `Clip #${id}`),
-        onError: (id, err) =>
-          toast.error(`No se pudo guardar el clip #${id}: ${err.message}`, 'Error en Quick Clip')
-      });
-      toast.ai(`Ticket #${ticketId} dispatched to background`, 'Auto Dispatched');
-    } catch (err: any) {
-      console.error('Error iniciando dispatchQuickClipTicket:', err);
-      toast.error(err?.message || 'No se pudo iniciar la creación del ticket', 'Error en Quick Clip');
-    }
-  };
-
-  // Si se accede directamente mediante el enlace público de dudas del cliente, no requerir login
-  if (publicDudasToken) {
-    return <ClientQuestionnaireView token={publicDudasToken} />;
-  }
+  }, [selectedTicket?.id, isFleetManager]);
 
   // Loading State
   if (loading) {
@@ -109,7 +69,7 @@ export function App() {
           animation: 'spin 1s linear infinite'
         }} />
         <span style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 600 }}>
-          Loading Ticketator...
+          Loading Navelo Fleet Manager...
         </span>
         <style>{`
           @keyframes spin {
@@ -133,7 +93,7 @@ export function App() {
       }}>
         <div className="card" style={{ maxWidth: '460px', width: '100%', padding: '2rem', textAlign: 'center' }}>
           <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#991b1b', marginBottom: '0.5rem' }}>
-            Error al sincronizar tu perfil
+            Profile Sync Error
           </h2>
           <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: '1.25rem', lineHeight: 1.5 }}>
             {profileSyncError}
@@ -145,7 +105,7 @@ export function App() {
               className="btn-primary"
               style={{ padding: '0.55rem 1.1rem', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
             >
-              Reintentar sincronización
+              Retry Sync
             </button>
             <button
               type="button"
@@ -160,7 +120,7 @@ export function App() {
                 cursor: 'pointer'
               }}
             >
-              Cerrar sesión
+              Sign Out
             </button>
           </div>
         </div>
@@ -168,126 +128,99 @@ export function App() {
     );
   }
 
-  // If not authenticated -> Login
   if (!currentUser) {
     return <LoginView />;
   }
 
-  // If authenticated but not approved -> Pending view
   if (!isApproved) {
     return <PendingApprovalView />;
   }
 
-  // Filtrar activos vs archivados
   const activeTickets = tickets.filter((t) => !t.archived);
   const archivedTickets = tickets.filter((t) => Boolean(t.archived));
 
-  const visibleTickets = isDev
+  const userVessel = (currentUser.vesselName || currentUser.companyName || '').trim().toLowerCase();
+  const visibleTickets = isFleetManager
     ? activeTickets
     : activeTickets.filter((t) => {
         if (t.authorId === currentUser.id) return true;
-        if (currentUser.companyName && t.companyName && t.companyName.trim().toLowerCase() === currentUser.companyName.trim().toLowerCase()) {
-          return true;
-        }
-        return false;
+        const ticketVessel = (t.vesselName || t.companyName || '').trim().toLowerCase();
+        return Boolean(userVessel && ticketVessel && ticketVessel === userVessel);
       });
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-main)' }}>
-      {/* Header */}
       <Header
-        activeView={activeDevView}
-        onToggleView={setActiveDevView}
+        activeView={activeFleetView}
+        onToggleView={setActiveFleetView}
         onOpenCreateTicket={() => setIsCreateTicketModalOpen(true)}
         archivedTickets={archivedTickets}
         allTickets={tickets}
         onSelectTicket={(t) => setSelectedTicket(t)}
-        timeSessions={timeSessions}
       />
 
-      {/* Main Content */}
       <main className="main-content-container">
-        {activeDevView === 'time-tracking' && isDev ? (
-          <TimeTrackingDashboard
-            tickets={tickets}
-            timeSessions={timeSessions}
-            onSelectTicket={(t) => setSelectedTicket(t)}
-          />
-        ) : activeDevView === 'questionnaire' && isDev ? (
-          <QuestionnaireMainView />
-        ) : activeDevView === 'peer-balance' && isUserAuthorizedForPeerBalance(currentUser?.email) ? (
-          <PeerBalanceMainView />
-        ) : activeDevView === 'emailer' && isUserAuthorizedForEmailer(currentUser?.email) ? (
-          <EmailerMainView />
-        ) : !isDev ? (
+        {isCaptain ? (
           <div>
-            {/* Pestañas visibles solo en móvil */}
+            {/* Mobile Tabs for Captain */}
             <div className="mobile-view-tabs">
               <button
                 type="button"
-                className={`mobile-view-tab-btn ${mobileUserTab === 'create' ? 'active' : ''}`}
-                onClick={() => setMobileUserTab('create')}
+                className={`mobile-view-tab-btn ${mobileCaptainTab === 'create' ? 'active' : ''}`}
+                onClick={() => setMobileCaptainTab('create')}
               >
-                <Sparkles size={16} /> Crear Ticket
+                <PlusCircle size={16} /> New Request
               </button>
               <button
                 type="button"
-                className={`mobile-view-tab-btn ${mobileUserTab === 'list' ? 'active' : ''}`}
-                onClick={() => setMobileUserTab('list')}
+                className={`mobile-view-tab-btn ${mobileCaptainTab === 'list' ? 'active' : ''}`}
+                onClick={() => setMobileCaptainTab('list')}
               >
-                <Inbox size={16} /> Mis Tickets ({visibleTickets.length})
+                <Ship size={16} /> Vessel Requests ({visibleTickets.length})
               </button>
             </div>
 
-            <div className={`user-dashboard-grid ${mobileUserTab === 'create' ? 'mobile-hide-list' : 'mobile-hide-creator'}`}>
-              {/* Smart Ticket Creator */}
+            <div className={`user-dashboard-grid ${mobileCaptainTab === 'create' ? 'mobile-hide-list' : 'mobile-hide-creator'}`}>
+              {/* New Vessel Request */}
               <div className="card mobile-pane-creator" style={{ padding: '1.5rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
                   <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <Sparkles size={18} color="var(--primary)" /> Smart Ticket Creator
+                    <Anchor size={18} color="var(--primary)" /> New Vessel Request
                   </h2>
+                  {currentUser.vesselName && (
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      backgroundColor: '#e0f2fe',
+                      color: '#0369a1',
+                      padding: '0.2rem 0.6rem',
+                      borderRadius: '9999px',
+                      border: '1px solid #bae6fd'
+                    }}>
+                      {currentUser.vesselName}
+                    </span>
+                  )}
                 </div>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-                  Open the floating widget to record your screen ({recorder.maxDurationSeconds}s) or paste a screenshot with notes/voice.
+                  Record or upload a 60s video, attach photos, or dictate your request. Gemini AI structures the summary automatically.
                 </p>
 
                 <SmartTicketCreator
-                  recorderState={recorder.state}
-                  remaining={recorder.remaining}
-                  progress={recorder.progress}
-                  volume={recorder.volume}
-                  hasStream={recorder.hasStream}
-                  streamTrackLabel={recorder.streamTrackLabel}
-                  recordedResult={recorder.recordedResult}
-                  maxDurationSeconds={recorder.maxDurationSeconds}
-                  onSelectScreen={async () => {
-                    const ok = await recorder.selectScreen();
-                    if (ok && !pip.isOpen) {
-                      pip.openPip(380, 320);
-                    }
-                    return ok;
-                  }}
-                  onStartRecord={(withMic) => recorder.startRecording(withMic)}
-                  onStopRecord={recorder.stopRecording}
-                  onResetRecord={recorder.resetRecording}
-                  onOpenPip={() => pip.openPip(380, 320)}
-                  isPipOpen={pip.isOpen}
                   onTicketCreated={(t) => {
-                    toast.success(`Ticket #${t.id} successfully created and analyzed with AI`, 'Ticket Created');
-                    recorder.resetRecording();
-                    setMobileUserTab('list');
+                    toast.success(`Request #${t.id} created and routed`, 'Request Submitted');
+                    setMobileCaptainTab('list');
                   }}
                 />
               </div>
 
-              {/* My Reported Tickets */}
+              {/* Vessel Requests List */}
               <div className="card mobile-pane-list" style={{ padding: '1.5rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
                   <h2 style={{ fontSize: '1.15rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <Inbox size={18} color="var(--primary)" /> My Reported Tickets
+                    <Ship size={18} color="var(--primary)" /> {currentUser.vesselName || 'Vessel'} Requests
                   </h2>
                   <span style={{ fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#e2e8f0', padding: '0.2rem 0.5rem', borderRadius: '12px' }}>
-                    {visibleTickets.length} tickets
+                    {visibleTickets.length} requests
                   </span>
                 </div>
 
@@ -300,21 +233,23 @@ export function App() {
           </div>
         ) : (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 800 }}>
-                  Technical Ticket Management (Dev Team)
+                  {isOwner ? 'Fleet Owner — STS Operations Board' : 'Technical Department — Fleet Maintenance & Quotes'}
                 </h2>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Drag tickets across columns to change status, or click to view video, screenshots, audio, and comments.
+                  {isTech
+                    ? 'Diagnose vessel requests, request clarifications from Captain or Owner, and submit multi-currency quotes.'
+                    : 'Track all tugboat requests, route to Tech Dept, handle Provisions, and approve quotes.'}
                 </p>
               </div>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary)' }}>
-                Total: {activeTickets.length} tickets activos en sistema
+                Total: {activeTickets.length} active requests across fleet
               </div>
             </div>
 
-            {activeDevView === 'kanban' ? (
+            {activeFleetView === 'kanban' ? (
               <KanbanBoard
                 tickets={activeTickets}
                 onSelectTicket={(t) => setSelectedTicket(t)}
@@ -331,65 +266,20 @@ export function App() {
         )}
       </main>
 
-      {/* Dev Create Ticket Modal */}
       <CreateTicketModal
         isOpen={isCreateTicketModalOpen}
         onClose={() => setIsCreateTicketModalOpen(false)}
-        recorderState={recorder.state}
-        remaining={recorder.remaining}
-        progress={recorder.progress}
-        volume={recorder.volume}
-        hasStream={recorder.hasStream}
-        streamTrackLabel={recorder.streamTrackLabel}
-        recordedResult={recorder.recordedResult}
-        maxDurationSeconds={recorder.maxDurationSeconds}
-        onSelectScreen={async () => {
-          const ok = await recorder.selectScreen();
-          if (ok && !pip.isOpen) {
-            pip.openPip(380, 320);
-          }
-          return ok;
-        }}
-        onStartRecord={(withMic) => recorder.startRecording(withMic)}
-        onStopRecord={recorder.stopRecording}
-        onResetRecord={recorder.resetRecording}
-        onOpenPip={() => pip.openPip(380, 320)}
-        isPipOpen={pip.isOpen}
         onTicketCreated={(t) => {
-          toast.success(`Ticket #${t.id} successfully created and analyzed with AI`, 'Ticket Created');
-          recorder.resetRecording();
+          toast.success(`Request #${t.id} created and routed`, 'Request Submitted');
         }}
       />
 
-      {/* Ticket Detail Modal */}
       <TicketDetailModal
         ticket={selectedTicket}
         tickets={visibleTickets}
         onSelectTicket={(t) => setSelectedTicket(t)}
         onClose={() => setSelectedTicket(null)}
       />
-
-      {/* Picture-in-Picture Widget */}
-      {pip.isOpen && pip.pipWindow && (
-        <FloatingPipWidget
-          pipWindow={pip.pipWindow}
-          recorderState={recorder.state}
-          elapsed={recorder.elapsed}
-          remaining={recorder.remaining}
-          progress={recorder.progress}
-          volume={recorder.volume}
-          recordedResult={recorder.recordedResult}
-          maxDurationSeconds={recorder.maxDurationSeconds}
-          hasStream={recorder.hasStream}
-          streamTrackLabel={recorder.streamTrackLabel}
-          onSelectScreen={recorder.selectScreen}
-          onStartRecord={() => recorder.startRecording(true)}
-          onStopRecord={recorder.stopRecording}
-          onResetRecord={recorder.resetRecording}
-          onQuickSave={handleQuickSaveFromPip}
-          onClosePip={pip.closePip}
-        />
-      )}
     </div>
   );
 }

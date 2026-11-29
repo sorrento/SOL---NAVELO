@@ -17,6 +17,7 @@ import { TicketDescriptionSection } from './sections/TicketDescriptionSection';
 import { TicketChecklistSection } from './sections/TicketChecklistSection';
 import { TicketSlaSection } from './sections/TicketSlaSection';
 import { TicketStatusActions } from './sections/TicketStatusActions';
+import { QuotesApprovalCard } from './sections/QuotesApprovalCard';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
@@ -144,16 +145,46 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     .filter((att) => att.type.startsWith('image/'))
     .map((att) => ({ url: att.url, name: att.name, size: att.size }));
 
-  const handleStatusChange = async (newStatus: TicketStatus) => {
-    if (newStatus === ticket.status) return;
+  const handleStatusChange = async (
+    newStatus: TicketStatus,
+    targetRole?: 'captain' | 'owner' | 'tech',
+    note?: string
+  ) => {
+    if (!currentUser) return;
+    if (newStatus === ticket.status && !targetRole) return;
     setUpdatingStatus(true);
     try {
-      await ticketService.updateTicketStatus(ticket.id, newStatus, {
+      await ticketService.updateTicketStatus(
+        ticket.id,
+        newStatus,
+        {
+          id: currentUser.id,
+          name: currentUser.name,
+          email: currentUser.email,
+          role: currentUser.role
+        },
+        { targetRole, note }
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update status', 'Action Blocked');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const handleRejectWithReason = async (reason: string) => {
+    if (!currentUser) return;
+    setUpdatingStatus(true);
+    try {
+      await ticketService.rejectRequestWithReason(ticket.id, reason, {
         id: currentUser.id,
         name: currentUser.name,
         email: currentUser.email,
         role: currentUser.role
       });
+      toast.info(`Request #${ticket.id} rejected`, 'Rejected');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to reject request', 'Error');
     } finally {
       setUpdatingStatus(false);
     }
@@ -238,6 +269,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               {/* Sub-tasks / Checklist & Author info */}
               <TicketChecklistSection ticket={ticket} />
 
+              {/* Multi-currency Quotes & Owner Approval */}
+              <QuotesApprovalCard ticket={ticket} />
+
               {/* 5. SLA & Response Times Tracking */}
               <TicketSlaSection
                 sla={currentSla}
@@ -253,6 +287,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 setSilentStatusNotify={setSilentStatusNotify}
                 onOpenClarification={handleOpenClarification}
                 onStatusChange={handleStatusChange}
+                onRejectWithReason={handleRejectWithReason}
               />
             </div>
 
@@ -294,6 +329,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           segments={currentSla.ownershipSegments}
           rawTotalElapsedMs={currentSla.rawTotalElapsedMs}
           rawTotalFormatted={currentSla.rawTotalFormatted}
+          captainWaitFormatted={currentSla.captainWaitFormatted}
+          ownerWaitFormatted={currentSla.ownerWaitFormatted}
+          techWaitFormatted={currentSla.techWaitFormatted}
           netDevFormatted={currentSla.netDevFormatted}
           clientWaitFormatted={currentSla.clientWaitFormatted}
         />

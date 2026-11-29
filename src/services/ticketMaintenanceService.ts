@@ -7,7 +7,7 @@ export const ticketMaintenanceService = {
     updateTicketStatus: (
       ticketId: string,
       newStatus: TicketStatus,
-      actor: { id: string; name: string; email?: string; role: 'user' | 'dev' }
+      actor: { id: string; name: string; email?: string; role: 'captain' | 'owner' | 'tech' }
     ) => Promise<void>
   ): Promise<number> {
     const LAST_CHECK_KEY = 'ticketator_last_autoclose_check';
@@ -22,7 +22,7 @@ export const ticketMaintenanceService = {
     }
 
     const candidates = tickets.filter((t) => {
-      if (t.status !== 'resuelto') return false;
+      if (t.status !== 'captain_validation') return false;
       const refDateStr = t.lastActivityAt || t.updatedAt || t.createdAt;
       if (!refDateStr) return false;
       const refTime = new Date(refDateStr).getTime();
@@ -37,11 +37,11 @@ export const ticketMaintenanceService = {
     let closedCount = 0;
     for (const ticket of candidates) {
       try {
-        await updateTicketStatus(ticket.id, 'cerrado', {
+        await updateTicketStatus(ticket.id, 'closed', {
           id: 'system_auto_close',
-          name: 'Sistema (Auto-cierre)',
-          email: 'system@ticketator.internal',
-          role: 'dev'
+          name: 'System (Auto-close)',
+          email: 'system@navelo.fleet',
+          role: 'captain'
         });
         closedCount++;
       } catch (err) {

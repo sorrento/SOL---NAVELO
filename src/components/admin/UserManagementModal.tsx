@@ -41,7 +41,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
   // Edit / Approval fields
   const [editCompany, setEditCompany] = useState('');
   const [editDepartment, setEditDepartment] = useState('');
-  const [editRole, setEditRole] = useState<'user' | 'dev'>('user');
+  const [editRole, setEditRole] = useState<'captain' | 'owner' | 'tech'>('captain');
   const [isSaving, setIsSaving] = useState(false);
 
   // Whitelist pre-registration
@@ -79,7 +79,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     setSelectedUserForEdit(user);
     setEditCompany(user.companyName || '');
     setEditDepartment(user.department || '');
-    setEditRole(user.role || 'user');
+    setEditRole(user.role || 'captain');
   };
 
   const handleSaveApproval = async () => {
@@ -348,10 +348,10 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                           fontWeight: 700,
                           padding: '0.15rem 0.45rem',
                           borderRadius: '6px',
-                          backgroundColor: user.role === 'dev' ? '#ede9fe' : '#e0f2fe',
-                          color: user.role === 'dev' ? '#6d28d9' : '#0369a1'
+                          backgroundColor: user.role === 'tech' ? '#ede9fe' : user.role === 'owner' ? '#fef3c7' : '#e0f2fe',
+                          color: user.role === 'tech' ? '#6d28d9' : user.role === 'owner' ? '#b45309' : '#0369a1'
                         }}>
-                          {user.role === 'dev' ? 'Developer' : 'User'}
+                          {user.role === 'tech' ? 'Tech Dept' : user.role === 'owner' ? 'Owner' : 'Captain'}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.8rem', color: '#64748b', marginTop: '0.2rem' }}>

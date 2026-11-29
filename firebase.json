@@ -1,7 +1,7 @@
 {
   "hosting": [
     {
-      "target": "ticketator",
+      "target": "navelo",
       "public": "dist",
       "ignore": [
         "firebase.json",
@@ -18,21 +18,21 @@
   ],
   "firestore": [
     {
-      "database": "ticketator",
+      "database": "navelo",
       "rules": "firestore.rules",
       "indexes": "firestore.indexes.json"
     }
   ],
   "storage": [
     {
-      "bucket": "ticketator",
+      "bucket": "navelo1",
       "rules": "storage.rules"
     }
   ],
   "functions": [
     {
       "source": "functions",
-      "codebase": "ticketator-codebase",
+      "codebase": "navelo-codebase",
       "ignore": [
         "node_modules",
         ".git",

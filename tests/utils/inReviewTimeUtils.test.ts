@@ -17,7 +17,7 @@ const makeTicket = (overrides: Partial<Ticket> = {}): Ticket => ({
   description: 'Desc',
   category: 'bug',
   priority: 'normal',
-  status: 'en_revision',
+  status: 'tech_review',
   authorId: 'u-1',
   authorName: 'User',
   authorEmail: 'user@acme.com',
@@ -38,7 +38,7 @@ describe('getTicketInReviewIntervals & getTicketInReviewDurationMs', () => {
     const start = Date.parse('2026-01-10T08:00:00.000Z');
     const nowMs = start + 5 * 60 * 60 * 1000; // 5h después
     const ticket = makeTicket({
-      status: 'en_revision',
+      status: 'tech_review',
       inReviewSegments: [{ startedAt: '2026-01-10T08:00:00.000Z' }]
     });
 
@@ -58,7 +58,7 @@ describe('getTicketInReviewIntervals & getTicketInReviewDurationMs', () => {
     const start = Date.parse('2026-01-10T08:00:00.000Z');
     const nowMs = start + 60 * 60 * 1000;
     const ticket = makeTicket({
-      status: 'en_revision',
+      status: 'tech_review',
       inReviewPaused: true,
       inReviewSegments: [{ startedAt: '2026-01-10T08:00:00.000Z' }]
     });
@@ -126,7 +126,7 @@ describe('reconstructInReviewSegmentsFromComments', () => {
         authorName: 'Dev',
         authorRole: 'dev',
         content: 'Tomando',
-        statusChange: { from: 'abierto', to: 'en_revision' },
+        statusChange: { from: 'abierto', to: 'tech_review' },
         createdAt: '2026-01-10T09:00:00.000Z'
       },
       {
@@ -136,7 +136,7 @@ describe('reconstructInReviewSegmentsFromComments', () => {
         authorName: 'Dev',
         authorRole: 'dev',
         content: 'Resuelto',
-        statusChange: { from: 'en_revision', to: 'resuelto' },
+        statusChange: { from: 'tech_review', to: 'resuelto' },
         createdAt: '2026-01-10T14:00:00.000Z' // 5h > 3h cap
       }
     ];

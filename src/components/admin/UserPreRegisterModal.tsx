@@ -14,9 +14,9 @@ export const UserPreRegisterModal: React.FC<UserPreRegisterModalProps> = ({
   onSuccess
 }) => {
   const [email, setEmail] = useState('');
-  const [company, setCompany] = useState('One Shipping');
+  const [company, setCompany] = useState('Ledra Ena');
   const [department, setDepartment] = useState('');
-  const [role, setRole] = useState<'user' | 'dev'>('user');
+  const [role, setRole] = useState<'captain' | 'owner' | 'tech'>('captain');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -181,7 +181,7 @@ export const UserPreRegisterModal: React.FC<UserPreRegisterModalProps> = ({
             </label>
             <select
               value={role}
-              onChange={(e) => setRole(e.target.value as 'user' | 'dev')}
+              onChange={(e) => setRole(e.target.value as 'captain' | 'owner' | 'tech')}
               style={{
                 width: '100%',
                 padding: '0.6rem 0.85rem',
@@ -191,8 +191,9 @@ export const UserPreRegisterModal: React.FC<UserPreRegisterModalProps> = ({
                 backgroundColor: '#ffffff'
               }}
             >
-              <option value="user">User (Create & track tickets)</option>
-              <option value="dev">Developer / Dev Team (Full access & Kanban)</option>
+              <option value="captain">Captain (Own vessel requests)</option>
+              <option value="owner">Owner (Fleet overview & quote approval)</option>
+              <option value="tech">Tech Dept (Technical review & quotes)</option>
             </select>
           </div>
 

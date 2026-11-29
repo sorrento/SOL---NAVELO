@@ -1,244 +1,126 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Video, Image } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Video, Camera, Send, Trash2, AlertTriangle, Ship, Wrench, Package, Utensils } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { RecorderResult } from '../../hooks/useScreenRecorder';
-import { Ticket, TicketAttachment } from '../../types/ticket';
-import { UserProfile, isSystemAdminEmail } from '../../types/user';
+import {
+  Ticket,
+  TicketAttachment,
+  TicketCategory,
+  TicketPriority,
+  CATEGORY_CONFIG
+} from '../../types/ticket';
+import { INITIAL_VESSELS } from '../../types/user';
 import { ticketService, MAX_ATTACHMENT_SIZE_BYTES, MAX_ATTACHMENT_SIZE_MB } from '../../services/ticketService';
-import { userService } from '../../services/userService';
+import { getInitialWaitingFor } from '../../utils/ticketFlow';
 import { ImageLightboxModal } from '../common/ImageLightboxModal';
-import { uniqueCompanyNames } from '../../utils/companyUtils';
-
-import { AttachedItem, CreatorTab, DictationLang } from './types';
-import { UserSelectDropdown } from './UserSelectDropdown';
-import { ProjectSubSectionSelector } from './ProjectSubSectionSelector';
-import { ScreenRecorderTab } from './ScreenRecorderTab';
-import { NoteTab } from './NoteTab';
-import { DescriptionModal } from './DescriptionModal';
+import { AttachedItem } from './types';
+import { AttachmentDropzone } from './AttachmentDropzone';
+import { VoiceDictationBox } from './VoiceDictationBox';
 
 interface SmartTicketCreatorProps {
-  recorderState: 'idle' | 'recording' | 'paused' | 'stopped';
-  remaining: number;
-  progress: number;
-  volume: number;
-  hasStream: boolean;
-  streamTrackLabel?: string;
-  recordedResult: RecorderResult | null;
-  maxDurationSeconds?: number;
-  onSelectScreen?: () => Promise<boolean>;
-  onStartRecord: (withMic: boolean) => void;
-  onStopRecord: () => void;
-  onResetRecord: () => void;
-  onOpenPip: () => void;
-  isPipOpen: boolean;
   onTicketCreated: (ticket: Ticket) => void;
 }
 
-const getDefaultProject = (user: UserProfile | null): string => {
-  if (!user || isSystemAdminEmail(user.email)) return '';
-  const project = (user.companyName || '').trim();
-  const normalizedProject = project.toLowerCase();
-  return ['npr', 'npr core', 'ticketator dev'].includes(normalizedProject) ? '' : project;
-};
+const MAX_VIDEO_DURATION_SEC = 60;
 
-export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
-  recorderState,
-  remaining,
-  progress,
-  volume,
-  hasStream,
-  streamTrackLabel,
-  recordedResult,
-  maxDurationSeconds = 120,
-  onSelectScreen,
-  onStartRecord,
-  onStopRecord,
-  onResetRecord,
-  onOpenPip,
-  isPipOpen,
-  onTicketCreated
-}) => {
-  const { currentUser, isDev } = useAuth();
+export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicketCreated }) => {
+  const { currentUser, isCaptain } = useAuth();
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<CreatorTab>('note');
-  const [isUrgent, setIsUrgent] = useState<boolean>(false);
-  const [isBacklog, setIsBacklog] = useState<boolean>(false);
 
-  // Dev user selection state
-  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
-  const [selectedUser, setSelectedUser] = useState<UserProfile | null>(currentUser);
-  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [vessels, setVessels] = useState<string[]>(INITIAL_VESSELS);
+  const [selectedVessel, setSelectedVessel] = useState<string>(
+    currentUser?.vesselName || INITIAL_VESSELS[0]
+  );
+  const [category, setCategory] = useState<TicketCategory>('maintenance');
+  const [priority, setPriority] = useState<TicketPriority>('normal');
+  const [initialTarget, setInitialTarget] = useState<'owner' | 'tech'>('owner');
 
-  // Projects state
-  const [recentProjects, setRecentProjects] = useState<string[]>([]);
-  const [projectOptions, setProjectOptions] = useState<string[]>([]);
-  const [selectedProject, setSelectedProject] = useState('');
-  const [showNewProjectInput, setShowNewProjectInput] = useState(false);
-  const [newProjectName, setNewProjectName] = useState('');
-  const [projectsLoading, setProjectsLoading] = useState(true);
-
-  // Subsections state
-  const [subSectionOptions, setSubSectionOptions] = useState<string[]>([]);
-  const [selectedSubSection, setSelectedSubSection] = useState('');
-  const [showNewSubSectionInput, setShowNewSubSectionInput] = useState(false);
-  const [newSubSectionName, setNewSubSectionName] = useState('');
-  const [subSectionsLoading, setSubSectionsLoading] = useState(false);
-
-  const effectiveAuthor = (isDev && selectedUser) ? selectedUser : currentUser;
-
-  // Common state
+  const [title, setTitle] = useState('');
   const [inputText, setInputText] = useState('');
+
+  // 60s Video state
+  const [videoFile, setVideoFile] = useState<{ file: File; url: string; duration: number } | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Photos / PDFs
   const [attachments, setAttachments] = useState<AttachedItem[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
-  const [dictationLang, setDictationLang] = useState<DictationLang>(() => {
-    return (localStorage.getItem('ticketator_dictation_lang') as DictationLang) || 'es';
-  });
+  const noteFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Voice Dictation (English default)
   const [voiceAudioBlob, setVoiceAudioBlob] = useState<{ blob: Blob; url: string; duration: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [isDescriptionModalOpen, setIsDescriptionModalOpen] = useState(false);
 
-  const screenFileInputRef = useRef<HTMLInputElement | null>(null);
-  const noteFileInputRef = useRef<HTMLInputElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  // Fetch all users if dev
   useEffect(() => {
-    if (!isDev) return;
-    const unsub = userService.subscribeAllUsers((users) => {
-      const approved = users.filter((u) => u.status === 'approved');
-      setAllUsers(approved.length > 0 ? approved : users);
+    ticketService.getCompanies().then((list) => {
+      if (list.length > 0) setVessels(list);
     });
-    return () => unsub();
-  }, [isDev]);
+  }, []);
 
   useEffect(() => {
-    if (currentUser && !selectedUser) {
-      setSelectedUser(currentUser);
+    if (isCaptain && currentUser?.vesselName) {
+      setSelectedVessel(currentUser.vesselName);
     }
-  }, [currentUser]);
+  }, [isCaptain, currentUser?.vesselName]);
 
-  // Load recent projects
   useEffect(() => {
-    let active = true;
-    const defaultProject = getDefaultProject(effectiveAuthor);
-
-    setProjectsLoading(true);
-    setRecentProjects([]);
-    setProjectOptions(defaultProject ? [defaultProject] : []);
-    setSelectedProject('');
-
-    if (!effectiveAuthor?.id) {
-      setProjectsLoading(false);
-      return () => {
-        active = false;
-      };
+    if (category === 'provisions') {
+      setInitialTarget('owner');
     }
+  }, [category]);
 
-    Promise.all([
-      ticketService.getRecentProjects(effectiveAuthor.id),
-      ticketService.getCompanies()
-    ]).then(([recent, companies]) => {
-      if (!active) return;
-      setRecentProjects(recent);
-      setProjectOptions(uniqueCompanyNames([
-        ...companies,
-        ...recent,
-        ...(defaultProject ? [defaultProject] : [])
-      ]));
-      setSelectedProject((prev) => prev.trim() ? prev : (recent[0] || defaultProject));
-    }).catch((error) => {
-      if (!active) return;
-      console.error('Error cargando los proyectos del ticket:', error);
-      setSelectedProject((prev) => prev.trim() ? prev : defaultProject);
-    }).finally(() => {
-      if (active) setProjectsLoading(false);
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [effectiveAuthor?.id, effectiveAuthor?.companyName, effectiveAuthor?.email]);
-
-  // Fetch subsections when selected project changes
-  useEffect(() => {
-    let active = true;
-    const project = selectedProject.trim();
-    setSelectedSubSection('');
-    setShowNewSubSectionInput(false);
-    setNewSubSectionName('');
-
-    if (!project) {
-      setSubSectionOptions([]);
-      setSubSectionsLoading(false);
+  const handleVideoSelected = (file: File) => {
+    if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+      toast.error(`Video exceeds ${MAX_ATTACHMENT_SIZE_MB} MB limit.`, 'File Too Large');
       return;
     }
 
-    const loadSubSections = (keepSelected?: string) => {
-      setSubSectionsLoading(true);
-      ticketService.getSubSections(project)
-        .then((subs) => {
-          if (!active) return;
-          setSubSectionOptions(subs);
-          if (keepSelected && subs.includes(keepSelected)) {
-            setSelectedSubSection(keepSelected);
-          }
-        })
-        .catch((err) => {
-          if (!active) return;
-          console.error('Error cargando subsecciones:', err);
-        })
-        .finally(() => {
-          if (active) setSubSectionsLoading(false);
-        });
-    };
-
-    loadSubSections();
-
-    const handleSubSectionsUpdated = (e: Event) => {
-      const customEvent = e as CustomEvent<{ projectName?: string; subSection?: string }>;
-      if (!customEvent.detail?.projectName || customEvent.detail.projectName.toLowerCase() === project.toLowerCase()) {
-        loadSubSections(customEvent.detail?.subSection);
+    const objectUrl = URL.createObjectURL(file);
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.src = objectUrl;
+    probe.onloadedmetadata = () => {
+      const duration = Math.round(probe.duration || 0);
+      if (duration > MAX_VIDEO_DURATION_SEC) {
+        URL.revokeObjectURL(objectUrl);
+        toast.error(
+          `Video is ${duration}s long. Maximum allowed is ${MAX_VIDEO_DURATION_SEC} seconds.`,
+          '60s Video Limit'
+        );
+        return;
       }
+      if (videoFile?.url) URL.revokeObjectURL(videoFile.url);
+      setVideoFile({ file, url: objectUrl, duration });
+      toast.success(`60s vessel video attached (${duration}s).`, 'Video Ready');
     };
-
-    window.addEventListener('ticketator_subsections_updated', handleSubSectionsUpdated);
-
-    return () => {
-      active = false;
-      window.removeEventListener('ticketator_subsections_updated', handleSubSectionsUpdated);
+    probe.onerror = () => {
+      if (videoFile?.url) URL.revokeObjectURL(videoFile.url);
+      setVideoFile({ file, url: objectUrl, duration: 0 });
     };
-  }, [selectedProject]);
+  };
 
-  // Add files to attachments
-  const addFilesToAttachments = (files: FileList | File[]) => {
+  const handleAddFiles = (files: FileList | File[]) => {
+    const fileArray = Array.from(files);
     const newItems: AttachedItem[] = [];
-    const oversizedNames: string[] = [];
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
-        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-        oversizedNames.push(`${file.name} (${sizeMb} MB)`);
+    for (const file of fileArray) {
+      if (file.type.startsWith('video/')) {
+        handleVideoSelected(file);
         continue;
       }
-      const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : '';
+      if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+        toast.error(`${file.name} exceeds ${MAX_ATTACHMENT_SIZE_MB} MB.`, 'File Too Large');
+        continue;
+      }
+      const isImage = file.type.startsWith('image/');
       newItems.push({
-        id: `att_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         file,
-        name: file.name || `Screenshot_${new Date().toLocaleTimeString().replace(/:/g, '-')}.png`,
-        type: file.type || 'application/octet-stream',
+        name: file.name,
+        type: file.type,
         size: file.size,
-        previewUrl
+        previewUrl: isImage ? URL.createObjectURL(file) : ''
       });
-    }
-
-    if (oversizedNames.length > 0) {
-      toast.warning(
-        `El tamaño máximo por archivo es de ${MAX_ATTACHMENT_SIZE_MB} MB (${oversizedNames.join(', ')}). Como alternativa, súbelo a Google Drive y pega el enlace en la descripción del ticket.`,
-        'Archivo demasiado grande'
-      );
     }
 
     if (newItems.length > 0) {
@@ -246,479 +128,496 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({
     }
   };
 
-  // Clear all attachments and reset file inputs
-  const clearAttachments = () => {
+  const handleRemoveAttachment = (id: string) => {
     setAttachments((prev) => {
-      prev.forEach((item) => {
-        if (item.previewUrl) {
-          try {
-            URL.revokeObjectURL(item.previewUrl);
-          } catch (e) { }
-        }
-      });
-      return [];
-    });
-    if (screenFileInputRef.current) screenFileInputRef.current.value = '';
-    if (noteFileInputRef.current) noteFileInputRef.current.value = '';
-  };
-
-  // Clipboard Paste Support (Ctrl+V)
-  useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target) {
-        const isSelf = containerRef.current?.contains(target);
-        const isEditable = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-        if (isEditable && !isSelf) {
-          return;
-        }
-      }
-
-      const items = e.clipboardData?.items;
-      if (!items) return;
-
-      const pastedFiles: File[] = [];
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf('image') !== -1) {
-          const file = items[i].getAsFile();
-          if (file) {
-            pastedFiles.push(file);
-          }
-        }
-      }
-
-      if (pastedFiles.length > 0) {
-        addFilesToAttachments(pastedFiles);
-        e.preventDefault();
-      }
-    };
-
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, []);
-
-  const removeAttachment = (id: string) => {
-    setAttachments((prev) => {
-      const item = prev.find((a) => a.id === id);
-      if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      const target = prev.find((a) => a.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
       return prev.filter((a) => a.id !== id);
     });
   };
 
-  const removeVoiceAudio = () => {
-    if (voiceAudioBlob?.url) URL.revokeObjectURL(voiceAudioBlob.url);
-    setVoiceAudioBlob(null);
-  };
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
 
-  // Upload all attachments
-  const uploadAllAttachments = async (ticketId: string): Promise<TicketAttachment[]> => {
-    const uploaded: TicketAttachment[] = [];
-    for (const item of attachments) {
-      const res = await ticketService.uploadAttachment(ticketId, item.file, item.name);
-      uploaded.push({
-        id: item.id,
-        name: item.name,
-        url: res.url,
-        storagePath: res.storagePath,
-        type: item.type,
-        size: item.size
-      });
-    }
-    return uploaded;
-  };
-
-  // Submit from Screen Recording (10s)
-  const handleSubmitScreenClip = async () => {
-    if (!recordedResult) return;
-    if (projectsLoading) return;
-
-    const projectName = selectedProject.trim() || undefined;
-    if (!projectName) {
-      toast.warning('Por favor selecciona un proyecto/aplicación antes de enviar el ticket.', 'Proyecto requerido');
+    const trimmedText = inputText.trim();
+    if (!trimmedText && !videoFile && attachments.length === 0 && !voiceAudioBlob) {
+      toast.warning('Add a description, 60s video, photo, or voice note.', 'Missing Details');
       return;
     }
 
     setSubmitting(true);
-
     try {
       const ticketId = await ticketService.getNextTicketId();
-      const uploadRes = await ticketService.uploadVideo(ticketId, recordedResult.blob);
-      let uploadedAttachments = await uploadAllAttachments(ticketId);
+      const now = new Date().toISOString();
 
-      let thumbnailUrl: string | undefined = undefined;
-      let thumbnailStoragePath: string | undefined = undefined;
-
-      if (recordedResult.thumbnailBlob) {
+      let videoUrl: string | undefined;
+      let videoStoragePath: string | undefined;
+      if (videoFile) {
         try {
-          const thumbRes = await ticketService.uploadAttachment(ticketId, recordedResult.thumbnailBlob, `clip_frame_${Date.now()}.jpg`);
-          thumbnailUrl = thumbRes.url;
-          thumbnailStoragePath = thumbRes.storagePath;
-
-          uploadedAttachments = [
-            {
-              id: `att_frame_${Date.now()}`,
-              name: 'Screenshot (video frame)',
-              url: thumbRes.url,
-              storagePath: thumbRes.storagePath,
-              type: 'image/jpeg',
-              size: recordedResult.thumbnailBlob.size
-            },
-            ...uploadedAttachments
-          ];
-        } catch (thumbErr) {
-          console.warn('Could not upload clip thumbnail:', thumbErr);
+          const uploaded = await ticketService.uploadTicketMedia(ticketId, videoFile.file, videoFile.file.name);
+          videoUrl = uploaded.url;
+          videoStoragePath = uploaded.storagePath;
+        } catch {
+          videoUrl = videoFile.url;
         }
       }
 
-      const subSectionName = selectedSubSection.trim() || undefined;
-      const newTicket = await finalizeAndCreateTicket(ticketId, {
-        title: 'Analyzing clip with AI...',
-        description: recordedResult.transcription || 'Screen recording submitted for team review.',
-        transcription: recordedResult.transcription,
-        companyName: projectName,
-        subSection: subSectionName,
-        videoUrl: uploadRes.videoUrl,
-        videoStoragePath: uploadRes.storagePath,
-        imageUrl: thumbnailUrl,
-        imageStoragePath: thumbnailStoragePath,
-        attachments: uploadedAttachments,
-        clipDuration: recordedResult.duration,
-        clipSize: recordedResult.size,
-        creationMethod: 'screen_recording'
-      });
-
-      onTicketCreated(newTicket);
-      onResetRecord();
-      clearAttachments();
-      setIsUrgent(false);
-      setIsBacklog(false);
-    } catch (err) {
-      console.error('Error creating ticket from clip:', err);
-      const message = err instanceof Error ? err.message : 'An error occurred while submitting the screen clip.';
-      toast.error(message, 'Submission Error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const finalizeAndCreateTicket = async (
-    ticketId: string,
-    fields: Omit<Ticket, 'id' | 'category' | 'priority' | 'isUserUrgent' | 'status' | 'authorId' | 'authorName' | 'authorEmail' | 'aiProcessed' | 'commentCount' | 'createdAt' | 'updatedAt'>
-  ): Promise<Ticket> => {
-    const now = new Date().toISOString();
-    const newTicket: Ticket = {
-      ...fields,
-      id: ticketId,
-      category: 'bug',
-      priority: isUrgent ? 'urgent' : 'normal',
-      isUserUrgent: isUrgent,
-      status: (isDev && isBacklog) ? 'backlog' : 'abierto',
-      authorId: effectiveAuthor.id,
-      authorName: effectiveAuthor.name,
-      authorEmail: effectiveAuthor.email,
-      aiProcessed: false,
-      commentCount: 0,
-      createdAt: now,
-      updatedAt: now
-    };
-
-    if (fields.companyName) {
-      await ticketService.addCompany(fields.companyName);
-      if (fields.subSection) {
-        await ticketService.addSubSection(fields.companyName, fields.subSection);
-      }
-    }
-    await ticketService.createTicket(newTicket);
-    return newTicket;
-  };
-
-  // Submit from Note / Screenshots / Voice
-  const handleSubmitNoteMode = async (e?: React.FormEvent | React.KeyboardEvent) => {
-    if (e) e.preventDefault();
-    if (projectsLoading) return;
-    if (!inputText.trim() && attachments.length === 0 && !voiceAudioBlob) {
-      toast.warning('Please enter a note, dictate voice, or attach screenshots to create the ticket.', 'Empty Note');
-      return;
-    }
-
-    const projectName = selectedProject.trim() || undefined;
-    if (!projectName) {
-      toast.warning('Por favor selecciona un proyecto/aplicación antes de enviar el ticket.', 'Proyecto requerido');
-      return;
-    }
-
-    setSubmitting(true);
-
-    try {
-      const ticketId = await ticketService.getNextTicketId();
-      const uploadedAttachments = await uploadAllAttachments(ticketId);
-
       let audioUrl: string | undefined;
       let audioStoragePath: string | undefined;
-
       if (voiceAudioBlob) {
-        const audRes = await ticketService.uploadAudio(ticketId, voiceAudioBlob.blob);
-        audioUrl = audRes.audioUrl;
-        audioStoragePath = audRes.storagePath;
+        try {
+          const uploaded = await ticketService.uploadTicketMedia(ticketId, voiceAudioBlob.blob, `voice-${ticketId}.webm`);
+          audioUrl = uploaded.url;
+          audioStoragePath = uploaded.storagePath;
+        } catch {
+          audioUrl = voiceAudioBlob.url;
+        }
       }
 
-      const subSectionName = selectedSubSection.trim() || undefined;
-      const newTicket = await finalizeAndCreateTicket(ticketId, {
-        title: 'Analyzing note with AI...',
-        description: 'Processing text, screenshots, and audio with Gemini in backend...',
-        rawInputText: inputText.trim(),
-        transcription: inputText.trim(),
-        companyName: projectName,
-        subSection: subSectionName,
+      const uploadedAttachments: TicketAttachment[] = [];
+      for (const att of attachments) {
+        try {
+          const uploaded = await ticketService.uploadTicketMedia(ticketId, att.file, att.name);
+          uploadedAttachments.push({
+            id: att.id,
+            name: att.name,
+            url: uploaded.url,
+            storagePath: uploaded.storagePath,
+            type: att.type,
+            size: att.size
+          });
+        } catch {
+          uploadedAttachments.push({
+            id: att.id,
+            name: att.name,
+            url: att.previewUrl || '',
+            storagePath: '',
+            type: att.type,
+            size: att.size
+          });
+        }
+      }
+
+      const firstImage = uploadedAttachments.find((a) => a.type.startsWith('image/'));
+      const effectiveTarget = category === 'provisions' ? 'owner' : initialTarget;
+      const waitingFor = getInitialWaitingFor(category, effectiveTarget);
+      const initialStatus = waitingFor === 'tech' ? 'tech_review' : 'submitted';
+
+      const fallbackTitle =
+        title.trim() ||
+        (trimmedText
+          ? trimmedText.split('\n')[0].slice(0, 68)
+          : `${CATEGORY_CONFIG[category].shortLabel} Request — ${selectedVessel}`);
+
+      const newTicket: Ticket = {
+        id: ticketId,
+        title: fallbackTitle,
+        description: trimmedText || 'Submitted with attached media / voice recording.',
+        category,
+        priority,
+        status: initialStatus,
+        isUserUrgent: priority === 'urgent',
+        vesselName: selectedVessel,
+        companyName: selectedVessel,
+        initialTarget: effectiveTarget,
+        authorId: currentUser.id,
+        authorName: currentUser.name,
+        authorEmail: currentUser.email,
+        videoUrl,
+        videoStoragePath,
+        clipDuration: videoFile?.duration,
+        clipSize: videoFile?.file.size,
+        imageUrl: firstImage?.url,
+        imageStoragePath: firstImage?.storagePath,
         attachments: uploadedAttachments,
         audioUrl,
         audioStoragePath,
         audioDuration: voiceAudioBlob?.duration,
-        creationMethod: 'note_image_voice'
-      });
+        rawInputText: trimmedText,
+        creationMethod: videoFile ? 'video_upload' : 'note_image_voice',
+        waitingFor,
+        lastActorRole: currentUser.role,
+        lastActorName: currentUser.name,
+        lastActorEmail: currentUser.email,
+        lastActivityAt: now,
+        lastActivityType: 'created',
+        createdAt: now,
+        updatedAt: now
+      };
+
+      await ticketService.createTicket(newTicket);
+      ticketService.triggerGeminiHttpProcessing(ticketId, newTicket).catch(() => {});
+
+      // Reset form
+      setTitle('');
+      setInputText('');
+      setVideoFile(null);
+      setAttachments([]);
+      setVoiceAudioBlob(null);
+      setPriority('normal');
 
       onTicketCreated(newTicket);
-
-      setInputText('');
-      clearAttachments();
-      removeVoiceAudio();
-      setIsUrgent(false);
-      setIsBacklog(false);
-    } catch (err) {
-      console.error('Error creating smart ticket:', err);
-      const message = err instanceof Error ? err.message : 'An error occurred while processing the ticket.';
-      toast.error(message, 'Creation Failed');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to submit vessel request.', 'Submission Error');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const filteredUsers = allUsers.filter((u) => {
-    if (!userSearchTerm.trim()) return true;
-    const term = userSearchTerm.toLowerCase();
-    return (
-      (u.name && u.name.toLowerCase().includes(term)) ||
-      (u.email && u.email.toLowerCase().includes(term)) ||
-      (u.companyName && u.companyName.toLowerCase().includes(term))
-    );
-  });
-
-  const selectableUsers = useMemo(() => {
-    const list: UserProfile[] = [];
-    if (currentUser) {
-      list.push(currentUser);
-    }
-    const others = filteredUsers.filter((u) => u.id !== currentUser?.id);
-    list.push(...others);
-    return list;
-  }, [currentUser, filteredUsers]);
-
-  const addNewProject = () => {
-    const cleanName = newProjectName.trim();
-    if (!cleanName) return;
-
-    const existingProject = [...recentProjects, ...projectOptions].find(
-      (project) => project.toLocaleLowerCase() === cleanName.toLocaleLowerCase()
-    );
-    const project = existingProject || cleanName;
-    setSelectedProject(project);
-    setProjectOptions((current) => current.some(
-      (item) => item.toLocaleLowerCase() === project.toLocaleLowerCase()
-    ) ? current : [...current, project]);
-    setNewProjectName('');
-    setShowNewProjectInput(false);
-  };
-
-  const addNewSubSection = async () => {
-    const cleanSub = newSubSectionName.trim();
-    if (!cleanSub) return;
-
-    const existingSub = subSectionOptions.find(
-      (s) => s.toLocaleLowerCase() === cleanSub.toLocaleLowerCase()
-    );
-    const sub = existingSub || cleanSub;
-    setSelectedSubSection(sub);
-    setSubSectionOptions((current) => current.some(
-      (item) => item.toLocaleLowerCase() === sub.toLocaleLowerCase()
-    ) ? current : [...current, sub]);
-    setNewSubSectionName('');
-    setShowNewSubSectionInput(false);
-
-    const project = selectedProject.trim();
-    if (project) {
-      try {
-        await ticketService.addSubSection(project, sub);
-      } catch (err) {
-        console.warn('Error guardando subsección:', err);
-      }
-    }
-  };
+  const imageAttachments = attachments
+    .filter((a) => a.type.startsWith('image/') && a.previewUrl)
+    .map((a) => ({ url: a.previewUrl, name: a.name, size: a.size }));
 
   return (
-    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Dev User Selector */}
-      {isDev && (
-        <UserSelectDropdown
-          currentUser={currentUser}
-          selectedUser={selectedUser}
-          onSelectUser={(u) => setSelectedUser(u)}
-          selectableUsers={selectableUsers}
-          userDropdownOpen={userDropdownOpen}
-          setUserDropdownOpen={setUserDropdownOpen}
-          userSearchTerm={userSearchTerm}
-          setUserSearchTerm={setUserSearchTerm}
-        />
-      )}
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Vessel & Category Row */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+        <div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+            <Ship size={14} color="#0284c7" /> Vessel / Tugboat
+          </label>
+          <select
+            value={selectedVessel}
+            disabled={isCaptain && Boolean(currentUser?.vesselName)}
+            onChange={(e) => setSelectedVessel(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '0.55rem 0.65rem',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              backgroundColor: isCaptain ? '#f1f5f9' : '#ffffff',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              color: '#0f172a'
+            }}
+          >
+            {vessels.map((v) => (
+              <option key={v} value={v}>{v}</option>
+            ))}
+          </select>
+        </div>
 
-      {/* Project & Subsection Selector */}
-      <ProjectSubSectionSelector
-        selectedProject={selectedProject}
-        setSelectedProject={setSelectedProject}
-        recentProjects={recentProjects}
-        projectOptions={projectOptions}
-        projectsLoading={projectsLoading}
-        showNewProjectInput={showNewProjectInput}
-        setShowNewProjectInput={setShowNewProjectInput}
-        newProjectName={newProjectName}
-        setNewProjectName={setNewProjectName}
-        addNewProject={addNewProject}
-        selectedSubSection={selectedSubSection}
-        setSelectedSubSection={setSelectedSubSection}
-        subSectionOptions={subSectionOptions}
-        subSectionsLoading={subSectionsLoading}
-        showNewSubSectionInput={showNewSubSectionInput}
-        setShowNewSubSectionInput={setShowNewSubSectionInput}
-        newSubSectionName={newSubSectionName}
-        setNewSubSectionName={setNewSubSectionName}
-        addNewSubSection={addNewSubSection}
-      />
-
-      {/* Tabs */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '10px' }}>
-        <button
-          type="button"
-          onClick={() => setActiveTab('note')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.4rem',
-            padding: '0.6rem 0.5rem',
-            fontSize: '0.85rem',
-            fontWeight: 700,
-            border: 'none',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            backgroundColor: activeTab === 'note' ? 'white' : 'transparent',
-            color: activeTab === 'note' ? 'var(--primary)' : 'var(--text-muted)',
-            boxShadow: activeTab === 'note' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
-          }}
-        >
-          <Image size={16} /> Note / Files / Voice
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('screen')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.4rem',
-            padding: '0.6rem 0.5rem',
-            fontSize: '0.85rem',
-            fontWeight: 700,
-            border: 'none',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            backgroundColor: activeTab === 'screen' ? 'white' : 'transparent',
-            color: activeTab === 'screen' ? 'var(--primary)' : 'var(--text-muted)',
-            boxShadow: activeTab === 'screen' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
-          }}
-        >
-          <Video size={16} /> Screen Clip ({maxDurationSeconds}s)
-        </button>
+        <div>
+          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+            Category
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.3rem' }}>
+            {([
+              { id: 'maintenance', label: 'Maint.', icon: <Wrench size={13} /> },
+              { id: 'spare_parts', label: 'Parts', icon: <Package size={13} /> },
+              { id: 'provisions', label: 'Provis.', icon: <Utensils size={13} /> }
+            ] as const).map((cat) => {
+              const active = category === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategory(cat.id)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.25rem',
+                    padding: '0.5rem 0.35rem',
+                    borderRadius: '8px',
+                    border: active ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                    backgroundColor: active ? '#e0f2fe' : '#ffffff',
+                    color: active ? '#0369a1' : '#475569',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {cat.icon} {cat.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
-      {/* TAB 1: SCREEN RECORDER */}
-      {activeTab === 'screen' && (
-        <ScreenRecorderTab
-          recorderState={recorderState}
-          remaining={remaining}
-          progress={progress}
-          volume={volume}
-          hasStream={hasStream}
-          streamTrackLabel={streamTrackLabel}
-          recordedResult={recordedResult}
-          maxDurationSeconds={maxDurationSeconds}
-          onSelectScreen={onSelectScreen}
-          onStartRecord={onStartRecord}
-          onStopRecord={onStopRecord}
-          onResetRecord={onResetRecord}
-          onOpenPip={onOpenPip}
-          isPipOpen={isPipOpen}
-          attachments={attachments}
-          fileInputRef={screenFileInputRef}
-          onAddFiles={addFilesToAttachments}
-          onRemoveAttachment={removeAttachment}
-          onOpenLightbox={(idx) => setActiveImageIndex(idx)}
-          isDev={isDev}
-          isUrgent={isUrgent}
-          setIsUrgent={setIsUrgent}
-          isBacklog={isBacklog}
-          setIsBacklog={setIsBacklog}
-          onSubmit={handleSubmitScreenClip}
-          submitting={submitting}
-          projectsLoading={projectsLoading}
-        />
+      {/* Priority & Initial Routing Row */}
+      <div style={{ display: 'grid', gridTemplateColumns: category === 'provisions' ? '1fr' : 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+        <div>
+          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+            Priority
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.3rem' }}>
+            {(['normal', 'high', 'urgent'] as TicketPriority[]).map((p) => {
+              const active = priority === p;
+              const colors = p === 'urgent'
+                ? { bg: '#fef2f2', border: '#dc2626', text: '#dc2626' }
+                : p === 'high'
+                ? { bg: '#fffbeb', border: '#d97706', text: '#b45309' }
+                : { bg: '#f0f9ff', border: '#0284c7', text: '#0369a1' };
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPriority(p)}
+                  style={{
+                    padding: '0.45rem 0.4rem',
+                    borderRadius: '8px',
+                    border: active ? `1.5px solid ${colors.border}` : '1px solid #cbd5e1',
+                    backgroundColor: active ? colors.bg : '#ffffff',
+                    color: active ? colors.text : '#475569',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    textTransform: 'capitalize',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {p === 'urgent' ? '🔥 Urgent' : p}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {category !== 'provisions' && (
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+              Route To
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem' }}>
+              <button
+                type="button"
+                onClick={() => setInitialTarget('owner')}
+                style={{
+                  padding: '0.45rem 0.5rem',
+                  borderRadius: '8px',
+                  border: initialTarget === 'owner' ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                  backgroundColor: initialTarget === 'owner' ? '#e0f2fe' : '#ffffff',
+                  color: initialTarget === 'owner' ? '#0369a1' : '#475569',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Owner (Standard)
+              </button>
+              <button
+                type="button"
+                onClick={() => setInitialTarget('tech')}
+                style={{
+                  padding: '0.45rem 0.5rem',
+                  borderRadius: '8px',
+                  border: initialTarget === 'tech' ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                  backgroundColor: initialTarget === 'tech' ? '#f5f3ff' : '#ffffff',
+                  color: initialTarget === 'tech' ? '#6d28d9' : '#475569',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Tech Dept (Direct)
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {priority === 'urgent' && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          padding: '0.55rem 0.75rem',
+          borderRadius: '8px',
+          backgroundColor: '#fef2f2',
+          border: '1px solid #fecaca',
+          color: '#991b1b',
+          fontSize: '0.76rem',
+          fontWeight: 600
+        }}>
+          <AlertTriangle size={15} />
+          Urgent: Vessel immobilized or STS window at risk. Highlighted across fleet board.
+        </div>
       )}
 
-      {/* TAB 2: NOTE + SCREENSHOTS + VOICE DICTATION */}
-      {activeTab === 'note' && (
-        <NoteTab
-          dictationLang={dictationLang}
-          setDictationLang={setDictationLang}
-          voiceAudioBlob={voiceAudioBlob}
-          setVoiceAudioBlob={setVoiceAudioBlob}
-          inputText={inputText}
-          setInputText={setInputText}
-          onExpandModal={() => setIsDescriptionModalOpen(true)}
-          onSubmit={handleSubmitNoteMode}
-          attachments={attachments}
-          fileInputRef={noteFileInputRef}
-          onAddFiles={addFilesToAttachments}
-          onRemoveAttachment={removeAttachment}
-          onOpenLightbox={(idx) => setActiveImageIndex(idx)}
-          isDev={isDev}
-          isUrgent={isUrgent}
-          setIsUrgent={setIsUrgent}
-          isBacklog={isBacklog}
-          setIsBacklog={setIsBacklog}
-          submitting={submitting}
-          projectsLoading={projectsLoading}
+      {/* 60s Video Upload / Mobile Camera Capture */}
+      <div style={{
+        border: '1px solid #bae6fd',
+        backgroundColor: '#f0f9ff',
+        borderRadius: '10px',
+        padding: '0.85rem'
+      }}>
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/*"
+          capture="environment"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handleVideoSelected(file);
+            e.target.value = '';
+          }}
         />
-      )}
 
-      {/* Lightbox Modal */}
-      {activeImageIndex !== null && (
-        <ImageLightboxModal
-          images={attachments
-            .filter((a) => a.type.startsWith('image/') || !!a.previewUrl)
-            .map((a) => ({ url: a.previewUrl, name: a.name, size: a.size }))
+        {!videoFile ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div>
+              <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0c4a6e', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Video size={16} color="#0284c7" /> 60-Second Vessel Video (Mobile / PC)
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#0369a1' }}>
+                Record from deck/engine room or upload a clip (max 60s). Gemini AI transcribes & summarizes automatically.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => videoInputRef.current?.click()}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.5rem 0.9rem',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: '#0284c7',
+                color: '#ffffff',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              <Camera size={15} /> Record / Upload Video
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0369a1' }}>
+                Attached Video ({videoFile.duration}s / {MAX_VIDEO_DURATION_SEC}s max)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(videoFile.url);
+                  setVideoFile(null);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  background: 'none',
+                  border: 'none',
+                  color: '#dc2626',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <Trash2 size={14} /> Remove
+              </button>
+            </div>
+            <video
+              src={videoFile.url}
+              controls
+              style={{ width: '100%', maxHeight: '220px', borderRadius: '8px', backgroundColor: '#0f172a' }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Title & Description */}
+      <div>
+        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+          Request Title <span style={{ fontWeight: 500, color: '#64748b' }}>(Optional — AI generates if left blank)</span>
+        </label>
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g., Starboard winch hydraulic hose leak"
+          style={{
+            width: '100%',
+            padding: '0.55rem 0.75rem',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            fontSize: '0.85rem'
+          }}
+        />
+      </div>
+
+      <div>
+        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+          Technical Details / Notes
+        </label>
+        <textarea
+          rows={3}
+          value={inputText}
+          onChange={(e) => setInputText(e.target.value)}
+          placeholder="Describe the issue, part serial number, or provisions needed..."
+          style={{
+            width: '100%',
+            padding: '0.6rem 0.75rem',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            fontSize: '0.85rem',
+            resize: 'vertical'
+          }}
+        />
+      </div>
+
+      {/* English Voice Dictation */}
+      <VoiceDictationBox
+        dictationLang="en"
+        setDictationLang={() => {}}
+        onTranscriptChange={(textOrUpdater) => {
+          if (typeof textOrUpdater === 'function') {
+            setInputText(textOrUpdater);
+          } else {
+            setInputText((prev) => (prev ? `${prev} ${textOrUpdater}` : textOrUpdater));
           }
+        }}
+        voiceAudioBlob={voiceAudioBlob}
+        setVoiceAudioBlob={setVoiceAudioBlob}
+      />
+
+      {/* Photos & PDFs */}
+      <AttachmentDropzone
+        attachments={attachments}
+        fileInputRef={noteFileInputRef}
+        onAddFiles={handleAddFiles}
+        onRemoveAttachment={handleRemoveAttachment}
+        onOpenLightbox={(idx) => setActiveImageIndex(idx)}
+      />
+
+      {/* Submit */}
+      <button
+        type="submit"
+        disabled={submitting}
+        className="btn-primary"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '0.5rem',
+          padding: '0.75rem 1.25rem',
+          borderRadius: '10px',
+          fontWeight: 800,
+          fontSize: '0.9rem',
+          cursor: submitting ? 'not-allowed' : 'pointer',
+          opacity: submitting ? 0.7 : 1
+        }}
+      >
+        <Send size={16} />
+        {submitting
+          ? 'Submitting Request...'
+          : `Submit to ${category === 'provisions' || initialTarget === 'owner' ? 'Owner' : 'Tech Dept'}`}
+      </button>
+
+      {activeImageIndex !== null && imageAttachments.length > 0 && (
+        <ImageLightboxModal
+          images={imageAttachments}
           currentIndex={activeImageIndex}
           onClose={() => setActiveImageIndex(null)}
-          onNavigate={(newIdx) => setActiveImageIndex(newIdx)}
+          onNavigate={setActiveImageIndex}
         />
       )}
-
-      {/* Modal Grande para Redacción Amplia de la Descripción */}
-      <DescriptionModal
-        isOpen={isDescriptionModalOpen}
-        onClose={() => setIsDescriptionModalOpen(false)}
-        inputText={inputText}
-        setInputText={setInputText}
-      />
-    </div>
+    </form>
   );
 };

@@ -1,32 +1,31 @@
 import { Ticket, TicketComment, TicketPriority } from '../types/ticket';
-import { getTicketWaitingFor, getWaitingForAfterComment } from './ticketFlow';
+import { getInitialWaitingFor, getTicketWaitingFor, getWaitingForAfterComment, TicketWaitingFor } from './ticketFlow';
 
 export interface SlaTarget {
   hours: number;
   label: string;
 }
 
-// Objetivos SLA estándar según prioridad (en horas)
 export const SLA_TARGETS: Record<TicketPriority, {
-  taken: SlaTarget;       // Tiempo hasta tomar el caso
-  firstSolution: SlaTarget; // Tiempo hasta primera solución propuesta
-  finalSolution: SlaTarget; // Tiempo hasta solución definitiva
+  taken: SlaTarget;
+  firstSolution: SlaTarget;
+  finalSolution: SlaTarget;
 }> = {
   urgent: {
     taken: { hours: 2, label: '2h' },
     firstSolution: { hours: 8, label: '8h' },
-    finalSolution: { hours: 24, label: '24h (1d)' },
+    finalSolution: { hours: 24, label: '24h (1d)' }
   },
   high: {
     taken: { hours: 4, label: '4h' },
     firstSolution: { hours: 24, label: '24h (1d)' },
-    finalSolution: { hours: 72, label: '72h (3d)' },
+    finalSolution: { hours: 72, label: '72h (3d)' }
   },
   normal: {
     taken: { hours: 8, label: '8h' },
     firstSolution: { hours: 48, label: '48h (2d)' },
-    finalSolution: { hours: 120, label: '120h (5d)' },
-  },
+    finalSolution: { hours: 120, label: '120h (5d)' }
+  }
 };
 
 export interface SlaMetricResult {
@@ -52,12 +51,13 @@ export const formatDuration = (ms: number): string => {
   return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
 };
 
-/**
- * Calcula el estado de los 3 SLAs para un ticket dado:
- * 1. Tomar el caso (takenAt vs createdAt)
- * 2. Primera solución (firstResolvedAt vs createdAt)
- * 3. Solución final (finalResolvedAt vs createdAt)
- */
+export interface TicketOwnershipSegment {
+  owner: 'captain' | 'owner' | 'tech';
+  startedAt: string;
+  endedAt: string;
+  durationMs: number;
+}
+
 export interface TicketSlaCalculation {
   taken: SlaMetricResult;
   firstSolution: SlaMetricResult;
@@ -66,6 +66,13 @@ export interface TicketSlaCalculation {
   ownershipSegments: TicketOwnershipSegment[];
   rawTotalElapsedMs: number;
   rawTotalFormatted: string;
+  captainWaitMs: number;
+  captainWaitFormatted: string;
+  ownerWaitMs: number;
+  ownerWaitFormatted: string;
+  techWaitMs: number;
+  techWaitFormatted: string;
+  // Aliases for compatibility
   clientWaitMs: number;
   clientWaitFormatted: string;
   netDevElapsedMs: number;
@@ -73,17 +80,15 @@ export interface TicketSlaCalculation {
   clientWaitPercentage: number;
 }
 
-export interface TicketOwnershipSegment {
-  owner: 'user' | 'dev';
-  startedAt: string;
-  endedAt: string;
-  durationMs: number;
-}
-
 const parseTimestamp = (value?: string): number | undefined => {
   if (!value) return undefined;
   const timestamp = new Date(value).getTime();
   return Number.isFinite(timestamp) ? timestamp : undefined;
+};
+
+const toSegmentOwner = (w: TicketWaitingFor): TicketOwnershipSegment['owner'] => {
+  if (w === 'captain' || w === 'owner' || w === 'tech') return w;
+  return 'owner';
 };
 
 const getOwnershipSegments = (
@@ -95,9 +100,15 @@ const getOwnershipSegments = (
   const events = comments.flatMap((comment, index) => {
     const timestamp = parseTimestamp(comment.createdAt);
     if (timestamp === undefined || timestamp < startTime || timestamp > endTime) return [];
+    const nextWaiting = getWaitingForAfterComment(
+      comment.authorRole,
+      comment.statusChange?.to,
+      ticket.category
+    );
+    if (nextWaiting === 'none') return [];
     return [{
       timestamp,
-      owner: getWaitingForAfterComment(comment.authorRole, comment.statusChange?.to),
+      owner: toSegmentOwner(nextWaiting),
       index
     }];
   });
@@ -106,21 +117,24 @@ const getOwnershipSegments = (
   if (lastActivityTime !== undefined && lastActivityTime >= startTime && lastActivityTime <= endTime) {
     const latestCommentTime = events.reduce((latest, event) => Math.max(latest, event.timestamp), startTime);
     const latestSameTimeEvent = events
-      .filter(event => event.timestamp === lastActivityTime)
+      .filter((event) => event.timestamp === lastActivityTime)
       .sort((a, b) => b.index - a.index)[0];
-    const currentOwner = ticket.waitingFor || getTicketWaitingFor(ticket);
-    if (
-      lastActivityTime > latestCommentTime ||
-      (
-        lastActivityTime === latestCommentTime &&
-        (ticket.lastActivityType === 'status_change' || latestSameTimeEvent?.owner !== currentOwner)
-      )
-    ) {
-      events.push({
-        timestamp: lastActivityTime,
-        owner: currentOwner,
-        index: comments.length
-      });
+    const currentWaiting = getTicketWaitingFor(ticket);
+    if (currentWaiting !== 'none') {
+      const currentOwner = toSegmentOwner(currentWaiting);
+      if (
+        lastActivityTime > latestCommentTime ||
+        (
+          lastActivityTime === latestCommentTime &&
+          (ticket.lastActivityType === 'status_change' || latestSameTimeEvent?.owner !== currentOwner)
+        )
+      ) {
+        events.push({
+          timestamp: lastActivityTime,
+          owner: currentOwner,
+          index: comments.length
+        });
+      }
     }
   }
 
@@ -128,7 +142,7 @@ const getOwnershipSegments = (
 
   const segments: TicketOwnershipSegment[] = [];
   let cursor = startTime;
-  let owner: TicketOwnershipSegment['owner'] = 'dev';
+  let owner: TicketOwnershipSegment['owner'] = getInitialWaitingFor(ticket.category, ticket.initialTarget);
 
   const appendSegment = (nextCursor: number) => {
     if (nextCursor <= cursor) return;
@@ -164,12 +178,11 @@ export const calculateTicketSla = (
   const createdTime = parseTimestamp(ticket.createdAt) ?? now;
   const targets = SLA_TARGETS[ticket.priority] || SLA_TARGETS.normal;
 
-  // 1. Métrica: Tomar el caso
-  // Se considera tomado si tiene takenAt explícito, o si ya pasó de "abierto"
-  const isTaken = Boolean(ticket.takenAt || ticket.status !== 'abierto');
+  // 1. Initial Response / Triage
+  const isTaken = Boolean(ticket.takenAt || ticket.status !== 'submitted');
   const takenTime = parseTimestamp(ticket.takenAt)
     ?? (isTaken ? parseTimestamp(ticket.updatedAt || ticket.createdAt) ?? null : null);
-  
+
   const takenElapsedMs = isTaken && takenTime ? Math.max(0, takenTime - createdTime) : Math.max(0, now - createdTime);
   const takenTargetMs = targets.taken.hours * 60 * 60 * 1000;
   const takenBreached = takenElapsedMs > takenTargetMs;
@@ -182,7 +195,7 @@ export const calculateTicketSla = (
   }
 
   const takenResult: SlaMetricResult = {
-    title: 'Tomar el caso',
+    title: 'Initial Triage',
     targetLabel: `< ${targets.taken.label}`,
     targetHours: targets.taken.hours,
     elapsedMs: takenElapsedMs,
@@ -190,23 +203,22 @@ export const calculateTicketSla = (
     isCompleted: isTaken,
     completedAt: ticket.takenAt,
     isBreached: takenBreached,
-    status: takenStatus,
+    status: takenStatus
   };
 
-  // 2. Métrica: Primera Solución
-  // Se considera primera solución si pasó a pendiente_despliegue, validar_usuario, resuelto o cerrado
+  // 2. Quote / Action Plan
   const hasFirstSolution = Boolean(
-    ticket.firstResolvedAt || 
-    ticket.status === 'pendiente_despliegue' ||
-    ticket.status === 'validar_usuario' || 
-    ticket.status === 'resuelto' || 
-    ticket.status === 'cerrado'
+    ticket.firstResolvedAt ||
+    ticket.status === 'quote_approval' ||
+    ticket.status === 'in_execution' ||
+    ticket.status === 'captain_validation' ||
+    ticket.status === 'closed'
   );
   const firstSolutionTime = parseTimestamp(ticket.firstResolvedAt)
     ?? (hasFirstSolution ? parseTimestamp(ticket.updatedAt || ticket.createdAt) ?? null : null);
-  
-  const firstSolutionElapsedMs = hasFirstSolution && firstSolutionTime 
-    ? Math.max(0, firstSolutionTime - createdTime) 
+
+  const firstSolutionElapsedMs = hasFirstSolution && firstSolutionTime
+    ? Math.max(0, firstSolutionTime - createdTime)
     : Math.max(0, now - createdTime);
   const firstSolutionTargetMs = targets.firstSolution.hours * 60 * 60 * 1000;
   const firstSolutionBreached = firstSolutionElapsedMs > firstSolutionTargetMs;
@@ -219,7 +231,7 @@ export const calculateTicketSla = (
   }
 
   const firstSolutionResult: SlaMetricResult = {
-    title: 'Primera solución',
+    title: 'Quote / Execution',
     targetLabel: `< ${targets.firstSolution.label}`,
     targetHours: targets.firstSolution.hours,
     elapsedMs: firstSolutionElapsedMs,
@@ -227,29 +239,35 @@ export const calculateTicketSla = (
     isCompleted: hasFirstSolution,
     completedAt: ticket.firstResolvedAt,
     isBreached: firstSolutionBreached,
-    status: firstSolutionStatus,
+    status: firstSolutionStatus
   };
 
-  // 3. Métrica: Solución Final
-  const hasFinalSolution = ticket.status === 'resuelto' || ticket.status === 'cerrado';
+  // 3. Final Resolution / Sign-off
+  const hasFinalSolution = ticket.status === 'closed' || ticket.status === 'rejected';
   const finalSolutionTime = parseTimestamp(ticket.finalResolvedAt)
     ?? (hasFinalSolution ? parseTimestamp(ticket.updatedAt || ticket.createdAt) ?? null : null);
 
-  const rawFinalElapsedMs = hasFinalSolution && finalSolutionTime 
-    ? Math.max(0, finalSolutionTime - createdTime) 
+  const rawFinalElapsedMs = hasFinalSolution && finalSolutionTime
+    ? Math.max(0, finalSolutionTime - createdTime)
     : Math.max(0, now - createdTime);
 
   const endTime = createdTime + rawFinalElapsedMs;
   const ownershipSegments = getOwnershipSegments(ticket, comments, createdTime, endTime);
-  const clientWaitMs = ownershipSegments.reduce(
-    (total, segment) => total + (segment.owner === 'user' ? segment.durationMs : 0),
+
+  const captainWaitMs = ownershipSegments.reduce(
+    (total, segment) => total + (segment.owner === 'captain' ? segment.durationMs : 0),
     0
   );
-  const netFinalElapsedMs = ownershipSegments.reduce(
-    (total, segment) => total + (segment.owner === 'dev' ? segment.durationMs : 0),
+  const ownerWaitMs = ownershipSegments.reduce(
+    (total, segment) => total + (segment.owner === 'owner' ? segment.durationMs : 0),
+    0
+  );
+  const techWaitMs = ownershipSegments.reduce(
+    (total, segment) => total + (segment.owner === 'tech' ? segment.durationMs : 0),
     0
   );
 
+  const netFinalElapsedMs = techWaitMs + ownerWaitMs;
   const finalSolutionTargetMs = targets.finalSolution.hours * 60 * 60 * 1000;
   const finalSolutionBreached = netFinalElapsedMs > finalSolutionTargetMs;
 
@@ -261,7 +279,7 @@ export const calculateTicketSla = (
   }
 
   const finalSolutionResult: SlaMetricResult = {
-    title: 'Solución final (Dev)',
+    title: 'Final Closure (Owner + Tech)',
     targetLabel: `< ${targets.finalSolution.label}`,
     targetHours: targets.finalSolution.hours,
     elapsedMs: netFinalElapsedMs,
@@ -269,14 +287,12 @@ export const calculateTicketSla = (
     isCompleted: hasFinalSolution,
     completedAt: ticket.finalResolvedAt,
     isBreached: finalSolutionBreached,
-    status: finalSolutionStatus,
+    status: finalSolutionStatus
   };
 
   const hasBreachedSla = takenResult.isBreached || firstSolutionResult.isBreached || finalSolutionResult.isBreached;
-
-  // Porcentaje del tiempo total consumido por el cliente
   const clientWaitPercentage = rawFinalElapsedMs > 0
-    ? Math.min(100, Math.round((clientWaitMs / rawFinalElapsedMs) * 100))
+    ? Math.min(100, Math.round((captainWaitMs / rawFinalElapsedMs) * 100))
     : 0;
 
   return {
@@ -285,11 +301,16 @@ export const calculateTicketSla = (
     finalSolution: finalSolutionResult,
     hasBreachedSla,
     ownershipSegments,
-    // Desglose de tiempos para visualización
     rawTotalElapsedMs: rawFinalElapsedMs,
     rawTotalFormatted: formatDuration(rawFinalElapsedMs),
-    clientWaitMs,
-    clientWaitFormatted: formatDuration(clientWaitMs),
+    captainWaitMs,
+    captainWaitFormatted: formatDuration(captainWaitMs),
+    ownerWaitMs,
+    ownerWaitFormatted: formatDuration(ownerWaitMs),
+    techWaitMs,
+    techWaitFormatted: formatDuration(techWaitMs),
+    clientWaitMs: captainWaitMs,
+    clientWaitFormatted: formatDuration(captainWaitMs),
     netDevElapsedMs: netFinalElapsedMs,
     netDevFormatted: formatDuration(netFinalElapsedMs),
     clientWaitPercentage

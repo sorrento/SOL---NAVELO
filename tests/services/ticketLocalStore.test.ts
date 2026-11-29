@@ -48,8 +48,10 @@ describe('ticketLocalStore', () => {
     vi.unstubAllGlobals();
   });
 
-  it('retorna arreglo vacío si no hay tickets o si el JSON está corrupto', () => {
-    expect(getLocalTickets()).toEqual([]);
+  it('seeds demo fleet tickets when empty and returns empty on corrupt JSON', () => {
+    const seeded = getLocalTickets();
+    expect(seeded.length).toBeGreaterThan(0);
+    expect(seeded[0].id).toMatch(/^NAV-/);
 
     localStorage.setItem(LOCAL_STORAGE_KEY, '{json-invalido');
     expect(getLocalTickets()).toEqual([]);
@@ -77,11 +79,12 @@ describe('ticketLocalStore', () => {
 });
 
 describe('computeAccumulatedClientWaitMs', () => {
-  it('suma tiempo transcurrido desde clientEnteredAt cuando espera al usuario', () => {
+  it('adds elapsed time from clientEnteredAt when waiting on captain', () => {
     const total = computeAccumulatedClientWaitMs(
       {
-        status: 'validar_usuario',
-        waitingFor: 'user',
+        status: 'captain_validation',
+        category: 'maintenance',
+        waitingFor: 'captain',
         clientWaitTimeMs: 1_000,
         clientEnteredAt: '2026-01-10T10:00:00.000Z',
         createdAt: '2026-01-10T08:00:00.000Z'
@@ -92,11 +95,12 @@ describe('computeAccumulatedClientWaitMs', () => {
     expect(total).toBe(1_000 + 5 * 60 * 1000);
   });
 
-  it('no suma tiempo adicional cuando espera al dev', () => {
+  it('does not add wait time when waiting on tech', () => {
     const total = computeAccumulatedClientWaitMs(
       {
-        status: 'en_revision',
-        waitingFor: 'dev',
+        status: 'tech_review',
+        category: 'maintenance',
+        waitingFor: 'tech',
         clientWaitTimeMs: 4_500,
         clientEnteredAt: '2026-01-10T10:00:00.000Z',
         createdAt: '2026-01-10T08:00:00.000Z'

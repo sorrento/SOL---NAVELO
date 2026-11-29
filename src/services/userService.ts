@@ -41,7 +41,7 @@ async function syncExistingUserDoc(
     if (approvedDoc || isDevAdmin) {
       const preData = approvedDoc?.data() as UserProfile | undefined;
       updates.status = 'approved';
-      updates.role = isDevAdmin ? 'dev' : (preData?.role || 'user');
+      updates.role = isDevAdmin ? 'tech' : (preData?.role || 'captain');
       updates.companyName = isDevAdmin ? 'Ticketator Dev' : (preData?.companyName || data.companyName || 'One Shipping');
       updates.department = preData?.department || data.department || '';
       updates.approvedAt = new Date().toISOString();
@@ -65,8 +65,8 @@ async function syncExistingUserDoc(
   if (authUser.photoURL && (!data.avatar || data.avatar === '👤')) {
     updates.avatar = authUser.photoURL;
   }
-  if (isDevAdmin && (data.role !== 'dev' || data.status !== 'approved')) {
-    updates.role = 'dev';
+  if (isDevAdmin && (data.role !== 'tech' || data.status !== 'approved')) {
+    updates.role = 'tech';
     updates.status = 'approved';
   }
 
@@ -104,7 +104,7 @@ async function registerUserFromWhitelistOrReject(
       email,
       name: authUser.displayName || preRegisteredData?.name || email.split('@')[0] || 'Usuario',
       avatar: authUser.photoURL || preRegisteredData?.avatar || '👤',
-      role: isDevAdmin ? 'dev' : (preRegisteredData?.role || 'user'),
+      role: isDevAdmin ? 'tech' : (preRegisteredData?.role || 'captain'),
       status: 'approved',
       companyName: isDevAdmin ? 'Ticketator Dev' : (preRegisteredData?.companyName || 'One Shipping'),
       department: preRegisteredData?.department || '',
@@ -134,7 +134,7 @@ async function registerUserFromWhitelistOrReject(
     email,
     name: authUser.displayName || email.split('@')[0] || 'Usuario no autorizado',
     avatar: authUser.photoURL || '👤',
-    role: 'user',
+    role: 'captain',
     status: 'rejected',
     companyName: '',
     department: '',
@@ -173,7 +173,7 @@ export const userService = {
    */
   async preRegisterUser(params: {
     email: string;
-    role: 'user' | 'dev';
+    role: 'captain' | 'owner' | 'tech';
     companyName: string;
     department?: string;
   }): Promise<void> {
@@ -265,7 +265,7 @@ export const userService = {
   async approveUser(
     uid: string,
     params: {
-      role?: 'user' | 'dev';
+      role?: 'captain' | 'owner' | 'tech';
       companyName?: string;
       department?: string;
       approvedBy?: string;
@@ -274,7 +274,7 @@ export const userService = {
     const userRef = doc(db, USERS_COLLECTION, uid);
     await updateDoc(userRef, {
       status: 'approved',
-      role: params.role || 'user',
+      role: params.role || 'captain',
       companyName: params.companyName || '',
       department: params.department || '',
       approvedAt: new Date().toISOString(),

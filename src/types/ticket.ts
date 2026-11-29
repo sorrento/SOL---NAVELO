@@ -1,15 +1,33 @@
-export type TicketCategory = 'bug' | 'feature' | 'support';
+import { Role } from './user';
+
+export type TicketCategory = 'maintenance' | 'spare_parts' | 'provisions';
 export type TicketPriority = 'normal' | 'high' | 'urgent';
 
-export type TicketStatus = 
-  | 'abierto'
-  | 'en_revision'
-  | 'requiere_info'
-  | 'pendiente_despliegue'
-  | 'validar_usuario'
-  | 'resuelto'
-  | 'cerrado'
-  | 'backlog';
+export type TicketStatus =
+  | 'submitted'
+  | 'needs_info'
+  | 'tech_review'
+  | 'quote_approval'
+  | 'in_execution'
+  | 'captain_validation'
+  | 'closed'
+  | 'rejected';
+
+export type WaitingForRole = 'captain' | 'owner' | 'tech' | 'none';
+
+export interface QuoteOption {
+  id: string;
+  supplier: string;
+  amount: number;
+  currency: 'USD' | 'EUR' | 'GBP' | string;
+  leadTime?: string;
+  notes?: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  submittedBy: string;
+  submittedAt: string;
+  status: 'pending' | 'approved' | 'rejected';
+}
 
 export interface TicketAttachment {
   id: string;
@@ -41,7 +59,8 @@ export interface ClarificationRequest {
   devId: string;
   devName: string;
   devEmail?: string;
-  understandingMarkdown: string; // Explicación amplia de lo que se entendió
+  targetRole?: 'captain' | 'owner';
+  understandingMarkdown: string;
   questions: ClarificationQuestion[];
   status: 'pending' | 'answered';
   createdAt: string;
@@ -56,7 +75,7 @@ export interface TicketComment {
   authorId: string;
   authorName: string;
   authorEmail?: string;
-  authorRole: 'user' | 'dev';
+  authorRole: Role;
   content: string; // Markdown
   attachments?: TicketAttachment[];
   statusChange?: {
@@ -89,57 +108,66 @@ export interface Ticket {
   priority: TicketPriority;
   status: TicketStatus;
   isUserUrgent?: boolean;
-  
-  // Company / Product / App
+
+  // Vessel / Tugboat (companyName kept as alias for compatibility)
+  vesselName?: string;
   companyName?: string;
   subSection?: string;
-  
+
+  // Routing preference at creation
+  initialTarget?: 'owner' | 'tech';
+
   // Author
   authorId: string;
   authorName: string;
   authorEmail: string;
-  
-  // Assigned
+
+  // Assigned Tech Superintendent
   assignedDevId?: string;
   assignedDevName?: string;
-  
-  // Main multimedia
+
+  // Main multimedia (60s vessel video, photos)
   videoUrl?: string;
   videoStoragePath?: string;
   clipDuration?: number;
   clipSize?: number;
   imageUrl?: string;
   imageStoragePath?: string;
-  
+
   // Attachments
   attachments?: TicketAttachment[];
 
   // Checklist / Sub-tasks
   checklist?: TicketChecklistItem[];
-  
+
   // Audio dictation
   audioUrl?: string;
   audioStoragePath?: string;
   audioDuration?: number;
-  
+
   // AI & Transcription
   transcription?: string;
   rawInputText?: string;
-  creationMethod?: 'screen_recording' | 'note_image_voice';
+  creationMethod?: 'video_upload' | 'note_image_voice' | 'screen_recording';
   aiProcessed?: boolean;
   aiModel?: string;
-  
-  // Activity tracking & Actors
-  waitingFor?: 'user' | 'dev';
-  lastActorRole?: 'user' | 'dev';
+
+  // Multi-currency Quotes & Owner Approval
+  quotes?: QuoteOption[];
+  approvedQuoteId?: string;
+  rejectionReason?: string;
+
+  // 3-Way "Who Has the Ball" & Activity tracking
+  waitingFor?: WaitingForRole;
+  lastActorRole?: Role;
   lastActorName?: string;
   lastActorEmail?: string;
   lastActivityAt?: string;
-  lastActivityType?: 'created' | 'comment' | 'status_change';
+  lastActivityType?: 'created' | 'comment' | 'status_change' | 'quote';
   lastUpdatedByEmail?: string;
   statusChangeCommentId?: string;
 
-  // Clarifications & Requirements (RFC)
+  // Clarifications & Requirements
   activeClarification?: ClarificationRequest;
 
   // Metadata
@@ -147,15 +175,15 @@ export interface Ticket {
   createdAt: string;
   updatedAt: string;
 
-  // SLA Tracking Milestones & Client Wait Tracking
-  takenAt?: string;           // Primer momento en que pasa a en_revision o dev interactúa
-  firstResolvedAt?: string;   // Primer momento en que pasa a validar_usuario o resuelto
-  finalResolvedAt?: string;   // Momento en que queda en resuelto o cerrado definitivo
-  clientWaitTimeMs?: number;  // Tiempo acumulado en manos del cliente (ms)
-  clientEnteredAt?: string;   // Momento en que entró al estado de espera del cliente
-  lastClientReminderSentAt?: string; // Timestamp de último recordatorio enviado al cliente
+  // SLA & Ownership Milestones
+  takenAt?: string;
+  firstResolvedAt?: string;
+  finalResolvedAt?: string;
+  clientWaitTimeMs?: number;
+  clientEnteredAt?: string;
+  lastClientReminderSentAt?: string;
 
-  // In Review Time Tracking (Dev hours)
+  // Tech Review Time Tracking
   inReviewSegments?: InReviewSegment[];
   inReviewPaused?: boolean;
   inReviewPausedAt?: string;
@@ -166,16 +194,37 @@ export interface Ticket {
   archivedAt?: string;
   archivedBy?: string;
   archivedByEmail?: string;
-
-  // Batch Deployment
-  batchDeployId?: string;
-  deployVersion?: string;
-  suppressIndividualEmail?: boolean;
-  suppressEmail?: boolean;
-
-  // Antigravity AI
-  antigravityConversationId?: string;
 }
+
+export const CATEGORY_CONFIG: Record<TicketCategory, {
+  label: string;
+  shortLabel: string;
+  color: string;
+  bg: string;
+  border: string;
+}> = {
+  maintenance: {
+    label: 'Maintenance / Repair',
+    shortLabel: 'Maintenance',
+    color: '#0369a1',
+    bg: '#e0f2fe',
+    border: '#bae6fd'
+  },
+  spare_parts: {
+    label: 'Spare Parts',
+    shortLabel: 'Spare Parts',
+    color: '#7c3aed',
+    bg: '#f5f3ff',
+    border: '#ddd6fe'
+  },
+  provisions: {
+    label: 'Provisions',
+    shortLabel: 'Provisions',
+    color: '#059669',
+    bg: '#ecfdf5',
+    border: '#a7f3d0'
+  }
+};
 
 export const STATUS_CONFIG: Record<TicketStatus, {
   label: string;
@@ -184,60 +233,60 @@ export const STATUS_CONFIG: Record<TicketStatus, {
   border: string;
   iconName: 'inbox' | 'search' | 'helpCircle' | 'packageCheck' | 'userCheck' | 'checkCircle' | 'archive' | 'layers';
 }> = {
-  abierto: {
-    label: 'Open',
+  submitted: {
+    label: 'New Request',
     color: '#0284c7',
     bg: '#f0f9ff',
     border: '#bae6fd',
     iconName: 'inbox'
   },
-  en_revision: {
-    label: 'In Review',
-    color: '#d97706',
-    bg: '#fffbeb',
-    border: '#fde68a',
-    iconName: 'search'
-  },
-  requiere_info: {
+  needs_info: {
     label: 'Needs Info',
     color: '#dc2626',
     bg: '#fef2f2',
     border: '#fecaca',
     iconName: 'helpCircle'
   },
-  pendiente_despliegue: {
-    label: 'Ready to Deploy',
+  tech_review: {
+    label: 'In Technical Review',
+    color: '#d97706',
+    bg: '#fffbeb',
+    border: '#fde68a',
+    iconName: 'search'
+  },
+  quote_approval: {
+    label: 'Pending Owner Approval',
     color: '#7c3aed',
     bg: '#f5f3ff',
     border: '#ddd6fe',
+    iconName: 'layers'
+  },
+  in_execution: {
+    label: 'Approved / In Progress',
+    color: '#2563eb',
+    bg: '#eff6ff',
+    border: '#bfdbfe',
     iconName: 'packageCheck'
   },
-  validar_usuario: {
-    label: 'User Validation',
+  captain_validation: {
+    label: 'Pending Captain Sign-off',
     color: '#16a34a',
     bg: '#f0fdf4',
     border: '#bbf7d0',
     iconName: 'userCheck'
   },
-  backlog: {
-    label: 'Backlog',
-    color: '#64748b',
-    bg: '#f8fafc',
-    border: '#cbd5e1',
-    iconName: 'layers'
-  },
-  resuelto: {
-    label: 'Resolved',
-    color: '#059669',
-    bg: '#ecfdf5',
-    border: '#a7f3d0',
-    iconName: 'checkCircle'
-  },
-  cerrado: {
+  closed: {
     label: 'Closed',
     color: '#475569',
     bg: '#f8fafc',
     border: '#e2e8f0',
+    iconName: 'checkCircle'
+  },
+  rejected: {
+    label: 'Rejected',
+    color: '#991b1b',
+    bg: '#fef2f2',
+    border: '#fecaca',
     iconName: 'archive'
   }
 };

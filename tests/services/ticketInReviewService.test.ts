@@ -48,7 +48,7 @@ describe('computeNextInReviewFields', () => {
   it('abre un nuevo segmento live al entrar en en_revision', () => {
     const res = computeNextInReviewFields(
       { status: 'abierto', inReviewSegments: [], inReviewPaused: false },
-      'en_revision',
+      'tech_review',
       '2026-01-10T10:00:00.000Z'
     );
 
@@ -63,7 +63,7 @@ describe('computeNextInReviewFields', () => {
   it('cierra el segmento abierto y actualiza inReviewTotalMs al salir de en_revision', () => {
     const res = computeNextInReviewFields(
       {
-        status: 'en_revision',
+        status: 'tech_review',
         inReviewSegments: [{ startedAt: '2026-01-10T10:00:00.000Z', source: 'live' }],
         inReviewPaused: false
       },
@@ -113,7 +113,7 @@ describe('ticketInReviewService (modo local)', () => {
         description: 'Desc',
         category: 'bug',
         priority: 'normal',
-        status: 'en_revision',
+        status: 'tech_review',
         authorId: 'u-1',
         authorName: 'User',
         authorEmail: 'u@acme.com',
@@ -166,7 +166,7 @@ describe('ticketInReviewService (modo local)', () => {
         authorName: 'Dev',
         authorRole: 'dev',
         content: 'En revisión',
-        statusChange: { from: 'abierto', to: 'en_revision' },
+        statusChange: { from: 'abierto', to: 'tech_review' },
         createdAt: '2026-01-10T09:00:00.000Z'
       },
       {
@@ -176,7 +176,7 @@ describe('ticketInReviewService (modo local)', () => {
         authorName: 'Dev',
         authorRole: 'dev',
         content: 'Resuelto',
-        statusChange: { from: 'en_revision', to: 'resuelto' },
+        statusChange: { from: 'tech_review', to: 'resuelto' },
         createdAt: '2026-01-10T10:00:00.000Z'
       }
     ] as TicketComment[]);

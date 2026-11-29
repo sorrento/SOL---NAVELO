@@ -208,16 +208,10 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
       const isStatusChanging = selectedStatus !== 'keep' && selectedStatus !== ticket.status;
       let targetStatus = isStatusChanging ? (selectedStatus as TicketStatus) : undefined;
 
-      const isKnownUser =
-        (currentUser.email || '').toLowerCase().trim() === 'bladerunner@npr.cl' ||
-        (currentUser.email || '').toLowerCase().trim() === 'boss@npr.cl' ||
-        currentUser.name?.toLowerCase().includes('ivan') ||
-        currentUser.name?.toLowerCase().includes('iván') ||
-        currentUser.name?.toLowerCase().includes('julio');
-      const authorRole = isKnownUser ? 'user' : currentUser.role;
+      const authorRole = currentUser.role;
 
-      if (authorRole === 'user' && !targetStatus && (ticket.status === 'requiere_info' || ticket.status === 'validar_usuario')) {
-        targetStatus = 'abierto';
+      if (authorRole === 'captain' && !targetStatus && ticket.status === 'needs_info') {
+        targetStatus = ticket.category === 'provisions' ? 'submitted' : 'tech_review';
       }
 
       const newComment: TicketComment = {

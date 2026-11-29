@@ -19,9 +19,9 @@ export interface AuthSessionUser {
 }
 
 const STORAGE_KEYS = {
-  impersonatedUser: 'ticketator_impersonated_user',
-  mockMode: 'ticketator_mock_mode',
-  mockUserId: 'ticketator_mock_user_id'
+  impersonatedUser: 'navelo_impersonated_user',
+  mockMode: 'navelo_demo_mode',
+  mockUserId: 'navelo_demo_user_id'
 } as const;
 
 function toAuthSessionUser(user: FirebaseUser): AuthSessionUser {
@@ -106,7 +106,9 @@ export const authService = {
   },
 
   getMockMode(): boolean {
-    return localStorage.getItem(STORAGE_KEYS.mockMode) === 'true';
+    const stored = localStorage.getItem(STORAGE_KEYS.mockMode);
+    if (stored === null) return true; // Default to Demo Mode for Navelo online presentation
+    return stored === 'true';
   },
 
   setMockMode(enable: boolean): void {
@@ -116,7 +118,7 @@ export const authService = {
   getSelectedMockUser(): UserProfile {
     const savedId = localStorage.getItem(STORAGE_KEYS.mockUserId);
     const found = MOCK_USERS.find((u) => u.id === savedId);
-    return found || MOCK_USERS[2]; // Default mock: Dev Admin (brain@npr.cl)
+    return found || MOCK_USERS[0]; // Default demo user: Fleet Owner
   },
 
   saveSelectedMockUserId(userId: string): void {

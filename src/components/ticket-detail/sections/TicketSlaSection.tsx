@@ -180,17 +180,17 @@ export const TicketSlaSection: React.FC<TicketSlaSectionProps> = ({
             }}
           >
             {sla.ownershipSegments.map((segment, index) => {
-              const isUser = segment.owner === 'user';
-              const ownerLabel = isUser ? 'Usuario' : 'Dev';
-              const startedAt = new Date(segment.startedAt).toLocaleString('es-ES');
-              const endedAt = new Date(segment.endedAt).toLocaleString('es-ES');
+              const ownerLabel = segment.owner === 'captain' ? 'Captain' : segment.owner === 'owner' ? 'Owner' : 'Tech Dept';
+              const ownerColor = segment.owner === 'captain' ? '#0284c7' : segment.owner === 'owner' ? '#f59e0b' : '#7c3aed';
+              const startedAt = new Date(segment.startedAt).toLocaleString('en-US');
+              const endedAt = new Date(segment.endedAt).toLocaleString('en-US');
               const duration = formatDuration(segment.durationMs);
               return (
                 <div
                   key={`${segment.startedAt}-${index}`}
                   style={{
                     width: `${(segment.durationMs / sla.rawTotalElapsedMs) * 100}%`,
-                    backgroundColor: isUser ? '#f59e0b' : '#0284c7',
+                    backgroundColor: ownerColor,
                     borderRight: index < sla.ownershipSegments.length - 1 ? '1px solid #fff' : undefined,
                     transition: 'width 0.3s'
                   }}

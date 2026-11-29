@@ -1,15 +1,16 @@
-export type Role = 'user' | 'dev';
+export type Role = 'captain' | 'owner' | 'tech';
 export type UserStatus = 'pending' | 'approved' | 'rejected';
 
 export interface UserProfile {
-  id: string; // Firebase UID o ID mock
+  id: string; // Firebase UID or Demo/Mock ID
   name: string;
   email: string;
   role: Role;
   status: UserStatus;
   avatar: string;
+  vesselName?: string;
   department?: string;
-  companyName?: string;
+  companyName?: string; // Alias for vesselName / fleet unit
   phone?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -17,73 +18,80 @@ export interface UserProfile {
   approvedBy?: string;
 }
 
-export const DEV_ADMIN_EMAIL = 'brain@npr.cl';
+export const INITIAL_VESSELS: string[] = [
+  'Ledra Ena',
+  'Ledra II',
+  'Ledra III',
+  'Pavlos T',
+  'Ledra Express',
+  'Ledra Pride',
+  'Ledra Explorer',
+  'Ledra Pioneer',
+  'Othello'
+];
+
+export const DEV_ADMIN_EMAIL = 'tech@navelo.fleet';
 export const ADMIN_EMAILS = [
-  'brain@npr.cl',
-  'boss@npr.cl',
-  'bladerunner@npr.cl'
+  'owner@navelo.fleet',
+  'tech@navelo.fleet',
+  'brain@npr.cl'
 ];
 
 export const isDevAdminEmail = (email?: string | null): boolean => {
   if (!email) return false;
-  return email.toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim();
+  const normalized = email.toLowerCase().trim();
+  return normalized === DEV_ADMIN_EMAIL.toLowerCase().trim() || normalized === 'brain@npr.cl';
 };
 
 export const isSystemAdminEmail = (email?: string | null): boolean => {
   if (!email) return false;
   const normalized = email.toLowerCase().trim();
-  return ADMIN_EMAILS.some(admin => admin.toLowerCase().trim() === normalized);
+  return ADMIN_EMAILS.some((admin) => admin.toLowerCase().trim() === normalized);
 };
+
+export const getRoleLabel = (role?: Role): string => {
+  switch (role) {
+    case 'captain':
+      return 'Captain';
+    case 'owner':
+      return 'Owner';
+    case 'tech':
+      return 'Tech Dept';
+    default:
+      return 'Captain';
+  }
+};
+
+const vesselSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
 
 export const MOCK_USERS: UserProfile[] = [
   {
-    id: 'user_1',
-    name: 'Ana García',
-    email: 'ana.garcia@empresa.com',
-    role: 'user',
-    status: 'approved',
-    avatar: '👩‍💼',
-    companyName: 'Facturación',
-    department: 'Finanzas & Facturación'
-  },
-  {
-    id: 'user_2',
-    name: 'Carlos Ruiz',
-    email: 'carlos.ruiz@empresa.com',
-    role: 'user',
-    status: 'approved',
-    avatar: '👨‍💻',
-    companyName: 'ArtBPO',
-    department: 'Ventas & Operaciones'
-  },
-  {
-    id: 'dev_1',
-    name: 'Milenko (brain@npr.cl)',
-    email: 'brain@npr.cl',
-    role: 'dev',
-    status: 'approved',
-    avatar: '🧠',
-    companyName: 'NPR Core',
-    department: 'Software & AI'
-  },
-  {
-    id: 'user_boss',
-    name: 'Julio (boss@npr.cl)',
-    email: 'boss@npr.cl',
-    role: 'user',
+    id: 'owner_1',
+    name: 'Fleet Owner',
+    email: 'owner@navelo.fleet',
+    role: 'owner',
     status: 'approved',
     avatar: '👑',
-    companyName: 'NPR Core',
-    department: 'Management'
+    department: 'Fleet Management'
   },
   {
-    id: 'user_bladerunner',
-    name: 'Iván (bladerunner@npr.cl)',
-    email: 'bladerunner@npr.cl',
-    role: 'user',
+    id: 'tech_1',
+    name: 'Technical Superintendent',
+    email: 'tech@navelo.fleet',
+    role: 'tech',
     status: 'approved',
-    avatar: '⚡',
-    companyName: 'NPR Core',
-    department: 'Operations'
-  }
+    avatar: '🔧',
+    department: 'Technical Department'
+  },
+  ...INITIAL_VESSELS.map((vessel, idx) => ({
+    id: `captain_${idx + 1}`,
+    name: `Capt. ${vessel}`,
+    email: `capt.${vesselSlug(vessel)}@navelo.fleet`,
+    role: 'captain' as Role,
+    status: 'approved' as UserStatus,
+    avatar: '⚓',
+    vesselName: vessel,
+    companyName: vessel,
+    department: 'Bridge & Deck'
+  }))
 ];

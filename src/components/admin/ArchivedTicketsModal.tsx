@@ -257,7 +257,7 @@ export const ArchivedTicketsModal: React.FC<ArchivedTicketsModalProps> = ({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               {filteredTickets.map((t) => {
-                const conf = STATUS_CONFIG[t.status] || STATUS_CONFIG.abierto;
+                const conf = STATUS_CONFIG[t.status] || STATUS_CONFIG.submitted;
                 const isBusy = actionInProgress === t.id;
 
                 return (

@@ -15,8 +15,8 @@ export function computeNextInReviewFields(
   inReviewTotalMs: number;
 } {
   const existing: InReviewSegment[] = (currentTicket.inReviewSegments || []).map((s) => ({ ...s }));
-  const wasInReview = currentTicket.status === 'en_revision';
-  const willBeInReview = newStatus === 'en_revision';
+  const wasInReview = currentTicket.status === 'tech_review';
+  const willBeInReview = newStatus === 'tech_review';
 
   if (!wasInReview && willBeInReview) {
     const closed = existing.map((s) => (s.endedAt ? s : { ...s, endedAt: nowIso }));
@@ -57,7 +57,7 @@ export const ticketInReviewService = {
         const snap = await getDoc(docRef);
         if (!snap.exists()) return;
         const current = snap.data() as Ticket;
-        if (current.status !== 'en_revision') return;
+        if (current.status !== 'tech_review') return;
 
         const existing: InReviewSegment[] = (current.inReviewSegments || []).map((s) => ({ ...s }));
 
@@ -100,7 +100,7 @@ export const ticketInReviewService = {
 
     const tickets = getLocalTickets();
     const idx = tickets.findIndex((t) => t.id === ticketId);
-    if (idx !== -1 && tickets[idx].status === 'en_revision') {
+    if (idx !== -1 && tickets[idx].status === 'tech_review') {
       const existing: InReviewSegment[] = (tickets[idx].inReviewSegments || []).map((s) => ({ ...s }));
       if (pause) {
         const updatedSegments = existing.map((s) => (s.endedAt ? s : { ...s, endedAt: nowIso }));

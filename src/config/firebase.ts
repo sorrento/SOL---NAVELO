@@ -1,25 +1,28 @@
-// Configuración de Firebase Client SDK para proyecto 'artbpo' y recursos 'ticketator'
+// Firebase Client SDK configuration for Navelo (project: artbpo)
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getAuth, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
 
+const storageBucket = import.meta.env?.VITE_FIREBASE_STORAGE_BUCKET || 'navelo1';
+const databaseId = import.meta.env?.VITE_FIREBASE_DATABASE_ID || 'navelo';
+
 const firebaseConfig = {
-  apiKey: import.meta.env?.VITE_FIREBASE_API_KEY || "AIzaSyDemoTicketatorKey1234567890",
-  authDomain: import.meta.env?.VITE_FIREBASE_AUTH_DOMAIN || "artbpo.firebaseapp.com",
-  projectId: import.meta.env?.VITE_FIREBASE_PROJECT_ID || "artbpo",
-  storageBucket: import.meta.env?.VITE_FIREBASE_STORAGE_BUCKET || "ticketator",
-  messagingSenderId: import.meta.env?.VITE_FIREBASE_MESSAGING_SENDER_ID || "1234567890",
-  appId: import.meta.env?.VITE_FIREBASE_APP_ID || "1:1234567890:web:ticketatorapp"
+  apiKey: import.meta.env?.VITE_FIREBASE_API_KEY || '',
+  authDomain: import.meta.env?.VITE_FIREBASE_AUTH_DOMAIN || 'artbpo.firebaseapp.com',
+  projectId: import.meta.env?.VITE_FIREBASE_PROJECT_ID || 'artbpo',
+  storageBucket,
+  messagingSenderId: import.meta.env?.VITE_FIREBASE_MESSAGING_SENDER_ID || '531866499459',
+  appId: import.meta.env?.VITE_FIREBASE_APP_ID || ''
 };
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
-// Conexión explícita a la base de datos 'ticketator' en Firestore
-export const db = getFirestore(app, 'ticketator');
+// Explicit connection to Firestore database 'navelo'
+export const db = getFirestore(app, databaseId);
 
-// Conexión explícita al bucket 'ticketator' (o gs://ticketator)
-export const storage = getStorage(app, 'gs://ticketator');
+// Explicit connection to Storage bucket 'navelo1'
+export const storage = getStorage(app, storageBucket.startsWith('gs://') ? storageBucket : `gs://${storageBucket}`);
 
 // Autenticación de Firebase y Proveedores OAuth
 export const auth = getAuth(app);

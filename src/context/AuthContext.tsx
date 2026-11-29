@@ -8,17 +8,21 @@ interface AuthContextType {
   loading: boolean;
   profileSyncError: string | null;
   retryProfileSync: () => Promise<void>;
+  isCaptain: boolean;
+  isOwner: boolean;
+  isTech: boolean;
+  isFleetManager: boolean;
   isDev: boolean;
   isApproved: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithMicrosoft: () => Promise<void>;
   signOut: () => Promise<void>;
-  // Soporte para impersonación de usuarios (Dev/Admin)
+  // User impersonation (Owner/Tech)
   isImpersonating: boolean;
   realUser: UserProfile | null;
   startImpersonation: (user: UserProfile) => void;
   stopImpersonation: () => void;
-  // Opciones de desarrollo/mock
+  // Demo Role & Vessel Switcher
   isMockMode: boolean;
   setMockUser: (user: UserProfile) => void;
   toggleMockMode: (enable: boolean) => void;
@@ -168,16 +172,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     authService.saveSelectedMockUserId(user.id);
   };
 
-  // Base user autenticado (real o mock)
+  // Base authenticated user (real or demo)
   const baseUser = isMockMode ? selectedMockUser : currentUser;
 
-  // Solo un dev/admin puede mantener o usar impersonación
-  const baseIsDev = baseUser?.role === 'dev' || (baseUser?.email?.toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim());
-  const isImpersonating = Boolean(baseIsDev && impersonatedUser);
+  const baseIsFleetManager =
+    baseUser?.role === 'owner' ||
+    baseUser?.role === 'tech' ||
+    baseUser?.email?.toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim();
+  const isImpersonating = Boolean(baseIsFleetManager && impersonatedUser);
 
-  // El usuario activo es el impersonado si corresponde, sino el base
   const activeUser = isImpersonating && impersonatedUser ? impersonatedUser : baseUser;
-  const isDev = activeUser?.role === 'dev' || (activeUser?.email?.toLowerCase().trim() === DEV_ADMIN_EMAIL.toLowerCase().trim());
+  const isCaptain = activeUser?.role === 'captain';
+  const isOwner = activeUser?.role === 'owner';
+  const isTech = activeUser?.role === 'tech';
+  const isFleetManager = isOwner || isTech;
+  const isDev = Boolean(isFleetManager);
   const isApproved = activeUser?.status === 'approved';
 
   return (
@@ -188,6 +197,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         profileSyncError,
         retryProfileSync,
+        isCaptain: Boolean(isCaptain),
+        isOwner: Boolean(isOwner),
+        isTech: Boolean(isTech),
+        isFleetManager: Boolean(isFleetManager),
         isDev: Boolean(isDev),
         isApproved: Boolean(isApproved),
         signInWithGoogle,

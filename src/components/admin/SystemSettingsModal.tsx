@@ -54,7 +54,7 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
   const [backfillProgress, setBackfillProgress] = useState<{ done: number; total: number } | null>(null);
   const [backfillResult, setBackfillResult] = useState<string | null>(null);
 
-  const canEdit = currentUser?.role === 'dev' || isUserSystemAdmin(currentUser?.email);
+  const canEdit = currentUser?.role === 'owner' || currentUser?.role === 'tech' || isUserSystemAdmin(currentUser?.email);
 
   useEffect(() => {
     if (!isOpen) return;

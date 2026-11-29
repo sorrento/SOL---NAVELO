@@ -22,7 +22,7 @@ export function formatKanbanElapsed(dateStr?: string): string {
   try {
     const d = new Date(dateStr);
     const diffMs = Date.now() - d.getTime();
-    if (diffMs < 0) return 'ahora';
+    if (diffMs < 0) return 'now';
     const totalMinutes = Math.floor(diffMs / (1000 * 60));
     if (totalMinutes < 60) return `${Math.max(1, totalMinutes)}m`;
     const totalHours = Math.floor(totalMinutes / 60);
@@ -35,44 +35,41 @@ export function formatKanbanElapsed(dateStr?: string): string {
   }
 }
 
-export function isTicketWaitingDev(t: Ticket): boolean {
-  if (t.status === 'resuelto' || t.status === 'cerrado' || t.status === 'backlog') return false;
-  return getTicketWaitingFor(t) === 'dev';
+export function isTicketWaitingForRole(t: Ticket, role?: string): boolean {
+  if (!role) return false;
+  if (t.status === 'closed' || t.status === 'rejected') return false;
+  return getTicketWaitingFor(t) === role;
 }
 
 export function matchesKanbanBaseFilters(
   t: Ticket,
   searchTerm: string,
-  companyFilter: string,
-  subSectionFilter: string,
+  vesselFilter: string,
+  categoryFilter: string,
   includeDescriptionInSearch = true
 ): boolean {
+  const vessel = t.vesselName || t.companyName || '';
+
   if (searchTerm.trim()) {
     const q = searchTerm.toLowerCase().trim();
     const idMatch = String(t.id).toLowerCase().includes(q.replace(/^#/, ''));
     const titleMatch = (t.title || '').toLowerCase().includes(q);
-    const companyMatch = (t.companyName || '').toLowerCase().includes(q);
+    const vesselMatch = vessel.toLowerCase().includes(q);
     const authorMatch = (t.authorName || '').toLowerCase().includes(q) || (t.authorEmail || '').toLowerCase().includes(q);
     const descMatch = includeDescriptionInSearch ? (t.description || '').toLowerCase().includes(q) : false;
-    if (!idMatch && !titleMatch && !companyMatch && !authorMatch && !descMatch) {
+    if (!idMatch && !titleMatch && !vesselMatch && !authorMatch && !descMatch) {
       return false;
     }
   }
 
-  if (companyFilter !== 'all') {
-    if (companyFilter === '__none__') {
-      if (t.companyName && t.companyName.trim()) return false;
-    } else if (normalizeCompanyName(t.companyName) !== normalizeCompanyName(companyFilter)) {
+  if (vesselFilter !== 'all') {
+    if (normalizeCompanyName(vessel) !== normalizeCompanyName(vesselFilter)) {
       return false;
     }
   }
 
-  if (subSectionFilter !== 'all') {
-    if (subSectionFilter === '__none__') {
-      if (t.subSection && t.subSection.trim()) return false;
-    } else if (normalizeCompanyName(t.subSection) !== normalizeCompanyName(subSectionFilter)) {
-      return false;
-    }
+  if (categoryFilter !== 'all' && t.category !== categoryFilter) {
+    return false;
   }
 
   return true;

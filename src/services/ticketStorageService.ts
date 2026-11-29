@@ -246,5 +246,13 @@ export const ticketStorageService = {
       console.error('Fallo en subida de audio:', backendErr);
       throw new Error('No se pudo guardar la nota de voz debido a restricciones de red.');
     }
+  },
+
+  async uploadTicketMedia(ticketId: string, fileOrBlob: Blob | File, fileName: string): Promise<{ url: string; storagePath: string }> {
+    const file = fileOrBlob instanceof File
+      ? fileOrBlob
+      : new File([fileOrBlob], fileName, { type: fileOrBlob.type || 'application/octet-stream' });
+    const res = await this.uploadAttachment(ticketId, file);
+    return { url: res.url, storagePath: res.storagePath };
   }
 };

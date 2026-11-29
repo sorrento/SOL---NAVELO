@@ -1,33 +1,52 @@
 import React from 'react';
-import { 
-  Inbox, 
-  Search, 
-  HelpCircle, 
+import {
+  Inbox,
+  Search,
+  HelpCircle,
   PackageCheck,
-  UserCheck, 
-  CheckCircle2, 
+  UserCheck,
+  CheckCircle2,
   Archive,
   Layers
 } from 'lucide-react';
 import { TicketStatus } from '../../types/ticket';
 
-export const renderStatusIcon = (status: TicketStatus, size: number = 14) => {
-  switch (status) {
-    case 'abierto':
+type IconKey =
+  | TicketStatus
+  | 'inbox'
+  | 'search'
+  | 'helpCircle'
+  | 'packageCheck'
+  | 'userCheck'
+  | 'checkCircle'
+  | 'archive'
+  | 'layers';
+
+export const renderStatusIcon = (statusOrIcon: IconKey, size: number = 14) => {
+  switch (statusOrIcon) {
+    case 'submitted':
+    case 'inbox':
       return <Inbox size={size} />;
-    case 'en_revision':
+    case 'tech_review':
+    case 'search':
       return <Search size={size} />;
-    case 'requiere_info':
+    case 'needs_info':
+    case 'helpCircle':
       return <HelpCircle size={size} />;
-    case 'pendiente_despliegue':
-      return <PackageCheck size={size} />;
-    case 'validar_usuario':
-      return <UserCheck size={size} />;
-    case 'backlog':
+    case 'quote_approval':
+    case 'layers':
       return <Layers size={size} />;
-    case 'resuelto':
+    case 'in_execution':
+    case 'packageCheck':
+      return <PackageCheck size={size} />;
+    case 'captain_validation':
+    case 'userCheck':
+      return <UserCheck size={size} />;
+    case 'closed':
+    case 'checkCircle':
       return <CheckCircle2 size={size} />;
-    case 'cerrado':
+    case 'rejected':
+    case 'archive':
       return <Archive size={size} />;
     default:
       return <Inbox size={size} />;

@@ -421,14 +421,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               }}
             >
               <option value="keep">Keep ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
-              <option value="abierto">Abierto (Open)</option>
-              {isDev && <option value="en_revision">En Revisión (In Review)</option>}
-              {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
-              {isDev && <option value="pendiente_despliegue">Pendiente Despliegue (Ready to Deploy)</option>}
-              {isDev && <option value="validar_usuario">Validar Usuario (User Validation)</option>}
-              {isDev && <option value="backlog">Backlog (Baja prioridad)</option>}
-              <option value="resuelto">Resuelto (Resolved)</option>
-              {isDev && <option value="cerrado">Cerrado (Closed)</option>}
+              <option value="submitted">{STATUS_CONFIG.submitted.label}</option>
+              <option value="needs_info">{STATUS_CONFIG.needs_info.label}</option>
+              {isDev && <option value="tech_review">{STATUS_CONFIG.tech_review.label}</option>}
+              {isDev && <option value="quote_approval">{STATUS_CONFIG.quote_approval.label}</option>}
+              {isDev && <option value="in_execution">{STATUS_CONFIG.in_execution.label}</option>}
+              {isDev && <option value="captain_validation">{STATUS_CONFIG.captain_validation.label}</option>}
+              {currentUser.role === 'captain' && <option value="closed">{STATUS_CONFIG.closed.label}</option>}
+              {currentUser.role === 'owner' && <option value="rejected">{STATUS_CONFIG.rejected.label}</option>}
             </select>
           </div>
         </div>

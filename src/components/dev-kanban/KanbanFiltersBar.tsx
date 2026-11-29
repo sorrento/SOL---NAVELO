@@ -1,6 +1,6 @@
 import React from 'react';
-import { Ship, Search, X, Eye, EyeOff, Filter } from 'lucide-react';
-import { CATEGORY_CONFIG, TicketCategory } from '../../types/ticket';
+import { Ship, Search, X, Eye, EyeOff, Layers, Wrench, Package, Utensils } from 'lucide-react';
+import { TicketCategory } from '../../types/ticket';
 import { Role } from '../../types/user';
 
 export type TurnFilter = 'all' | 'my_turn' | 'captain' | 'owner' | 'tech';
@@ -83,28 +83,37 @@ export const KanbanFiltersBar: React.FC<KanbanFiltersBarProps> = ({
           </select>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-          <Filter size={14} color="#64748b" />
-          <select
-            aria-label="Filter by Category"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            style={{
-              padding: '0.35rem 0.6rem',
-              borderRadius: '6px',
-              border: categoryFilter !== 'all' ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
-              backgroundColor: categoryFilter !== 'all' ? '#f5f3ff' : '#ffffff',
-              color: categoryFilter !== 'all' ? '#6d28d9' : '#334155',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            <option value="all">All Categories</option>
-            {(['maintenance', 'spare_parts', 'provisions'] as TicketCategory[]).map((cat) => (
-              <option key={cat} value={cat}>{CATEGORY_CONFIG[cat].label}</option>
-            ))}
-          </select>
+        <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px' }}>
+          {[
+            { id: 'all', title: 'All Categories', icon: <Layers size={14} /> },
+            { id: 'maintenance' as TicketCategory, title: 'Maintenance / Repair', icon: <Wrench size={14} /> },
+            { id: 'spare_parts' as TicketCategory, title: 'Spare Parts', icon: <Package size={14} /> },
+            { id: 'provisions' as TicketCategory, title: 'Provisions', icon: <Utensils size={14} /> }
+          ].map((cat) => {
+            const active = categoryFilter === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                title={cat.title}
+                aria-label={cat.title}
+                onClick={() => setCategoryFilter(cat.id)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0.32rem 0.5rem',
+                  borderRadius: '6px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  backgroundColor: active ? '#0f172a' : 'transparent',
+                  color: active ? '#ffffff' : '#475569'
+                }}
+              >
+                {cat.icon}
+              </button>
+            );
+          })}
         </div>
 
         {/* Search */}

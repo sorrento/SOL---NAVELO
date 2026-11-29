@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { DollarSign, Plus, CheckCircle2, XCircle, Clock, Building, FileText } from 'lucide-react';
+import { DollarSign, Plus, CheckCircle2, XCircle, Clock, Building, FileText, ChevronDown, ChevronRight } from 'lucide-react';
 import { QuoteOption, Ticket } from '../../../types/ticket';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
@@ -26,6 +26,7 @@ export const QuotesApprovalCard: React.FC<QuotesApprovalCardProps> = ({ ticket }
   if (ticket.category === 'provisions') return null;
 
   const quotes = ticket.quotes || [];
+  const [isExpanded, setIsExpanded] = useState(false);
   const isClosedOrRejected = ticket.status === 'closed' || ticket.status === 'rejected';
 
   const handleAddQuote = async (e: React.FormEvent) => {
@@ -88,53 +89,72 @@ export const QuotesApprovalCard: React.FC<QuotesApprovalCardProps> = ({ ticket }
 
   return (
     <div style={{
-      border: '1px solid #ddd6fe',
-      backgroundColor: '#faf5ff',
-      borderRadius: '12px',
-      padding: '1rem',
+      border: '1px solid #e2e8f0',
+      backgroundColor: '#ffffff',
+      borderRadius: '10px',
+      padding: '0.9rem 1rem',
       display: 'flex',
       flexDirection: 'column',
-      gap: '0.75rem'
+      gap: '0.65rem'
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-          <DollarSign size={17} color="#7c3aed" />
-          <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 800, color: '#4c1d95' }}>
-            Multi-Currency Quotes & Owner Approval ({quotes.length})
+        <button
+          type="button"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            cursor: 'pointer'
+          }}
+        >
+          {isExpanded ? <ChevronDown size={15} color="#64748b" /> : <ChevronRight size={15} color="#64748b" />}
+          <DollarSign size={15} color="#64748b" />
+          <h4 style={{ margin: 0, fontSize: '0.84rem', fontWeight: 700, color: '#0f172a' }}>
+            Quotes & Owner Approval ({quotes.length})
           </h4>
-        </div>
+        </button>
 
         {(isTech || isOwner) && !isClosedOrRejected && (
           <button
             type="button"
-            onClick={() => setShowAddForm((prev) => !prev)}
+            onClick={() => {
+              setIsExpanded(true);
+              setShowAddForm((prev) => !prev);
+            }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.3rem',
-              padding: '0.35rem 0.7rem',
-              borderRadius: '8px',
-              border: 'none',
-              backgroundColor: '#7c3aed',
-              color: '#ffffff',
-              fontSize: '0.76rem',
-              fontWeight: 700,
+              padding: '0.3rem 0.6rem',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#f8fafc',
+              color: '#334155',
+              fontSize: '0.74rem',
+              fontWeight: 600,
               cursor: 'pointer'
             }}
           >
-            <Plus size={14} /> {showAddForm ? 'Cancel' : 'Add Quote'}
+            <Plus size={13} /> {showAddForm ? 'Cancel' : 'Add Quote'}
           </button>
         )}
       </div>
+
+      {isExpanded && (
+      <>
 
       {/* Add Quote Form */}
       {showAddForm && (
         <form
           onSubmit={handleAddQuote}
           style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e9d5ff',
-            borderRadius: '10px',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            borderRadius: '8px',
             padding: '0.85rem',
             display: 'flex',
             flexDirection: 'column',
@@ -191,12 +211,12 @@ export const QuotesApprovalCard: React.FC<QuotesApprovalCardProps> = ({ ticket }
               type="submit"
               disabled={submitting}
               style={{
-                padding: '0.45rem 0.9rem',
-                borderRadius: '8px',
+                padding: '0.42rem 0.85rem',
+                borderRadius: '7px',
                 border: 'none',
-                backgroundColor: '#6d28d9',
+                backgroundColor: '#0f172a',
                 color: '#ffffff',
-                fontSize: '0.78rem',
+                fontSize: '0.76rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
@@ -243,36 +263,37 @@ export const QuotesApprovalCard: React.FC<QuotesApprovalCardProps> = ({ ticket }
                       <Building size={13} color="#64748b" /> {q.supplier}
                     </span>
                     <span style={{
-                      fontSize: '0.88rem',
-                      fontWeight: 800,
-                      color: '#6d28d9',
-                      backgroundColor: '#f5f3ff',
-                      padding: '1px 8px',
-                      borderRadius: '6px'
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      color: '#0f172a',
+                      backgroundColor: '#f1f5f9',
+                      border: '1px solid #e2e8f0',
+                      padding: '1px 7px',
+                      borderRadius: '5px'
                     }}>
                       {q.currency} {q.amount.toLocaleString()}
                     </span>
                     {q.leadTime && (
-                      <span style={{ fontSize: '0.74rem', color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <span style={{ fontSize: '0.74rem', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                         <Clock size={12} /> {q.leadTime}
                       </span>
                     )}
                     {isApproved && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.72rem', fontWeight: 800, color: '#15803d', backgroundColor: '#dcfce7', padding: '1px 7px', borderRadius: '9999px' }}>
-                        <CheckCircle2 size={12} /> Approved
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.7rem', fontWeight: 700, color: '#15803d', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '1px 7px', borderRadius: '9999px' }}>
+                        <CheckCircle2 size={11} /> Approved
                       </span>
                     )}
                     {isRejected && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.72rem', fontWeight: 700, color: '#991b1b', backgroundColor: '#fee2e2', padding: '1px 7px', borderRadius: '9999px' }}>
-                        <XCircle size={12} /> Not Selected
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.7rem', fontWeight: 600, color: '#64748b', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', padding: '1px 7px', borderRadius: '9999px' }}>
+                        <XCircle size={11} /> Not Selected
                       </span>
                     )}
                   </div>
-                  {q.notes && <div style={{ fontSize: '0.78rem', color: '#475569' }}>{q.notes}</div>}
+                  {q.notes && <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{q.notes}</div>}
                   <div style={{ fontSize: '0.7rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <span>Submitted by {q.submittedBy} • {new Date(q.submittedAt).toLocaleDateString()}</span>
                     {q.attachmentUrl && (
-                      <a href={q.attachmentUrl} target="_blank" rel="noreferrer" style={{ color: '#0284c7', display: 'inline-flex', alignItems: 'center', gap: '2px', fontWeight: 700 }}>
+                      <a href={q.attachmentUrl} target="_blank" rel="noreferrer" style={{ color: '#0284c7', display: 'inline-flex', alignItems: 'center', gap: '2px', fontWeight: 600 }}>
                         <FileText size={11} /> {q.attachmentName || 'Quote PDF'}
                       </a>
                     )}
@@ -287,23 +308,25 @@ export const QuotesApprovalCard: React.FC<QuotesApprovalCardProps> = ({ ticket }
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '0.35rem',
-                      padding: '0.45rem 0.85rem',
-                      borderRadius: '8px',
-                      border: 'none',
-                      backgroundColor: '#16a34a',
-                      color: '#ffffff',
-                      fontSize: '0.78rem',
-                      fontWeight: 800,
+                      padding: '0.38rem 0.75rem',
+                      borderRadius: '7px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
                       cursor: 'pointer'
                     }}
                   >
-                    <CheckCircle2 size={14} /> Approve Quote
+                    <CheckCircle2 size={13} color="#16a34a" /> Approve Quote
                   </button>
                 )}
               </div>
             );
           })}
         </div>
+      )}
+      </>
       )}
     </div>
   );

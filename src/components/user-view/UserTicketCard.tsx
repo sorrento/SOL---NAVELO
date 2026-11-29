@@ -1,10 +1,11 @@
 import React from 'react';
-import { Ship, MessageSquare, Trash2, Video, DollarSign, Clock } from 'lucide-react';
+import { ArrowRight, Ship, MessageSquare, Trash2, Video, DollarSign } from 'lucide-react';
 import { CATEGORY_CONFIG, STATUS_CONFIG, Ticket } from '../../types/ticket';
 import { getTicketWaitingFor, getWaitingForLabel } from '../../utils/ticketFlow';
 import { renderStatusIcon } from '../common/statusIcons';
 import { useAuth } from '../../context/AuthContext';
-import { formatKanbanElapsed } from '../dev-kanban/kanbanUtils';
+import { formatKanbanDateTime, formatKanbanElapsed } from '../dev-kanban/kanbanUtils';
+import { TicketThumbnail } from './TicketThumbnail';
 
 interface UserTicketCardProps {
   ticket: Ticket;
@@ -12,156 +13,162 @@ interface UserTicketCardProps {
   onDelete: (e: React.MouseEvent, ticketId: string) => void;
 }
 
-const WAITING_STYLES: Record<'captain' | 'owner' | 'tech' | 'none', { bg: string; color: string; border: string }> = {
-  captain: { bg: '#e0f2fe', color: '#0369a1', border: '#bae6fd' },
-  owner: { bg: '#fef3c7', color: '#b45309', border: '#fde68a' },
-  tech: { bg: '#ede9fe', color: '#6d28d9', border: '#ddd6fe' },
-  none: { bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' }
-};
-
 export const UserTicketCard: React.FC<UserTicketCardProps> = ({ ticket, onSelect, onDelete }) => {
   const { currentUser, isFleetManager } = useAuth();
   const vessel = ticket.vesselName || ticket.companyName || 'Unassigned Vessel';
   const waitingFor = getTicketWaitingFor(ticket);
   const waitingLabel = getWaitingForLabel(waitingFor, vessel);
-  const waitingStyle = WAITING_STYLES[waitingFor];
   const isMyTurn = waitingFor === currentUser?.role;
   const isClosed = ticket.status === 'closed' || ticket.status === 'rejected';
   const statusConfig = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.submitted;
   const catConfig = CATEGORY_CONFIG[ticket.category] || CATEGORY_CONFIG.maintenance;
   const isUrgent = ticket.priority === 'urgent' || ticket.isUserUrgent;
 
+  const hasMediaPreview = Boolean(
+    ticket.imageUrl || ticket.videoUrl || (ticket.attachments && ticket.attachments.length > 0)
+  );
+
   return (
     <div
       onClick={() => onSelect(ticket)}
       style={{
-        padding: '0.85rem 1rem',
+        padding: '0.75rem 0.9rem',
         backgroundColor: '#ffffff',
-        borderRadius: '10px',
+        borderRadius: '8px',
         border: '1px solid #e2e8f0',
         borderLeft: isUrgent && !isClosed
-          ? '4px solid #ef4444'
+          ? '3px solid #ef4444'
           : isMyTurn && !isClosed
-          ? '4px solid #0284c7'
+          ? '3px solid #4f46e5'
           : '1px solid #e2e8f0',
         boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
         cursor: 'pointer',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.5rem'
+        gap: '0.5rem',
+        transition: 'border-color 0.15s ease, background-color 0.15s ease'
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.backgroundColor = '#fafafa';
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.backgroundColor = '#ffffff';
       }}
     >
-      {/* Top Row: Vessel + ID + Category + Delete */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <Ship size={14} color="#0284c7" /> {vessel}
-          </span>
-          <span style={{ fontSize: '0.72rem', color: '#64748b', fontFamily: 'monospace', fontWeight: 700 }}>
-            #{ticket.id}
+      {/* Top Row: Vessel + subtle Category + #ID + Date + Delete */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <Ship size={13} color="#475569" /> {vessel}
           </span>
           <span style={{
-            fontSize: '0.68rem',
-            fontWeight: 700,
+            fontSize: '0.65rem',
+            fontWeight: 600,
             padding: '1px 6px',
             borderRadius: '4px',
-            backgroundColor: catConfig.bg,
-            color: catConfig.color,
-            border: `1px solid ${catConfig.border}`
+            backgroundColor: '#f8fafc',
+            color: '#64748b',
+            border: '1px solid #e2e8f0'
           }}>
             {catConfig.shortLabel}
           </span>
-          {isUrgent && !isClosed && (
-            <span style={{
-              fontSize: '0.66rem',
-              fontWeight: 800,
-              padding: '1px 6px',
-              borderRadius: '4px',
-              backgroundColor: '#fef2f2',
-              color: '#dc2626',
-              border: '1px solid #fecaca'
-            }}>
-              URGENT
-            </span>
-          )}
+          <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontFamily: 'monospace', fontWeight: 600 }}>
+            #{ticket.id}
+          </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.72rem', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-            <Clock size={12} /> {formatKanbanElapsed(ticket.lastActivityAt || ticket.createdAt)}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+          <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+            {formatKanbanDateTime(ticket.createdAt)}
           </span>
           {isFleetManager && (
             <button
               type="button"
               onClick={(e) => onDelete(e, ticket.id)}
               title="Archive Request"
-              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px', display: 'flex' }}
+              style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer', padding: '2px', display: 'flex' }}
             >
-              <Trash2 size={14} />
+              <Trash2 size={13} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Title */}
-      <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.35 }}>
-        {ticket.title}
+      {/* Body: Thumbnail + Title + 2-line Description Preview */}
+      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
+        {hasMediaPreview && <TicketThumbnail ticket={ticket} />}
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+          <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.35 }}>
+            {ticket.title}
+          </div>
+          {(ticket.description || ticket.transcription) && (
+            <div style={{
+              fontSize: '0.78rem',
+              color: '#64748b',
+              lineHeight: 1.4,
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden'
+            }}>
+              {ticket.transcription || ticket.description}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Bottom Row: Status + 3-Way Ball + Media/Quote Badges */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+      {/* Footer: Subtle status + elapsed + turn + counts + arrow */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '0.5rem',
+        paddingTop: '0.35rem',
+        borderTop: '1px solid #f1f5f9',
+        fontSize: '0.73rem',
+        color: '#64748b'
+      }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-          <span style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            padding: '2px 8px',
-            borderRadius: '9999px',
-            backgroundColor: statusConfig.bg,
-            color: statusConfig.color,
-            border: `1px solid ${statusConfig.border}`
-          }}>
-            {renderStatusIcon(statusConfig.iconName, 12)}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#475569', fontWeight: 600 }}>
+            {renderStatusIcon(statusConfig.iconName, 13)}
             {statusConfig.label}
           </span>
-
-          {!isClosed && (
+          <span style={{ color: '#94a3b8' }}>
+            • {formatKanbanElapsed(ticket.lastActivityAt || ticket.createdAt)} ago
+          </span>
+          {!isClosed && !isMyTurn && (
             <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              padding: '2px 8px',
-              borderRadius: '9999px',
-              backgroundColor: waitingStyle.bg,
-              color: waitingStyle.color,
-              border: `1px solid ${waitingStyle.border}`
+              fontSize: '0.68rem',
+              fontWeight: 600,
+              padding: '1px 6px',
+              borderRadius: '4px',
+              backgroundColor: '#f8fafc',
+              color: '#64748b',
+              border: '1px solid #e2e8f0'
             }}>
-              {isMyTurn ? '● Your Turn — ' : 'Waiting on: '}
-              {waitingLabel}
+              Waiting: {waitingLabel}
             </span>
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.74rem', color: '#64748b' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', color: '#94a3b8' }}>
           {ticket.videoUrl && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: '#0284c7', fontWeight: 700 }}>
-              <Video size={13} /> {ticket.clipDuration ? `${ticket.clipDuration}s` : 'Video'}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#64748b' }}>
+              <Video size={12} /> {ticket.clipDuration ? `${ticket.clipDuration}s` : ''}
             </span>
           )}
           {ticket.quotes && ticket.quotes.length > 0 && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#7c3aed', fontWeight: 700 }}>
-              <DollarSign size={13} /> {ticket.quotes.length} quote{ticket.quotes.length > 1 ? 's' : ''}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#64748b', fontWeight: 600 }}>
+              <DollarSign size={12} /> {ticket.quotes.length}
             </span>
           )}
           {(ticket.commentCount || 0) > 0 && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              <MessageSquare size={13} /> {ticket.commentCount}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+              <MessageSquare size={12} /> {ticket.commentCount}
             </span>
           )}
+          <ArrowRight size={13} color="#94a3b8" />
         </div>
       </div>
     </div>

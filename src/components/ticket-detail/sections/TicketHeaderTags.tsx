@@ -55,19 +55,21 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
   onCopyConversationId
 }) => {
   const currentStatusConf = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.submitted;
+  const [isAddingNewSubSection, setIsAddingNewSubSection] = React.useState(false);
+  const [newSubSectionText, setNewSubSectionText] = React.useState('');
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
-      <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--primary)', backgroundColor: 'var(--primary-light)', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>
+      <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#475569', backgroundColor: '#f1f5f9', padding: '0.2rem 0.5rem', borderRadius: '5px', fontFamily: 'monospace' }}>
         #{ticket.id}
       </span>
       <span
         style={{
-          fontSize: '0.75rem',
-          fontWeight: 700,
-          color: currentStatusConf.color,
-          backgroundColor: currentStatusConf.bg,
-          border: `1px solid ${currentStatusConf.border}`,
+          fontSize: '0.74rem',
+          fontWeight: 600,
+          color: '#334155',
+          backgroundColor: '#f8fafc',
+          border: '1px solid #e2e8f0',
           padding: '0.2rem 0.6rem',
           borderRadius: '6px',
           display: 'inline-flex',
@@ -75,7 +77,9 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
           gap: '5px'
         }}
       >
-        {renderStatusIcon(ticket.status, 13)}
+        <span style={{ color: currentStatusConf.color, display: 'inline-flex' }}>
+          {renderStatusIcon(ticket.status, 13)}
+        </span>
         {currentStatusConf.label}
       </span>
 
@@ -162,13 +166,13 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
               setIsEditingCompany(true);
             }
           }}
-          title={isDevRole ? 'Click to reassign company' : undefined}
+          title={isDevRole ? 'Click to reassign vessel' : undefined}
           style={{
-            fontSize: '0.75rem',
+            fontSize: '0.74rem',
             fontWeight: 700,
-            color: 'var(--primary)',
-            backgroundColor: 'rgba(99, 102, 241, 0.08)',
-            border: '1px solid rgba(99, 102, 241, 0.25)',
+            color: '#334155',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
             padding: '0.2rem 0.55rem',
             borderRadius: '6px',
             cursor: isDevRole ? 'pointer' : 'default',
@@ -178,7 +182,7 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
           }}
         >
           <span>{ticket.companyName}</span>
-          {isDevRole && <Pencil size={10} color="var(--primary)" style={{ opacity: 0.8 }} />}
+          {isDevRole && <Pencil size={10} color="#94a3b8" style={{ opacity: 0.8 }} />}
         </span>
       ) : isDevRole ? (
         <span
@@ -206,8 +210,80 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
         </span>
       ) : null}
 
-      {/* Subsección / Subtipo Tag & Selector */}
+      {/* Area / System Tag & Selector */}
       {isEditingSubSection ? (
+        isAddingNewSubSection ? (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <input
+              type="text"
+              autoFocus
+              placeholder="e.g. Hydraulics, Main Engine..."
+              value={newSubSectionText}
+              onChange={(e) => setNewSubSectionText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newSubSectionText.trim()) {
+                  onSaveSubSection(newSubSectionText.trim());
+                  setNewSubSectionText('');
+                  setIsAddingNewSubSection(false);
+                } else if (e.key === 'Escape') {
+                  setNewSubSectionText('');
+                  setIsAddingNewSubSection(false);
+                }
+              }}
+              style={{
+                padding: '0.2rem 0.5rem',
+                fontSize: '0.75rem',
+                border: '1.5px solid #0f766e',
+                borderRadius: '6px',
+                backgroundColor: '#fff',
+                color: '#0f172a',
+                fontWeight: 600,
+                outline: 'none',
+                width: '175px'
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (newSubSectionText.trim()) {
+                  onSaveSubSection(newSubSectionText.trim());
+                  setNewSubSectionText('');
+                  setIsAddingNewSubSection(false);
+                }
+              }}
+              style={{
+                backgroundColor: '#0f766e',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '4px',
+                padding: '0.22rem 0.45rem',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNewSubSectionText('');
+                setIsAddingNewSubSection(false);
+              }}
+              style={{
+                backgroundColor: '#f1f5f9',
+                color: '#64748b',
+                border: 'none',
+                borderRadius: '4px',
+                padding: '0.22rem 0.45rem',
+                fontSize: '0.7rem',
+                cursor: 'pointer'
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
           <select
             autoFocus
@@ -215,8 +291,8 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
             onChange={(e) => {
               const val = e.target.value;
               if (val === '__NEW__') {
-                const custom = window.prompt('Enter area / system tag:');
-                if (custom && custom.trim()) onSaveSubSection(custom.trim());
+                setNewSubSectionText('');
+                setIsAddingNewSubSection(true);
               } else if (val === '__NONE__') {
                 onSaveSubSection('');
               } else {
@@ -239,8 +315,8 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
             {subSectionOptions.map((sub) => (
               <option key={sub} value={sub}>{sub}</option>
             ))}
-            <option value="__NEW__">➕ Add new area / system...</option>
-            {ticket.subSection && <option value="__NONE__">❌ Remove tag</option>}
+            <option value="__NEW__">+ Add new area / system...</option>
+            {ticket.subSection && <option value="__NONE__">Remove tag</option>}
           </select>
           <button
             type="button"
@@ -255,9 +331,10 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
               cursor: 'pointer'
             }}
           >
-            Cerrar
+            Cancel
           </button>
         </div>
+        )
       ) : ticket.subSection ? (
         <span
           onClick={() => {
@@ -292,11 +369,11 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
           }}
           title="Click to add an area / system tag"
           style={{
-            fontSize: '0.75rem',
+            fontSize: '0.74rem',
             fontWeight: 600,
-            color: '#0f766e',
-            backgroundColor: '#f0fdfa',
-            border: '1px dashed #0d9488',
+            color: '#64748b',
+            backgroundColor: '#f8fafc',
+            border: '1px dashed #cbd5e1',
             padding: '0.2rem 0.55rem',
             borderRadius: '6px',
             cursor: 'pointer',
@@ -306,7 +383,7 @@ export const TicketHeaderTags: React.FC<TicketHeaderTagsProps> = ({
           }}
         >
           <span>+ System / Area</span>
-          <Pencil size={10} color="#0f766e" style={{ opacity: 0.8 }} />
+          <Pencil size={10} color="#94a3b8" style={{ opacity: 0.8 }} />
         </span>
       ) : null}
 

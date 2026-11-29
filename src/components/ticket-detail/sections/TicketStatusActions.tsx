@@ -33,13 +33,13 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
   const statusConfig = STATUS_CONFIG[ticket.status] || STATUS_CONFIG.submitted;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      {/* Prominent 3-Way "Who Has the Ball" Banner */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+      {/* Clean 3-Way "Who Has the Ball" Banner */}
       <div style={{
-        padding: '0.85rem 1rem',
+        padding: '0.75rem 0.9rem',
         borderRadius: '10px',
-        backgroundColor: isClosed ? '#f8fafc' : isMyTurn ? '#eff6ff' : '#f8fafc',
-        border: isClosed ? '1px solid #e2e8f0' : isMyTurn ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+        backgroundColor: '#f8fafc',
+        border: '1px solid #e2e8f0',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -47,23 +47,23 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
         gap: '0.5rem'
       }}>
         <div>
-          <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             Current Status & Turn
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
             <span style={{
-              fontSize: '0.82rem',
-              fontWeight: 800,
+              fontSize: '0.76rem',
+              fontWeight: 700,
               color: statusConfig.color,
-              backgroundColor: statusConfig.bg,
-              border: `1px solid ${statusConfig.border}`,
+              backgroundColor: '#ffffff',
+              border: '1px solid #e2e8f0',
               padding: '2px 8px',
               borderRadius: '9999px'
             }}>
               {statusConfig.label}
             </span>
             {!isClosed && (
-              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: isMyTurn ? '#0369a1' : '#0f172a' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: isMyTurn ? '#0f172a' : '#475569' }}>
                 {isMyTurn ? `● Your Turn (${waitingLabel})` : `Waiting on: ${waitingLabel}`}
               </span>
             )}
@@ -84,17 +84,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '8px',
+                padding: '0.42rem 0.8rem',
+                borderRadius: '7px',
                 border: 'none',
-                backgroundColor: '#7c3aed',
+                backgroundColor: '#0f172a',
                 color: '#ffffff',
-                fontSize: '0.78rem',
+                fontSize: '0.76rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              <Wrench size={14} /> Send to Tech Dept
+              <Wrench size={13} /> Send to Tech Dept
             </button>
           )}
 
@@ -107,17 +107,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '8px',
+                padding: '0.42rem 0.8rem',
+                borderRadius: '7px',
                 border: 'none',
-                backgroundColor: '#2563eb',
+                backgroundColor: '#0f172a',
                 color: '#ffffff',
-                fontSize: '0.78rem',
+                fontSize: '0.76rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              <CheckCircle2 size={14} /> Approve Provisions
+              <CheckCircle2 size={13} /> Approve Provisions
             </button>
           )}
 
@@ -131,17 +131,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '8px',
-                border: '1px solid #fecaca',
-                backgroundColor: '#fef2f2',
-                color: '#dc2626',
-                fontSize: '0.78rem',
-                fontWeight: 700,
+                padding: '0.42rem 0.75rem',
+                borderRadius: '7px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#334155',
+                fontSize: '0.76rem',
+                fontWeight: 600,
                 cursor: 'pointer'
               }}
             >
-              <HelpCircle size={14} /> Ask Captain
+              <HelpCircle size={13} color="#64748b" /> Ask Captain
             </button>
           )}
 
@@ -155,17 +155,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '8px',
-                border: '1px solid #fde68a',
-                backgroundColor: '#fffbeb',
-                color: '#b45309',
-                fontSize: '0.78rem',
-                fontWeight: 700,
+                padding: '0.42rem 0.75rem',
+                borderRadius: '7px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#334155',
+                fontSize: '0.76rem',
+                fontWeight: 600,
                 cursor: 'pointer'
               }}
             >
-              <Crown size={14} /> Ask Owner
+              <Crown size={13} color="#64748b" /> Ask Owner
             </button>
           )}
 
@@ -185,17 +185,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '8px',
+                padding: '0.42rem 0.8rem',
+                borderRadius: '7px',
                 border: 'none',
                 backgroundColor: '#0284c7',
                 color: '#ffffff',
-                fontSize: '0.78rem',
+                fontSize: '0.76rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              <Ship size={14} /> Send Info Back
+              <Ship size={13} /> Send Info Back
             </button>
           )}
 
@@ -209,17 +209,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '8px',
+                padding: '0.42rem 0.8rem',
+                borderRadius: '7px',
                 border: 'none',
-                backgroundColor: '#16a34a',
+                backgroundColor: '#0284c7',
                 color: '#ffffff',
-                fontSize: '0.78rem',
+                fontSize: '0.76rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              <PackageCheck size={14} /> Mark Delivered / Fixed
+              <PackageCheck size={13} /> Mark Delivered / Fixed
             </button>
           )}
 
@@ -233,17 +233,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.85rem',
-                borderRadius: '8px',
+                padding: '0.42rem 0.85rem',
+                borderRadius: '7px',
                 border: 'none',
-                backgroundColor: '#15803d',
+                backgroundColor: '#0f172a',
                 color: '#ffffff',
-                fontSize: '0.78rem',
-                fontWeight: 800,
+                fontSize: '0.76rem',
+                fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              <CheckCircle2 size={14} /> Confirm & Close
+              <CheckCircle2 size={13} /> Confirm & Close
             </button>
           )}
 
@@ -257,17 +257,17 @@ export const TicketStatusActions: React.FC<TicketStatusActionsProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '8px',
-                border: '1px solid #fecaca',
+                padding: '0.42rem 0.75rem',
+                borderRadius: '7px',
+                border: '1px solid #cbd5e1',
                 backgroundColor: '#ffffff',
-                color: '#991b1b',
-                fontSize: '0.78rem',
-                fontWeight: 700,
+                color: '#64748b',
+                fontSize: '0.76rem',
+                fontWeight: 600,
                 cursor: 'pointer'
               }}
             >
-              <XCircle size={14} /> Reject
+              <XCircle size={13} /> Reject
             </button>
           )}
         </div>

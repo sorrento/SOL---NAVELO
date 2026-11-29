@@ -97,11 +97,11 @@ export const TicketHeaderActions: React.FC<TicketHeaderActionsProps> = ({
             <button
               type="button"
               onClick={onArchiveTicket}
-              title="Archivar ticket"
+              title="Archive request"
               style={{
-                background: '#fff7ed',
-                border: '1px solid #fed7aa',
-                color: '#c2410c',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                color: '#64748b',
                 padding: '0.4rem',
                 borderRadius: '6px',
                 cursor: 'pointer',
@@ -110,8 +110,8 @@ export const TicketHeaderActions: React.FC<TicketHeaderActionsProps> = ({
                 justifyContent: 'center',
                 transition: 'all 0.15s ease'
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#ffedd5'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#fff7ed'; }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#f1f5f9'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#f8fafc'; }}
             >
               <Archive size={16} />
             </button>
@@ -157,9 +157,9 @@ export const TicketHeaderActions: React.FC<TicketHeaderActionsProps> = ({
               : 'Pedir Aclaraciones (RFC)'
           }
           style={{
-            background: ticket.status === 'needs_info' ? '#fef2f2' : '#eff6ff',
-            border: `1px solid ${ticket.status === 'needs_info' ? '#fecaca' : '#bfdbfe'}`,
-            color: ticket.status === 'needs_info' ? '#dc2626' : '#2563eb',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            color: ticket.status === 'needs_info' ? '#dc2626' : '#64748b',
             padding: '0.4rem',
             borderRadius: '6px',
             cursor: 'pointer',

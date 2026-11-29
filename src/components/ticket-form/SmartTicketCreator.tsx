@@ -321,9 +321,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
                     gap: '0.25rem',
                     padding: '0.5rem 0.35rem',
                     borderRadius: '8px',
-                    border: active ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
-                    backgroundColor: active ? '#e0f2fe' : '#ffffff',
-                    color: active ? '#0369a1' : '#475569',
+                    border: active ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+                    backgroundColor: active ? '#f1f5f9' : '#ffffff',
+                    color: active ? '#0f172a' : '#64748b',
                     fontSize: '0.75rem',
                     fontWeight: 700,
                     cursor: 'pointer'
@@ -347,10 +347,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
             {(['normal', 'high', 'urgent'] as TicketPriority[]).map((p) => {
               const active = priority === p;
               const colors = p === 'urgent'
-                ? { bg: '#fef2f2', border: '#dc2626', text: '#dc2626' }
-                : p === 'high'
-                ? { bg: '#fffbeb', border: '#d97706', text: '#b45309' }
-                : { bg: '#f0f9ff', border: '#0284c7', text: '#0369a1' };
+                ? { bg: '#fef2f2', border: '#dc2626', text: '#991b1b' }
+                : { bg: '#f1f5f9', border: '#0f172a', text: '#0f172a' };
               return (
                 <button
                   key={p}
@@ -361,14 +359,14 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
                     borderRadius: '8px',
                     border: active ? `1.5px solid ${colors.border}` : '1px solid #cbd5e1',
                     backgroundColor: active ? colors.bg : '#ffffff',
-                    color: active ? colors.text : '#475569',
+                    color: active ? colors.text : '#64748b',
                     fontSize: '0.76rem',
                     fontWeight: 700,
                     textTransform: 'capitalize',
                     cursor: 'pointer'
                   }}
                 >
-                  {p === 'urgent' ? '🔥 Urgent' : p}
+                  {p}
                 </button>
               );
             })}
@@ -387,9 +385,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
                 style={{
                   padding: '0.45rem 0.5rem',
                   borderRadius: '8px',
-                  border: initialTarget === 'owner' ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
-                  backgroundColor: initialTarget === 'owner' ? '#e0f2fe' : '#ffffff',
-                  color: initialTarget === 'owner' ? '#0369a1' : '#475569',
+                  border: initialTarget === 'owner' ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+                  backgroundColor: initialTarget === 'owner' ? '#f1f5f9' : '#ffffff',
+                  color: initialTarget === 'owner' ? '#0f172a' : '#64748b',
                   fontSize: '0.74rem',
                   fontWeight: 700,
                   cursor: 'pointer'
@@ -403,9 +401,9 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
                 style={{
                   padding: '0.45rem 0.5rem',
                   borderRadius: '8px',
-                  border: initialTarget === 'tech' ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
-                  backgroundColor: initialTarget === 'tech' ? '#f5f3ff' : '#ffffff',
-                  color: initialTarget === 'tech' ? '#6d28d9' : '#475569',
+                  border: initialTarget === 'tech' ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+                  backgroundColor: initialTarget === 'tech' ? '#f1f5f9' : '#ffffff',
+                  color: initialTarget === 'tech' ? '#0f172a' : '#64748b',
                   fontSize: '0.74rem',
                   fontWeight: 700,
                   cursor: 'pointer'
@@ -438,8 +436,8 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
 
       {/* 60s Video Upload / Mobile Camera Capture */}
       <div style={{
-        border: '1px solid #bae6fd',
-        backgroundColor: '#f0f9ff',
+        border: '1px solid #e2e8f0',
+        backgroundColor: '#f8fafc',
         borderRadius: '10px',
         padding: '0.85rem'
       }}>
@@ -459,10 +457,10 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
         {!videoFile ? (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
-              <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0c4a6e', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Video size={16} color="#0284c7" /> 60-Second Vessel Video (Mobile / PC)
+              <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Video size={16} color="#475569" /> 60-Second Vessel Video (Mobile / PC)
               </div>
-              <div style={{ fontSize: '0.72rem', color: '#0369a1' }}>
+              <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
                 Record from deck/engine room or upload a clip (max 60s). Gemini AI transcribes & summarizes automatically.
               </div>
             </div>
@@ -473,17 +471,17 @@ export const SmartTicketCreator: React.FC<SmartTicketCreatorProps> = ({ onTicket
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.4rem',
-                padding: '0.5rem 0.9rem',
+                padding: '0.48rem 0.85rem',
                 borderRadius: '8px',
-                border: 'none',
-                backgroundColor: '#0284c7',
-                color: '#ffffff',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
                 fontSize: '0.78rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              <Camera size={15} /> Record / Upload Video
+              <Camera size={15} color="#475569" /> Record / Upload Video
             </button>
           </div>
         ) : (

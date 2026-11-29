@@ -249,20 +249,20 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
           {/* Modal Body */}
           <div className="ticket-detail-body">
-            {/* Left Column: Evidence, Description, Checklist, SLA & Actions */}
+            {/* Left Column: Description, Evidence, Checklist, Quotes, SLA & Actions */}
             <div className="ticket-detail-left-col">
-              {/* 1 & 2. Video Clips & Attachments */}
+              {/* 1. Request / Initial Description & Voice Audio */}
+              <TicketDescriptionSection
+                ticket={ticket}
+                copyPromptPrefix={copyPromptPrefix}
+                onOpenVideoStudio={() => setIsVideoStudioOpen(true)}
+              />
+
+              {/* 2. Video Clips & Attachments */}
               <TicketAttachmentsSection
                 ticket={ticket}
                 imageAttachments={imageAttachments}
                 onOpenImage={(index) => setActiveImageIndex(index)}
-                onOpenVideoStudio={() => setIsVideoStudioOpen(true)}
-              />
-
-              {/* 3 & 4. Dictated Voice Audio & Description */}
-              <TicketDescriptionSection
-                ticket={ticket}
-                copyPromptPrefix={copyPromptPrefix}
                 onOpenVideoStudio={() => setIsVideoStudioOpen(true)}
               />
 

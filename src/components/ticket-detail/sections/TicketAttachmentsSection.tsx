@@ -265,38 +265,12 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={isUploadingAttachments}
-              onClick={() => fileInputRef.current?.click()}
-              title="Add files or photos to this request"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                background: '#f5f3ff',
-                color: '#6366f1',
-                border: '1px solid #ddd6fe',
-                borderRadius: '6px',
-                padding: '3px 8px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                cursor: isUploadingAttachments ? 'not-allowed' : 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              {isUploadingAttachments ? (
-                <>
-                  <Loader2 size={12} className="spin" />
-                  <span>Subiendo...</span>
-                </>
-              ) : (
-                <>
-                  <Plus size={12} />
-                  <span>Add Files</span>
-                </>
-              )}
-            </button>
+            {isUploadingAttachments && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
+                <Loader2 size={12} className="spin" />
+                Uploading...
+              </span>
+            )}
           </div>
         </div>
 
@@ -612,15 +586,15 @@ export const TicketAttachmentsSection: React.FC<TicketAttachmentsSectionProps> =
               transition: 'all 0.15s ease'
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = 'var(--primary)';
-              e.currentTarget.style.backgroundColor = '#f5f3ff';
+              e.currentTarget.style.borderColor = '#94a3b8';
+              e.currentTarget.style.backgroundColor = '#f1f5f9';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.borderColor = 'var(--border)';
               e.currentTarget.style.backgroundColor = '#f8fafc';
             }}
           >
-            No files or photos attached yet. Click to add.
+            Click or drag files / photos here
           </div>
         )}
       </div>

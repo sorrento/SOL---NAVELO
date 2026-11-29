@@ -4,7 +4,7 @@ import { Ticket, TicketStatus, STATUS_CONFIG } from '../../types/ticket';
 import { INITIAL_VESSELS } from '../../types/user';
 import { ticketService } from '../../services/ticketService';
 import { useAuth } from '../../context/AuthContext';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { renderStatusIcon } from '../common/statusIcons';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
@@ -12,7 +12,6 @@ import { getTicketWaitingFor } from '../../utils/ticketFlow';
 import { uniqueCompanyNames } from '../../utils/companyUtils';
 import { matchesKanbanBaseFilters } from './kanbanUtils';
 import { KanbanFiltersBar, TurnFilter } from './KanbanFiltersBar';
-import { KanbanCollapsedColumn } from './KanbanCollapsedColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
 
 interface KanbanBoardProps {
@@ -194,32 +193,93 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
           {columnsToRender.map((statusKey) => {
             const config = STATUS_CONFIG[statusKey];
             const colTickets = filteredTickets.filter((t) => t.status === statusKey);
-
-            if (collapsedColumns[statusKey]) {
-              return (
-                <KanbanCollapsedColumn
-                  key={statusKey}
-                  statusKey={statusKey}
-                  ticketCount={colTickets.length}
-                  onExpand={() => toggleColumnCollapse(statusKey)}
-                />
-              );
-            }
+            const isCollapsed = Boolean(collapsedColumns[statusKey]);
 
             return (
               <div
                 key={statusKey}
+                onClick={isCollapsed ? () => toggleColumnCollapse(statusKey) : undefined}
+                title={isCollapsed ? `"${config.label}" column collapsed. Click to expand or drop a request here.` : undefined}
                 style={{
                   backgroundColor: '#f8fafc',
                   borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
+                  border: isCollapsed ? '1px dashed #cbd5e1' : '1px solid #e2e8f0',
                   display: 'flex',
                   flexDirection: 'column',
                   minHeight: '420px',
-                  minWidth: '260px',
-                  flex: '1 1 260px'
+                  minWidth: isCollapsed ? '44px' : '260px',
+                  maxWidth: isCollapsed ? '44px' : '520px',
+                  flex: isCollapsed ? '0 0 44px' : '1 1 260px',
+                  overflow: 'hidden',
+                  cursor: isCollapsed ? 'pointer' : 'default',
+                  transition: 'flex 0.24s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.24s cubic-bezier(0.4, 0, 0.2, 1), max-width 0.24s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s ease'
                 }}
               >
+                {isCollapsed ? (
+                  <div style={{
+                    padding: '0.75rem 0.3rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    flex: 1,
+                    userSelect: 'none'
+                  }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.45rem', width: '100%' }}>
+                      <div style={{ color: '#94a3b8' }} title="Expand column">
+                        <ChevronRight size={15} />
+                      </div>
+                      <div style={{ color: config.color, opacity: 0.85 }}>
+                        {renderStatusIcon(config.iconName, 14)}
+                      </div>
+                      <span style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        backgroundColor: colTickets.length > 0 ? config.color : '#ffffff',
+                        color: colTickets.length > 0 ? '#ffffff' : '#64748b',
+                        border: colTickets.length > 0 ? 'none' : '1px solid #e2e8f0',
+                        padding: '0.1rem 0.4rem',
+                        borderRadius: '9999px'
+                      }}>
+                        {colTickets.length}
+                      </span>
+                    </div>
+
+                    <div style={{
+                      writingMode: 'vertical-rl',
+                      transform: 'rotate(180deg)',
+                      margin: '1.25rem auto 0 auto',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.05em',
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {config.label}
+                    </div>
+
+                    <Droppable droppableId={statusKey}>
+                      {(provided, snapshot) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.droppableProps}
+                          style={{
+                            flex: 1,
+                            width: '100%',
+                            minHeight: '80px',
+                            marginTop: '0.5rem',
+                            borderRadius: '6px',
+                            backgroundColor: snapshot.isDraggingOver ? 'rgba(2, 132, 199, 0.14)' : 'transparent',
+                            transition: 'background-color 0.15s ease'
+                          }}
+                        >
+                          {provided.placeholder}
+                        </div>
+                      )}
+                    </Droppable>
+                  </div>
+                ) : (
+                  <>
                 <div
                   style={{
                     padding: '0.65rem 0.8rem',
@@ -298,8 +358,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tickets, onSelectTicke
                         </div>
                       )}
                     </Droppable>
-                  </div>
-                  );
+                  </>
+                )}
+              </div>
+            );
           })}
                 </div>
               </DragDropContext>

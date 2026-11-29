@@ -45,6 +45,10 @@ export const KanbanFiltersBar: React.FC<KanbanFiltersBarProps> = ({
   setShowClosed,
   closedCount
 }) => {
+  const [searchExpanded, setSearchExpanded] = React.useState(false);
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+  const isSearchVisible = searchExpanded || Boolean(searchTerm);
+
   return (
     <div style={{
       display: 'flex',
@@ -116,34 +120,86 @@ export const KanbanFiltersBar: React.FC<KanbanFiltersBarProps> = ({
           })}
         </div>
 
-        {/* Search */}
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <Search size={14} color="#94a3b8" style={{ position: 'absolute', left: '0.6rem', pointerEvents: 'none' }} />
+        {/* Animated Collapsible Search */}
+        <div
+          onClick={() => {
+            if (!isSearchVisible) {
+              setSearchExpanded(true);
+              setTimeout(() => searchInputRef.current?.focus(), 20);
+            }
+          }}
+          style={{
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            width: isSearchVisible ? '235px' : '30px',
+            height: '30px',
+            borderRadius: '6px',
+            border: isSearchVisible ? '1px solid #cbd5e1' : '1px solid transparent',
+            backgroundColor: isSearchVisible ? '#ffffff' : 'transparent',
+            overflow: 'hidden',
+            transition: 'width 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s ease, background-color 0.2s ease',
+            cursor: isSearchVisible ? 'text' : 'pointer'
+          }}
+          title={!isSearchVisible ? 'Search requests' : undefined}
+        >
+          <Search
+            size={14}
+            color="#64748b"
+            style={{ position: 'absolute', left: '8px', pointerEvents: 'none', flexShrink: 0 }}
+          />
           <input
+            ref={searchInputRef}
+            className="navelo-kanban-search-input"
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            onBlur={() => {
+              if (!searchTerm.trim()) setSearchExpanded(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setSearchTerm('');
+                setSearchExpanded(false);
+                searchInputRef.current?.blur();
+              }
+            }}
             placeholder="Search #id, vessel, title..."
+            tabIndex={isSearchVisible ? 0 : -1}
             style={{
-              padding: '0.35rem 1.8rem 0.35rem 1.9rem',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '0.8rem',
-              width: '190px'
+              width: '100%',
+              padding: '0.3rem 1.7rem 0.3rem 1.85rem',
+              border: 'none',
+              backgroundColor: 'transparent',
+              fontSize: '0.78rem',
+              color: '#64748b',
+              outline: 'none',
+              opacity: isSearchVisible ? 1 : 0,
+              pointerEvents: isSearchVisible ? 'auto' : 'none',
+              transition: 'opacity 0.18s ease'
             }}
           />
-          {searchTerm && (
+          <style>{`.navelo-kanban-search-input::placeholder { color: #cbd5e1; opacity: 1; }`}</style>
+          {isSearchVisible && (
             <button
               type="button"
-              onClick={() => setSearchTerm('')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSearchTerm('');
+                setSearchExpanded(false);
+                searchInputRef.current?.blur();
+              }}
+              title="Close search"
               style={{
                 position: 'absolute',
-                right: '0.4rem',
+                right: '6px',
                 background: 'none',
                 border: 'none',
                 color: '#94a3b8',
                 cursor: 'pointer',
-                display: 'flex'
+                display: 'flex',
+                padding: 0
               }}
             >
               <X size={13} />
@@ -157,7 +213,7 @@ export const KanbanFiltersBar: React.FC<KanbanFiltersBarProps> = ({
         <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '8px', gap: '2px', flexWrap: 'wrap' }}>
           {[
             { id: 'all' as TurnFilter, label: `All (${totalFilteredCount})` },
-            { id: 'my_turn' as TurnFilter, label: `My Turn (${myTurnCount})`, highlight: '#0284c7' },
+            { id: 'my_turn' as TurnFilter, label: `My Turn (${myTurnCount})`, accent: '#0369a1', accentBg: '#e0f2fe' },
             { id: 'owner' as TurnFilter, label: `Owner (${ownerCount})` },
             { id: 'tech' as TurnFilter, label: `Tech (${techCount})` },
             { id: 'captain' as TurnFilter, label: `Captain (${captainCount})` }
@@ -169,14 +225,15 @@ export const KanbanFiltersBar: React.FC<KanbanFiltersBarProps> = ({
                 type="button"
                 onClick={() => setTurnFilter(btn.id)}
                 style={{
-                  padding: '0.28rem 0.55rem',
+                  padding: '0.26rem 0.55rem',
                   borderRadius: '6px',
-                  border: 'none',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
+                  border: active ? '1px solid #e2e8f0' : '1px solid transparent',
+                  fontSize: '0.74rem',
+                  fontWeight: active ? 600 : 500,
                   cursor: 'pointer',
-                  backgroundColor: active ? (btn.highlight || '#0f172a') : 'transparent',
-                  color: active ? '#ffffff' : '#475569'
+                  backgroundColor: active ? (btn.accentBg || '#ffffff') : 'transparent',
+                  color: active ? (btn.accent || '#334155') : '#64748b',
+                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.04)' : 'none'
                 }}
               >
                 {btn.label}
@@ -188,22 +245,21 @@ export const KanbanFiltersBar: React.FC<KanbanFiltersBarProps> = ({
         <button
           type="button"
           onClick={() => setShowClosed((prev) => !prev)}
+          title={showClosed ? `Hide Closed / Rejected (${closedCount})` : `Show Closed / Rejected (${closedCount})`}
+          aria-label={showClosed ? `Hide Closed / Rejected (${closedCount})` : `Show Closed / Rejected (${closedCount})`}
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '0.3rem',
-            padding: '0.32rem 0.6rem',
+            justifyContent: 'center',
+            padding: '0.35rem 0.48rem',
             borderRadius: '6px',
-            border: '1px solid #cbd5e1',
-            backgroundColor: showClosed ? '#0f172a' : '#f8fafc',
-            color: showClosed ? '#ffffff' : '#475569',
-            fontSize: '0.75rem',
-            fontWeight: 700,
+            border: showClosed ? '1px solid #cbd5e1' : '1px solid #e2e8f0',
+            backgroundColor: showClosed ? '#e2e8f0' : '#ffffff',
+            color: showClosed ? '#334155' : '#64748b',
             cursor: 'pointer'
           }}
         >
-          {showClosed ? <EyeOff size={13} /> : <Eye size={13} />}
-          Closed / Rejected ({closedCount})
+          {showClosed ? <EyeOff size={15} /> : <Eye size={15} />}
         </button>
       </div>
     </div>

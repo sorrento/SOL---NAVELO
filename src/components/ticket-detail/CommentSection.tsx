@@ -259,7 +259,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           <button
             type="button"
             onClick={() => setShowExpandedModal(true)}
-            title="Expandir hilo en modal grande (lectura cómoda)"
+            title="Expand thread in larger view"
             style={{
               border: '1px solid #e2e8f0',
               borderRadius: '6px',
@@ -276,7 +276,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             }}
           >
             <Maximize2 size={12} />
-            <span>Expandir</span>
+            <span>Expand</span>
           </button>
         )}
       </div>
@@ -345,23 +345,15 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <button
               type="button"
-              onClick={() => setShowMdModal(true)}
-              title="Ver guía de formato Markdown"
-              style={{ background: 'none', border: '1px solid var(--border)', borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', padding: '3px 6px', lineHeight: 1 }}
-            >
-              md
-            </button>
-            <button
-              type="button"
               onClick={() => setIsPreview(!isPreview)}
-              title={isPreview ? 'Editar comentario' : 'Previsualizar Markdown'}
+              title={isPreview ? 'Edit comment' : 'Preview Markdown'}
               style={{
                 background: isPreview ? '#e0f2fe' : 'none',
                 border: '1px solid var(--border)',
                 borderRadius: '4px',
                 cursor: 'pointer',
                 padding: '4px 6px',
-                color: isPreview ? 'var(--primary)' : 'var(--text-muted)',
+                color: isPreview ? 'var(--primary)' : '#94a3b8',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
@@ -374,30 +366,31 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              title="Adjuntar archivo o imagen (también puedes arrastrar archivos o pegar con Ctrl+V)"
+              title="Attach files or images (or drag / paste with Ctrl+V)"
+              aria-label="Attach files or images"
               style={{
                 background: selectedFiles.length > 0 ? '#f0fdf4' : 'none',
                 border: selectedFiles.length > 0 ? '1px solid #86efac' : '1px solid var(--border)',
                 borderRadius: '4px',
                 cursor: 'pointer',
-                padding: '3px 7px',
-                color: selectedFiles.length > 0 ? '#16a34a' : 'var(--text-muted)',
+                padding: '4px 6px',
+                color: selectedFiles.length > 0 ? '#16a34a' : '#94a3b8',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '4px',
-                fontSize: '0.75rem',
+                gap: '3px',
+                fontSize: '0.72rem',
                 fontWeight: 600
               }}
             >
               <Paperclip size={13} />
-              <span>Attach{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ''}</span>
+              {selectedFiles.length > 0 && <span>{selectedFiles.length}</span>}
             </button>
 
             <button
               type="button"
               onClick={() => setIsEditorExpanded(true)}
-              title="Expandir área de redacción a vista amplia"
-              style={{ background: 'none', border: '1px solid var(--border)', borderRadius: '4px', cursor: 'pointer', padding: '4px 6px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              title="Expand editor"
+              style={{ background: 'none', border: '1px solid var(--border)', borderRadius: '4px', cursor: 'pointer', padding: '4px 6px', color: '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             >
               <Maximize2 size={13} />
             </button>
@@ -452,37 +445,65 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
             {content.trim() ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{formatMarkdownArrows(content)}</ReactMarkdown>
             ) : (
-              <span style={{ color: 'var(--text-muted)' }}>Escribe algo para ver la previsualización...</span>
+              <span style={{ color: '#94a3b8' }}>Write something to preview...</span>
             )}
           </div>
         ) : (
-          <textarea
-            ref={textareaRef}
-            className="form-textarea"
-            rows={3}
-            placeholder="Write a comment, update, or reply... (Drag files or paste with Ctrl+V)"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
-            style={{ resize: 'none', overflowY: 'auto', minHeight: '72px', maxHeight: '320px', transition: 'border-color 0.15s ease' }}
-          />
+          <div style={{ position: 'relative' }}>
+            <textarea
+              ref={textareaRef}
+              className="form-textarea navelo-comment-textarea"
+              rows={3}
+              placeholder="Write a comment, update, or reply... (Drag files or paste with Ctrl+V)"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              style={{
+                width: '100%',
+                resize: 'none',
+                overflowY: 'auto',
+                minHeight: '72px',
+                maxHeight: '320px',
+                paddingBottom: '1.35rem',
+                transition: 'border-color 0.15s ease'
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowMdModal(true)}
+              title="Markdown formatting guide"
+              style={{
+                position: 'absolute',
+                right: '8px',
+                bottom: '6px',
+                background: 'none',
+                border: 'none',
+                padding: '1px 4px',
+                fontSize: '0.68rem',
+                fontWeight: 600,
+                color: '#cbd5e1',
+                cursor: 'pointer'
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = '#64748b'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = '#cbd5e1'; }}
+            >
+              md
+            </button>
+            <style>{`.navelo-comment-textarea::placeholder { color: #cbd5e1; opacity: 1; }`}</style>
+          </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-            Tip: Press <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 4px', fontSize: '0.65rem' }}>Enter</kbd> to send
-          </span>
-
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <label
-              title="Si está marcado, se guardará el comentario o cambio de estado sin enviar notificación por email"
+              title="If checked, saves comment or status change without sending email notification"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                fontSize: '0.75rem',
-                color: silentNotify ? '#d97706' : '#64748b',
+                fontSize: '0.74rem',
+                color: silentNotify ? '#d97706' : '#94a3b8',
                 fontWeight: silentNotify ? 700 : 500,
                 cursor: 'pointer',
                 userSelect: 'none',
@@ -493,13 +514,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ ticket, comments
               }}
             >
               <input type="checkbox" checked={silentNotify} onChange={(e) => setSilentNotify(e.target.checked)} style={{ cursor: 'pointer', accentColor: '#d97706' }} />
-              <BellOff size={13} color={silentNotify ? '#d97706' : '#94a3b8'} />
+              <BellOff size={13} color={silentNotify ? '#d97706' : '#cbd5e1'} />
               <span>Silent (no email)</span>
             </label>
 
             <button
               type="submit"
               disabled={(!content.trim() && selectedFiles.length === 0) || submitting}
+              title="Send comment (Ctrl + Enter)"
               className="btn btn-primary"
               style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.4rem 1.1rem' }}
             >

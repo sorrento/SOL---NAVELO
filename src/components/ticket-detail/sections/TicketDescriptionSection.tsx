@@ -48,9 +48,9 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
     try {
       await ticketService.updateTicketDescription(ticket.id, cleanDesc);
       setIsEditingDescription(false);
-      toast.success('Descripción actualizada');
+      toast.success('Description updated');
     } catch {
-      toast.error('Error al guardar la descripción');
+      toast.error('Error saving description');
     } finally {
       setIsSavingDescription(false);
     }
@@ -65,10 +65,10 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
     try {
       await navigator.clipboard.writeText(fullTextToCopy);
       setCopiedTranscription(true);
-      toast.success('Copiado al portapapeles con formato de análisis');
+      toast.success('Copied to clipboard with analysis format');
       setTimeout(() => setCopiedTranscription(false), 2000);
     } catch {
-      toast.error('No se pudo copiar al portapapeles');
+      toast.error('Could not copy to clipboard');
     }
   };
 
@@ -130,8 +130,8 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
                   <button
                     type="button"
                     onClick={onOpenVideoStudio}
-                    title="Editar transcripción junto al vídeo"
-                    aria-label="Editar transcripción junto al vídeo"
+                    title="Edit transcription alongside video"
+                    aria-label="Edit transcription alongside video"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -148,7 +148,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
                     }}
                   >
                     <Columns2 size={13} />
-                    <span>Vídeo + Texto</span>
+                    <span>Video + Text</span>
                   </button>
                 )}
                 <button
@@ -157,8 +157,8 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
                     setDescriptionInput(ticket.description || ticket.transcription || ticket.rawInputText || '');
                     setIsEditingDescription(true);
                   }}
-                  title="Editar descripción del ticket"
-                  aria-label="Editar descripción del ticket"
+                  title="Edit ticket description"
+                  aria-label="Edit ticket description"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -177,8 +177,8 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
                 <button
                   type="button"
                   onClick={() => setShowRawTranscription(!showRawTranscription)}
-                  title={showRawTranscription ? 'Ver formateado con Markdown' : 'Ver texto original plano'}
-                  aria-label={showRawTranscription ? 'Ver formateado con Markdown' : 'Ver texto original plano'}
+                  title={showRawTranscription ? 'View formatted with Markdown' : 'View plain raw text'}
+                  aria-label={showRawTranscription ? 'View formatted with Markdown' : 'View plain raw text'}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -199,25 +199,22 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
             <button
               type="button"
               onClick={handleCopyTranscription}
-              title="Copy description to clipboard"
+              title={copiedTranscription ? 'Copied to clipboard' : 'Copy description to clipboard'}
               aria-label="Copy description to clipboard"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '4px',
+                justifyContent: 'center',
                 background: '#ffffff',
                 color: copiedTranscription ? '#16a34a' : '#0369a1',
                 border: copiedTranscription ? '1px solid #86efac' : '1px solid #bae6fd',
                 borderRadius: '6px',
-                padding: '4px 8px',
-                fontSize: '0.75rem',
-                fontWeight: 600,
+                padding: '5px',
                 cursor: 'pointer',
                 transition: 'all 0.15s ease'
               }}
             >
               {copiedTranscription ? <Check size={13} /> : <Copy size={13} />}
-              <span>{copiedTranscription ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
         </div>
@@ -264,7 +261,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
                   cursor: 'pointer'
                 }}
               >
-                Cancelar
+                Cancel
               </button>
               <button
                 type="button"
@@ -287,12 +284,12 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
                 {isSavingDescription ? (
                   <>
                     <Loader2 size={12} className="spin" />
-                    <span>Guardando...</span>
+                    <span>Saving...</span>
                   </>
                 ) : (
                   <>
                     <Check size={12} />
-                    <span>Guardar cambios</span>
+                    <span>Save changes</span>
                   </>
                 )}
               </button>
@@ -314,7 +311,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
                 lineHeight: 1.45
               }}
             >
-              {ticket.description || ticket.transcription || ticket.rawInputText || '(Sin descripción inicial)'}
+              {ticket.description || ticket.transcription || ticket.rawInputText || '(No initial description)'}
             </pre>
           ) : (
             <div
@@ -327,7 +324,7 @@ export const TicketDescriptionSection: React.FC<TicketDescriptionSectionProps> =
               }}
             >
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {formatMarkdownArrows(ticket.description || ticket.transcription || ticket.rawInputText || '*(Sin descripción inicial)*')}
+                {formatMarkdownArrows(ticket.description || ticket.transcription || ticket.rawInputText || '*(No initial description)*')}
               </ReactMarkdown>
             </div>
           )

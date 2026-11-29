@@ -114,10 +114,10 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
           >
             <Paperclip size={36} style={{ animation: 'bounce 1s infinite' }} />
             <span style={{ fontSize: '1rem', fontWeight: 700 }}>
-              Suelta los archivos aquí para adjuntarlos al comentario
+              Drop files here to attach to your comment
             </span>
             <span style={{ fontSize: '0.8rem', color: '#6366f1', opacity: 0.85 }}>
-              Imágenes, documentos, hojas de cálculo o archivos de registro
+              Images, documents, spreadsheets, or log files
             </span>
           </div>
         )}
@@ -127,12 +127,12 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <MessageSquare size={18} color="var(--primary)" />
               <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                Redactar Comentario / Respuesta Amplia
+                Write Comment / Detailed Reply
               </h3>
               <span style={{ color: '#94a3b8', fontSize: '0.8rem', fontFamily: 'monospace' }}>#{ticket.id}</span>
             </div>
             <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontWeight: 600, color: '#94a3b8', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>Ticket:</span>
+              <span style={{ fontWeight: 600, color: '#94a3b8', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>Request:</span>
               <span style={{ maxWidth: '650px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500, color: '#475569' }}>
                 {ticket.title}
               </span>
@@ -143,8 +143,8 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
             <button
               type="button"
               onClick={() => setIsPreview((prev) => !prev)}
-              title={isPreview ? 'Editar (volver a modo redacción)' : 'Previsualizar Markdown renderizado'}
-              aria-label={isPreview ? 'Editar' : 'Previsualizar'}
+              title={isPreview ? 'Edit (return to editor)' : 'Preview rendered Markdown'}
+              aria-label={isPreview ? 'Edit' : 'Preview'}
               style={{
                 backgroundColor: isPreview ? '#e0f2fe' : '#ffffff',
                 color: isPreview ? 'var(--primary)' : '#475569',
@@ -164,8 +164,8 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
             <button
               type="button"
               onClick={onClose}
-              title="Minimizar (conserva el texto escrito)"
-              aria-label="Minimizar"
+              title="Minimize (keeps your draft)"
+              aria-label="Minimize"
               style={{
                 background: '#ffffff',
                 border: '1px solid #cbd5e1',
@@ -189,8 +189,8 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              title={selectedFiles.length > 0 ? `Adjuntar más archivos (${selectedFiles.length} seleccionados)` : 'Adjuntar archivos o imágenes'}
-              aria-label="Adjuntar archivos"
+              title={selectedFiles.length > 0 ? `Attach more files (${selectedFiles.length} selected)` : 'Attach files or images'}
+              aria-label="Attach files"
               style={{
                 background: selectedFiles.length > 0 ? '#f0fdf4' : '#ffffff',
                 border: selectedFiles.length > 0 ? '1px solid #86efac' : '1px solid #cbd5e1',
@@ -213,8 +213,8 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
             <button
               type="button"
               onClick={onOpenMdModal}
-              title="Ver guía de formato Markdown"
-              aria-label="Guía Markdown"
+              title="View Markdown formatting guide"
+              aria-label="Markdown Guide"
               style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', cursor: 'pointer', color: '#64748b', padding: '6px 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
             >
               <HelpCircle size={15} />
@@ -222,7 +222,7 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Cambiar estado a:</span>
+            <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Change status to:</span>
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value as TicketStatus | 'keep')}
@@ -231,22 +231,22 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
                 fontWeight: 600,
                 padding: '4px 10px',
                 borderRadius: '6px',
-                border: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
-                backgroundColor: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#f5f3ff' : '#ffffff',
-                color: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#6d28d9' : '#1e293b',
+                border: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                backgroundColor: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#f0f9ff' : '#ffffff',
+                color: selectedStatus !== 'keep' && selectedStatus !== ticket.status ? '#0369a1' : '#1e293b',
                 cursor: 'pointer',
                 outline: 'none'
               }}
             >
-              <option value="keep">Mantener ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
-              <option value="abierto">Abierto (Open)</option>
-              {isDev && <option value="en_revision">En Revisión (In Review)</option>}
-              {isDev && <option value="requiere_info">Requiere Info (Needs Info)</option>}
-              {isDev && <option value="pendiente_despliegue">Pendiente Despliegue (Ready to Deploy)</option>}
-              {isDev && <option value="validar_usuario">Validar Usuario (User Validation)</option>}
-              {isDev && <option value="backlog">Backlog (Baja prioridad)</option>}
-              <option value="resuelto">Resuelto (Resolved)</option>
-              {isDev && <option value="cerrado">Cerrado (Closed)</option>}
+              <option value="keep">Keep ({STATUS_CONFIG[ticket.status]?.label || ticket.status})</option>
+              <option value="submitted">{STATUS_CONFIG.submitted.label}</option>
+              <option value="needs_info">{STATUS_CONFIG.needs_info.label}</option>
+              {isDev && <option value="tech_review">{STATUS_CONFIG.tech_review.label}</option>}
+              {isDev && <option value="quote_approval">{STATUS_CONFIG.quote_approval.label}</option>}
+              {isDev && <option value="in_execution">{STATUS_CONFIG.in_execution.label}</option>}
+              {isDev && <option value="captain_validation">{STATUS_CONFIG.captain_validation.label}</option>}
+              <option value="closed">{STATUS_CONFIG.closed.label}</option>
+              {isDev && <option value="rejected">{STATUS_CONFIG.rejected.label}</option>}
             </select>
           </div>
         </div>
@@ -271,13 +271,13 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
               {content.trim() ? (
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{formatMarkdownArrows(content)}</ReactMarkdown>
               ) : (
-                <span style={{ color: 'var(--text-muted)' }}>Escribe algo para ver la previsualización...</span>
+                <span style={{ color: '#94a3b8' }}>Write something to preview...</span>
               )}
             </div>
           ) : (
             <textarea
               ref={expandedTextareaRef}
-              placeholder="Escribe aquí tu comentario, respuesta técnica o solución... (Soporta Markdown, arrastrar archivos o pegar imágenes con Ctrl+V)"
+              placeholder="Write your comment, technical reply, or update here... (Supports Markdown, drag & drop files, or paste images with Ctrl+V)"
               value={content}
               onChange={(e) => setContent(e.target.value)}
               onKeyDown={(e) => {
@@ -313,18 +313,18 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
 
         <div style={{ padding: '0.85rem 1.5rem', backgroundColor: '#ffffff', borderTop: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
           <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-            Tip: Presiona <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 5px' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 5px' }}>Enter</kbd> para enviar directamente.
+            Tip: Press <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 5px' }}>Ctrl</kbd> + <kbd style={{ backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '1px 5px' }}>Enter</kbd> to send directly.
           </span>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
             <label
-              title="Si está marcado, se guardará el comentario o cambio de estado sin enviar notificación por email"
+              title="If checked, saves comment or status change without sending email notification"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
                 fontSize: '0.75rem',
-                color: silentNotify ? '#d97706' : '#64748b',
+                color: silentNotify ? '#d97706' : '#94a3b8',
                 fontWeight: silentNotify ? 700 : 500,
                 cursor: 'pointer',
                 userSelect: 'none',
@@ -335,12 +335,12 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
               }}
             >
               <input type="checkbox" checked={silentNotify} onChange={(e) => setSilentNotify(e.target.checked)} style={{ cursor: 'pointer', accentColor: '#d97706' }} />
-              <BellOff size={13} color={silentNotify ? '#d97706' : '#94a3b8'} />
-              <span>No avisar (sin email)</span>
+              <BellOff size={13} color={silentNotify ? '#d97706' : '#cbd5e1'} />
+              <span>Silent (no email)</span>
             </label>
 
             <button type="button" className="btn btn-secondary" onClick={onClose} style={{ fontSize: '0.85rem', padding: '0.45rem 1rem' }}>
-              Cerrar
+              Close
             </button>
 
             <button
@@ -354,7 +354,7 @@ export const ExpandedCommentEditorModal: React.FC<ExpandedCommentEditorModalProp
               style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', padding: '0.45rem 1.25rem' }}
             >
               <Send size={14} />
-              {submitting ? 'Enviando...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Enviar y Cambiar Estado' : 'Comentar'}
+              {submitting ? 'Sending...' : selectedStatus !== 'keep' && selectedStatus !== ticket.status ? 'Send & Update Status' : 'Comment'}
             </button>
           </div>
         </div>

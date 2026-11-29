@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ArrowRight, Check, Copy, Download, Paperclip, Trash2, User, ZoomIn } from 'lucide-react';
 import { STATUS_CONFIG, TicketAttachment, TicketComment } from '../../types/ticket';
+import { getRoleLabel } from '../../types/user';
 import { renderStatusIcon } from '../common/statusIcons';
 import { getFileTypeInfo } from '../common/fileTypeBadge';
 import { downloadFileCleanly } from '../../utils/fileUtils';
@@ -77,19 +78,19 @@ export const CommentItemCard: React.FC<CommentItemCardProps> = ({
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isExpanded ? '0.5rem' : '0.35rem', gap: isExpanded ? '8px' : '1rem', flexWrap: 'wrap' }}>
         <span style={{ fontWeight: 700, fontSize: isExpanded ? '0.85rem' : '0.8rem', color: isDevComment ? '#6d28d9' : '#0369a1', display: 'flex', alignItems: 'center', gap: isExpanded ? '6px' : '4px' }}>
-          <User size={isExpanded ? 14 : 12} /> {cmt.authorName} {isMe ? '(Tú)' : ''}
+          <User size={isExpanded ? 14 : 12} /> {cmt.authorName} {isMe ? '(You)' : ''}
           <span
             style={{
               fontSize: isExpanded ? '0.68rem' : '0.65rem',
-              fontWeight: 800,
-              backgroundColor: isDevComment ? '#ede9fe' : '#e0f2fe',
-              color: isDevComment ? '#5b21b6' : '#0369a1',
+              fontWeight: 700,
+              backgroundColor: '#f1f5f9',
+              color: '#475569',
               padding: isExpanded ? '2px 6px' : '1px 5px',
               borderRadius: isExpanded ? '4px' : '3px',
               textTransform: 'uppercase'
             }}
           >
-            {isDevComment ? 'DEV' : 'USUARIO'}
+            {getRoleLabel(cmt.authorRole)}
           </span>
         </span>
 
@@ -101,7 +102,7 @@ export const CommentItemCard: React.FC<CommentItemCardProps> = ({
           <button
             type="button"
             onClick={() => onCopyCommentMd(cmt.id, cmt.content)}
-            title="Copiar contenido Markdown del comentario"
+            title="Copy comment Markdown"
             style={{
               background: isExpanded ? '#f1f5f9' : 'none',
               border: isExpanded ? '1px solid #e2e8f0' : 'none',
@@ -120,12 +121,12 @@ export const CommentItemCard: React.FC<CommentItemCardProps> = ({
             {copiedCommentId === cmt.id ? (
               <>
                 <Check size={isExpanded ? 12 : 11} color="#16a34a" />
-                <span>Copiado</span>
+                <span>Copied</span>
               </>
             ) : (
               <>
                 <Copy size={isExpanded ? 12 : 11} />
-                <span>{isExpanded ? 'Copiar MD' : 'MD'}</span>
+                <span>{isExpanded ? 'Copy MD' : 'MD'}</span>
               </>
             )}
           </button>
@@ -134,7 +135,7 @@ export const CommentItemCard: React.FC<CommentItemCardProps> = ({
             <button
               type="button"
               onClick={() => onDeleteComment(cmt.id)}
-              title="Eliminar este comentario"
+              title="Delete comment"
               style={{
                 background: 'none',
                 border: 'none',

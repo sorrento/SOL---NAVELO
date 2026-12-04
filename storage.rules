@@ -3,8 +3,8 @@ service firebase.storage {
   match /b/{bucket}/o {
     function isApprovedUser() {
       return request.auth != null
-        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
-        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'approved';
+        && firestore.exists(/databases/navelo/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/navelo/documents/users/$(request.auth.uid)).data.status == 'approved';
     }
 
     // Adjuntos y grabaciones de tickets: solo usuarios aprobados y tipos permitidos (límite 100 MB)

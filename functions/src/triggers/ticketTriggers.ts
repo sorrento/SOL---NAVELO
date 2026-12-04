@@ -9,9 +9,9 @@ import {
   processTicketAndEnrich
 } from '../helpers/ticketHelpers';
 
-export const ticketator_onTicketCreated = functions
+export const navelo_onTicketCreated = functions
   .firestore
-  .database('ticketator')
+  .database('navelo')
   .document('tickets/{ticketId}')
   .onCreate(async (snap, context) => {
     const rawTicket = snap.data();
@@ -20,9 +20,9 @@ export const ticketator_onTicketCreated = functions
     await processTicketAndEnrich(ticketId, rawTicket);
   });
 
-export const ticketator_onTicketUpdated = functions
+export const navelo_onTicketUpdated = functions
   .firestore
-  .database('ticketator')
+  .database('navelo')
   .document('tickets/{ticketId}')
   .onUpdate(async (change, context) => {
     const before = change.before.data();
@@ -30,32 +30,32 @@ export const ticketator_onTicketUpdated = functions
     const ticketId = context.params.ticketId;
 
     if (before.status !== after.status) {
-      console.log(`🔄 [Ticketator] Ticket #${ticketId} status changed: ${before.status} -> ${after.status}`);
+      console.log(`🔄 [Navelo] Ticket #${ticketId} status changed: ${before.status} -> ${after.status}`);
 
       if (after.status === 'pendiente_despliegue') {
-        console.log(`ℹ️ [Ticketator] Status changed to 'pendiente_despliegue', skipping email notification for everyone.`);
+        console.log(`ℹ️ [Navelo] Status changed to 'pendiente_despliegue', skipping email notification for everyone.`);
         return;
       }
 
       if (before.status === 'resuelto' && after.status === 'cerrado') {
-        console.log(`ℹ️ [Ticketator] Status changed from 'resuelto' to 'cerrado' (auto-close/silent close), skipping email notification.`);
+        console.log(`ℹ️ [Navelo] Status changed from 'resuelto' to 'cerrado' (auto-close/silent close), skipping email notification.`);
         return;
       }
 
       const actorId = after.lastActorId || '';
       const actorName = after.lastActorName || '';
       if (actorId === 'system_auto_close' || actorName.includes('Auto-cierre') || after.suppressEmail) {
-        console.log(`ℹ️ [Ticketator] Status changed by system/auto-close, skipping email notification.`);
+        console.log(`ℹ️ [Navelo] Status changed by system/auto-close, skipping email notification.`);
         return;
       }
 
       if (after.batchDeployId || after.suppressIndividualEmail) {
-        console.log(`ℹ️ [Ticketator] Status changed to '${after.status}' via batch deploy #${after.batchDeployId || ''}, skipping individual email.`);
+        console.log(`ℹ️ [Navelo] Status changed to '${after.status}' via batch deploy #${after.batchDeployId || ''}, skipping individual email.`);
         return;
       }
 
       if (after.statusChangeCommentId && after.statusChangeCommentId !== before.statusChangeCommentId) {
-        console.log(`ℹ️ [Ticketator] Status change accompanied by comment #${after.statusChangeCommentId}. Skipping separate status email to prevent duplicate.`);
+        console.log(`ℹ️ [Navelo] Status change accompanied by comment #${after.statusChangeCommentId}. Skipping separate status email to prevent duplicate.`);
         return;
       }
 
@@ -70,7 +70,7 @@ export const ticketator_onTicketUpdated = functions
       const projectCc = await getProjectCcEmails(after.companyName);
       const isUrgentTicket = after.isUserUrgent || after.priority === 'urgent';
       const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
-      const emailPrefix = after.companyName ? `[Ticketator | ${after.companyName}]` : '[Ticketator]';
+      const emailPrefix = after.companyName ? `[Navelo | ${after.companyName}]` : '[Navelo]';
 
       await sendEmailNotification(
         recipients,
@@ -100,13 +100,13 @@ export const ticketator_onTicketUpdated = functions
             ${after.companyName ? `<p style="margin: 6px 0; font-size: 13px; color: #475569;"><strong>Company / App:</strong> <span style="font-weight: bold; color: #0f172a;">${after.companyName}</span></p>` : ''}
 
             <div style="text-align: center; margin-top: 24px;">
-              <a href="https://ticketator.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
-                View Ticket in Ticketator
+              <a href="https://navelo.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
+                View Ticket in Navelo
               </a>
             </div>
 
             <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-            <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
+            <p style="font-size: 12px; color: #64748b; margin: 0;">Navelo Automated Notification System</p>
           </div>
         `,
         { cc: projectCc }
@@ -114,9 +114,9 @@ export const ticketator_onTicketUpdated = functions
     }
   });
 
-export const ticketator_onCommentCreated = functions
+export const navelo_onCommentCreated = functions
   .firestore
-  .database('ticketator')
+  .database('navelo')
   .document('tickets/{ticketId}/comments/{commentId}')
   .onCreate(async (snap, context) => {
     const comment = snap.data();
@@ -128,7 +128,7 @@ export const ticketator_onCommentCreated = functions
 
     console.log(`💬 [onCommentCreated] Triggered for ticket #${ticketId}, commentId: ${context.params.commentId}, author: ${comment.authorName} (${comment.authorEmail}), role: ${comment.authorRole}`);
 
-    const isDevAuthor = comment.authorRole === 'dev';
+    const isDevAuthor = comment.authorRole === 'tech' || comment.authorRole === 'dev';
     const devEmails = await getDevEmails();
     const commentActorEmail = (comment.authorEmail || '').toLowerCase().trim();
 
@@ -160,7 +160,7 @@ export const ticketator_onCommentCreated = functions
 
     const isUrgentTicket = ticket.isUserUrgent || ticket.priority === 'urgent';
     const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
-    const emailPrefix = ticket.companyName ? `[Ticketator | ${ticket.companyName}]` : '[Ticketator]';
+    const emailPrefix = ticket.companyName ? `[Navelo | ${ticket.companyName}]` : '[Navelo]';
     const subject = hasStatusChange
       ? `${alertEmojiPrefix}${emailPrefix} [${formatStatusName(comment.statusChange.to)}] #${ticketId}: ${ticket.title || ''}`
       : `${alertEmojiPrefix}${emailPrefix} New comment on #${ticketId}: ${ticket.title || ''}`;
@@ -213,22 +213,22 @@ export const ticketator_onCommentCreated = functions
           ` : ''}
 
           <div style="text-align: center; margin-top: 20px;">
-            <a href="https://ticketator.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
-              Reply in Ticketator
+            <a href="https://navelo.web.app" style="background: #0284c7; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">
+              Reply in Navelo
             </a>
           </div>
 
           <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-          <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
+          <p style="font-size: 12px; color: #64748b; margin: 0;">Navelo Automated Notification System</p>
         </div>
       `,
       { cc: projectCc }
     );
   });
 
-export const ticketator_onDeployBatchCreated = functions
+export const navelo_onDeployBatchCreated = functions
   .firestore
-  .database('ticketator')
+  .database('navelo')
   .document('deploy_batches/{batchId}')
   .onCreate(async (snap, context) => {
     const batch = snap.data();
@@ -274,7 +274,7 @@ export const ticketator_onDeployBatchCreated = functions
       try {
         const count = group.tickets.length;
         const projectCc = await getProjectCcEmails(group.companyName);
-        const emailPrefix = group.companyName ? `[Ticketator | ${group.companyName}]` : '[Ticketator]';
+        const emailPrefix = group.companyName ? `[Navelo | ${group.companyName}]` : '[Navelo]';
         const recipients = Array.from(new Set([group.authorEmail, ...devEmails]));
 
         const ticketRowsHtml = group.tickets.map((t, idx) => `
@@ -283,7 +283,7 @@ export const ticketator_onDeployBatchCreated = functions
               #${t.id.slice(-6).toUpperCase()}
             </td>
             <td style="padding: 10px 14px; color: #1e293b; font-size: 13px; font-weight: 600;">
-              <a href="https://ticketator.web.app" style="color: #0284c7; text-decoration: none;">
+              <a href="https://navelo.web.app" style="color: #0284c7; text-decoration: none;">
                 ${t.title}
               </a>
             </td>
@@ -357,14 +357,14 @@ export const ticketator_onDeployBatchCreated = functions
               </table>
 
               <div style="text-align: center; margin: 26px 0 16px 0;">
-                <a href="https://ticketator.web.app" style="background-color: #0284c7; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25);">
-                  Ingresar a Ticketator y Validar
+                <a href="https://navelo.web.app" style="background-color: #0284c7; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25);">
+                  Ingresar a Navelo y Validar
                 </a>
               </div>
             </div>
 
             <div style="background: #f8fafc; padding: 14px 24px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8; text-align: center;">
-              Ticketator Deployment Automation • Sistema de Notificación Unificada
+              Navelo Deployment Automation • Sistema de Notificación Unificada
             </div>
           </div>
         `;
@@ -373,7 +373,7 @@ export const ticketator_onDeployBatchCreated = functions
 
         await sendEmailNotification(recipients, subject, html, {
           cc: projectCc,
-          from: 'Ticketator <notificaciones@npr.cl>'
+          from: process.env.RESEND_FROM_EMAIL || 'Navelo <notificaciones@npr.cl>'
         });
 
         console.log(`✅ [DeployBatch] Unified email sent to ${group.authorEmail} (${group.companyName}) for ${count} tickets.`);

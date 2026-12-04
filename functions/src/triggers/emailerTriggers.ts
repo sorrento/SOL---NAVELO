@@ -1,9 +1,9 @@
 import * as functions from 'firebase-functions';
 import { sendEmailNotification } from '../resend_service';
 
-export const ticketator_onEmailerReportCreated = functions
+export const navelo_onEmailerReportCreated = functions
   .firestore
-  .database('ticketator')
+  .database('navelo')
   .document('emailer_reports/{reportId}')
   .onCreate(async (snap, context) => {
     const report = snap.data();

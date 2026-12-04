@@ -21,8 +21,9 @@ if (!admin.apps.length) {
   app = admin.app();
 }
 
-// Conectar a la base de datos 'ticketator' (idéntico al frontend)
-export const db = getFirestore(app, 'ticketator');
+// Conectar a la base de datos 'navelo' (idéntico al frontend)
+const databaseId = process.env.FIRESTORE_DATABASE || 'navelo';
+export const db = getFirestore(app, databaseId);
 export const auth = admin.auth(app);
 export const storage = admin.storage(app);
 export default admin;

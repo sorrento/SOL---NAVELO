@@ -27,31 +27,67 @@
 
 ---
 
-## 2. Desplegar (Firebase `artbpo` — aislado para Navelo)
+## 2. Desplegar cada componente
+
+### A. Frontend, Reglas y Cloud Functions (Firebase `artbpo` — aislado para Navelo)
 
 Recursos configurados en [firebase.json](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/firebase.json) y [.firebaserc](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/.firebaserc):
-- **Hosting:** `navelo`
+- **Hosting:** `navelo` (`https://navelo.web.app`)
 - **Firestore DB:** `navelo`
 - **Storage Bucket:** `navelo1`
 - **Functions codebase:** `navelo-codebase`
 
-### Pasos de despliegue
+#### Despliegue completo automático (recomendado)
+```powershell
+npm run deploy
+```
+Ejecuta [deploy.ps1](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/deploy.ps1): corre los tests (`npm test`), compila frontend y `functions/`, y despliega `hosting:navelo`, `firestore`, `storage` y `functions:navelo-codebase` leyendo `GEMINI_API_KEY`, `RESEND_API_KEY` y (opcional) `RESEND_FROM_EMAIL` desde [functions/.env](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/functions/.env).
+
+Opciones parciales de [deploy.ps1](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/deploy.ps1):
+```powershell
+.\deploy.ps1 -OnlyHosting     # Solo frontend
+.\deploy.ps1 -OnlyFunctions   # Solo Cloud Functions
+.\deploy.ps1 -SkipTests       # Omitir npm test antes de compilar
+```
+
+#### Despliegue manual paso a paso
 1. **Compilar el frontend:**
    ```powershell
    npm run build
    ```
 2. **Desplegar Hosting (Navelo):**
    ```powershell
-   firebase deploy --only hosting:navelo
+   firebase deploy --only hosting:navelo --project artbpo
    ```
 3. **Desplegar reglas de Firestore y Storage (si hay cambios):**
    ```powershell
-   firebase deploy --only firestore:navelo,storage:navelo1
+   firebase deploy --only firestore,storage --project artbpo
    ```
-4. **Desplegar Cloud Functions (con `GEMINI_API_KEY` en `functions/.env`):**
+4. **Desplegar Cloud Functions (usa [functions/.env](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/functions/.env)):**
    ```powershell
-   firebase deploy --only functions:navelo-codebase
+   firebase deploy --only functions:navelo-codebase --project artbpo
    ```
+
+---
+
+### B. API REST (`api/`) y MCP Server (`mcp-server/`) en Cloud Run
+
+Se despliegan de forma independiente a Firebase usando `gcloud` mediante [scripts/deploy-cloudrun.ps1](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/scripts/deploy-cloudrun.ps1):
+
+```powershell
+# Desplegar ambos servicios (navelo-api + navelo-mcp)
+npm run deploy:cloudrun
+
+# Solo la API REST (navelo-api)
+.\scripts\deploy-cloudrun.ps1 -OnlyApi
+
+# Solo el servidor MCP SSE (navelo-mcp)
+.\scripts\deploy-cloudrun.ps1 -OnlyMcp
+```
+
+- **Requisitos previos:** tener `gcloud` autenticado en el proyecto `artbpo` y creados los secretos `RESEND_API_KEY` y `GEMINI_API_KEY` en **GCP Secret Manager** (la API los monta como `:latest`).
+- **Base de datos y Storage:** la API se conecta a Firestore `navelo` ([api/src/config/firebase.ts](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/api/src/config/firebase.ts)) y al bucket `navelo1` ([api/src/services/uploadService.ts](c:/Users/milen/Desktop/git26/SOL%20-%20NAVELO/api/src/services/uploadService.ts)).
+- **Variables opcionales:** si existe `api/.env`, el script reenvía `GEMINI_MODEL`, `DEV_ADMIN_EMAIL` y `CORS_ALLOWED_ORIGINS`.
 
 ---
 

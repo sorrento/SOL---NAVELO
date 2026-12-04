@@ -109,10 +109,10 @@ export const LoginView: React.FC = () => {
             <Ticket size={32} />
           </div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.025em', margin: 0 }}>
-            Ticketator
+            Navelo
           </h1>
           <p style={{ fontSize: '0.875rem', color: '#64748b', marginTop: '0.5rem' }}>
-            AI-Powered Smart Issue & Bug Tracking Platform
+            STS Fleet Request Manager
           </p>
         </div>
 

@@ -201,7 +201,7 @@ export async function createReleaseNotesPdf(options: GeneratePdfOptions): Promis
 
       <!-- Footer -->
       <div style="margin-top: 36px; padding-top: 14px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 10px; color: #94a3b8;">
-        <div>Generado automáticamente con IA en Ticketator</div>
+        <div>Generado automáticamente con IA en Navelo</div>
         <div>Confidencial • Uso Interno & Clientes</div>
       </div>
     </div>

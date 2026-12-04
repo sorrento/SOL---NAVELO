@@ -43,7 +43,7 @@ export async function getDevEmails(): Promise<string[]> {
 
   try {
     const devsSnap = await db.collection('users')
-      .where('role', '==', 'dev')
+      .where('role', 'in', ['tech', 'dev'])
       .where('status', '==', 'approved')
       .get();
 
@@ -97,7 +97,7 @@ async function isTicketAlreadyEnriched(ticketId: string, rawTicket: any): Promis
     if (existingSnap.exists) {
       const data = existingSnap.data();
       if (data?.creationNotificationSent || data?.aiProcessed) {
-        console.log(`⏩ [Ticketator] Ticket #${ticketId} ya procesado o notificado. Omitiendo duplicado.`);
+        console.log(`⏩ [Navelo] Ticket #${ticketId} ya procesado o notificado. Omitiendo duplicado.`);
         return {
           finalTitle: data.title || rawTicket.title,
           finalDescription: data.description || rawTicket.description,
@@ -150,9 +150,9 @@ async function applyAiEnrichment(ticketId: string, rawTicket: any): Promise<Enri
       updatedAt: new Date().toISOString()
     });
 
-    console.log(`✨ [Ticketator] Ticket #${ticketId} enriched with AI: "${finalTitle}" [${finalPriority}] (Company: ${finalCompanyName || 'N/A'})`);
+    console.log(`✨ [Navelo] Ticket #${ticketId} enriched with AI: "${finalTitle}" [${finalPriority}] (Company: ${finalCompanyName || 'N/A'})`);
   } catch (e) {
-    console.warn('[Ticketator] Failed to process with AI:', e);
+    console.warn('[Navelo] Failed to process with AI:', e);
   }
 
   return {
@@ -203,7 +203,7 @@ function buildNewTicketNotificationHtml(ticketId: string, rawTicket: any, enrich
         </div>
 
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-        <p style="font-size: 12px; color: #64748b; margin: 0;">Ticketator Automated Notification System</p>
+        <p style="font-size: 12px; color: #64748b; margin: 0;">Navelo Automated Notification System</p>
       </div>
     `;
 }
@@ -221,7 +221,7 @@ export async function processTicketAndEnrich(ticketId: string, rawTicket: any) {
 
   const isUrgentTicket = rawTicket.isUserUrgent || rawTicket.priority === 'urgent' || finalPriority === 'urgent';
   const alertEmojiPrefix = isUrgentTicket ? '🚨 ' : '';
-  const emailPrefix = finalCompanyName ? `[Ticketator | ${finalCompanyName}]` : '[Ticketator]';
+  const emailPrefix = finalCompanyName ? `[Navelo | ${finalCompanyName}]` : '[Navelo]';
 
   await sendEmailNotification(
     recipients,

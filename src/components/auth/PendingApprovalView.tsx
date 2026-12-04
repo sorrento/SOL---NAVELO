@@ -64,7 +64,7 @@ export const PendingApprovalView: React.FC = () => {
         <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5, marginBottom: '1.5rem' }}>
           {isRejected ? (
             <>
-              The email <strong>{currentUser?.email}</strong> is not on the authorized user whitelist for Ticketator.
+              The email <strong>{currentUser?.email}</strong> is not on the authorized user whitelist for Navelo.
             </>
           ) : (
             <>
@@ -138,7 +138,7 @@ export const PendingApprovalView: React.FC = () => {
           justifyContent: 'center',
           gap: '6px'
         }}>
-          <span>Ticketator</span>
+          <span>Navelo</span>
           <span
             title={`Build: ${BUILD_TIME}`}
             style={{

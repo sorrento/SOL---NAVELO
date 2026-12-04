@@ -22,13 +22,19 @@ service cloud.firestore {
     }
 
     function isDev() {
-      return isApproved() && userData().role == 'dev';
+      return isApproved() && userData().role in ['tech', 'dev'];
     }
 
     function isBootstrapAdmin() {
       return isSignedIn()
         && request.auth.token.email != null
-        && request.auth.token.email in ['brain@npr.cl'];
+        && request.auth.token.email in ['brain@npr.cl', 'tech@navelo.fleet'];
+    }
+
+    function hasApprovedWhitelist() {
+      return request.auth.token.email != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/users/$(request.auth.token.email.lower())).data.status == 'approved';
     }
 
     // =========================================================================
@@ -43,19 +49,27 @@ service cloud.firestore {
         || (request.auth.token.email != null && resource.data.email == request.auth.token.email)
       );
 
-      // Al registrarse por primera vez, un usuario solo puede crearse como 'user' + 'pending'
-      // (salvo el admin bootstrap o creación directa por un Dev).
+      // Al registrarse por primera vez, un usuario solo puede crearse como 'captain'/'user' + 'pending'/'rejected'
+      // (salvo el admin bootstrap, creación directa por un Tech/Dev, o migración desde pre-alta aprobada por email).
       allow create: if isDev() || (
         isSignedIn()
         && request.auth.uid == userId
         && (
           isBootstrapAdmin()
-          || (request.resource.data.role == 'user' && request.resource.data.status == 'pending')
+          || (
+            hasApprovedWhitelist()
+            && request.resource.data.status == 'approved'
+            && request.resource.data.role == get(/databases/$(database)/documents/users/$(request.auth.token.email.lower())).data.role
+          )
+          || (
+            request.resource.data.role in ['captain', 'user']
+            && request.resource.data.status in ['pending', 'rejected']
+          )
         )
       );
 
       // Un usuario puede editar sus propios datos, pero no auto-promoverse de rol ni aprobarse.
-      allow update: if isDev() || (
+      allow update: if isDev() || (isSignedIn() && request.auth.uid == userId && isBootstrapAdmin()) || (
         isSignedIn()
         && request.auth.uid == userId
         && request.resource.data.role == resource.data.role

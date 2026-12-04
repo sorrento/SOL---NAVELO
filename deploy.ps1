@@ -1,10 +1,10 @@
-<#
+﻿<#
 .SYNOPSIS
-  Script de despliegue simplificado para Ticketator (Frontend + Cloud Functions)
+  Script de despliegue simplificado para Navelo (Frontend + Cloud Functions)
 .DESCRIPTION
   - Compila el frontend (Vite + React + TS).
   - Compila el backend (Cloud Functions).
-  - Despliega hosting 'ticketator', reglas y 'ticketator-codebase' usando functions/.env directamente.
+  - Despliega hosting 'navelo', reglas y 'navelo-codebase' usando functions/.env directamente.
 #>
 
 param(
@@ -16,8 +16,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "🎬 TICKETATOR - DESPLIEGUE A FIREBASE" -ForegroundColor Cyan
-Write-Host "Proyecto: artbpo | Sitio: ticketator" -ForegroundColor Cyan
+Write-Host "🚀 NAVELO - DESPLIEGUE A FIREBASE" -ForegroundColor Cyan
+Write-Host "Proyecto: artbpo | Sitio: navelo" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 
 # 0. Ejecutar Tests Unitarios
@@ -50,7 +50,7 @@ if (-not $OnlyFunctions) {
 
 # 2. Compilar Backend Functions
 if (-not $OnlyHosting) {
-  Write-Host "`n⚙️ Compilando Cloud Functions de Ticketator..." -ForegroundColor Yellow
+  Write-Host "`n⚙️ Compilando Cloud Functions de Navelo..." -ForegroundColor Yellow
   Push-Location functions
   try {
     if (-not (Test-Path "node_modules")) {
@@ -71,22 +71,22 @@ if (-not $OnlyHosting) {
 # 3. Despliegue Aislado a Firebase (Las functions leen automáticamente functions/.env)
 Write-Host "`n🚀 Desplegando en Firebase (artbpo)..." -ForegroundColor Yellow
 
-$env:FUNCTIONS_DISCOVERY_TIMEOUT_TICKETS = "60000"
+$env:FUNCTIONS_DISCOVERY_TIMEOUT = "60000"
 $env:FIREBASE_FUNCTIONS_DISCOVERY_TIMEOUT = "60000"
 
 if ($OnlyHosting) {
-  firebase deploy --only hosting:ticketator --project artbpo
+  firebase deploy --only hosting:navelo --project artbpo
 } elseif ($OnlyFunctions) {
-  firebase deploy --only functions:ticketator-codebase --project artbpo
+  firebase deploy --only functions:navelo-codebase --project artbpo
 } else {
-  firebase deploy --only hosting:ticketator,firestore,storage,functions:ticketator-codebase --project artbpo
+  firebase deploy --only hosting:navelo,firestore,storage,functions:navelo-codebase --project artbpo
 }
 
 if ($LASTEXITCODE -eq 0) {
   $appVersion = "v" + (Get-Content -Raw "package.json" | ConvertFrom-Json).version
   Write-Host "`n🎉 ¡DESPLIEGUE COMPLETADO CON ÉXITO!" -ForegroundColor Green
   Write-Host "🏷️  Versión Desplegada: $appVersion" -ForegroundColor Magenta
-  Write-Host "🌐 URL de Producción: https://ticketator.web.app" -ForegroundColor Cyan
+  Write-Host "🌐 URL de Producción: https://navelo.web.app" -ForegroundColor Cyan
 } else {
   Write-Host "`n❌ Ocurrió un problema durante el despliegue." -ForegroundColor Red
 }

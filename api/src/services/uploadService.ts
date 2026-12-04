@@ -20,7 +20,7 @@ export interface UploadFileResult {
   type: string;
 }
 
-const STORAGE_BUCKET = 'ticketator';
+const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET || 'navelo1';
 const TICKET_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 
 const ALLOWED_MIME_TYPES = new Set([

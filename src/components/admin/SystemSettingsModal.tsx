@@ -191,7 +191,7 @@ export const SystemSettingsModal: React.FC<SystemSettingsModalProps> = ({
                 </span>
               </div>
               <p style={{ margin: '2px 0 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                Ajustes globales de Ticketator (prompts para LLM y duración de vídeo)
+                Ajustes globales de Navelo (prompts para LLM y duración de vídeo)
               </p>
             </div>
           </div>

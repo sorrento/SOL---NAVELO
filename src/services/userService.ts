@@ -198,8 +198,8 @@ export const userService = {
       return;
     }
 
-    // Si no existía ninguno, crear el registro de pre-alta
-    const tempId = `whitelist_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`;
+    // Si no existía ninguno, crear el registro de pre-alta usando el email como ID para que firestore.rules pueda validarlo
+    const tempId = cleanEmail;
     const userRef = doc(db, USERS_COLLECTION, tempId);
 
     const newUser: UserProfile = {
